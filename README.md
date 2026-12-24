@@ -38,3 +38,18 @@ From the repository root:
 npm --prefix ui install
 cargo tauri dev
 ```
+
+## Checks
+
+CI runs these on every pull request. From the repository root:
+
+```bash
+npm --prefix ui ci
+npm --prefix ui run check
+npm --prefix ui run build
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+The Rust checks need `ui/dist` to exist, which the UI build creates.
