@@ -16,10 +16,14 @@ concurrency:
 jobs:
   rust:
     name: Rust
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: rustup component add rustfmt clippy
+      # Tauri needs these to compile on Linux.
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev librsvg2-dev
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       # Tauri's generate_context! fails to compile without the frontend folder.
