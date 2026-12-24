@@ -1,2 +1,31 @@
-# Chinese-practice
-# Chinese-practice
+# Chinese Practice
+
+A desktop app for practising Chinese through short stories and conversation, built in Rust with [Tauri](https://tauri.app). See [docs/DESIGN.md](docs/DESIGN.md) for the design and milestones.
+
+## Setting up a Mac
+
+1. Install Xcode from the App Store and open it once to finish its setup. The command line tools alone are enough for the desktop app, but not for iOS.
+2. Install [Homebrew](https://brew.sh), then Node and the GitHub command-line tool:
+
+   ```bash
+   brew install node gh
+   ```
+
+3. Install Rust with [rustup](https://rustup.rs), then add the iOS targets. They aren't used until the iOS simulator check.
+
+   ```bash
+   rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+   ```
+
+4. Install the Tauri command-line tool. This compiles it, which takes a few minutes.
+
+   ```bash
+   cargo install tauri-cli --version "^2" --locked
+   ```
+
+5. Open a new terminal and check that both of these print a version:
+
+   ```bash
+   node --version
+   cargo tauri --version
+   ```
