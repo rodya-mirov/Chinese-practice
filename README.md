@@ -29,3 +29,12 @@ A desktop app for practising Chinese through short stories and conversation, bui
    node --version
    cargo tauri --version
    ```
+
+## Running the app
+
+From the repository root:
+
+```bash
+npm --prefix ui install
+cargo tauri dev
+```

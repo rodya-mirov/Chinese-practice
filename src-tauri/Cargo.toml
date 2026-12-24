@@ -1,0 +1,17 @@
+[package]
+name = "chinese-practice"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+# The suffix avoids a clash with the binary name on Windows.
+name = "chinese_practice_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chinese-practice-core = { path = "../crates/core" }
+tauri = { version = "2", features = [] }
