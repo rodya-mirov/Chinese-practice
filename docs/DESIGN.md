@@ -1,0 +1,149 @@
+# Chinese Practice: design
+
+Status: draft for review, 2026-12-24
+
+## What this is
+
+A desktop app that writes you a short Chinese story each day out of words you already know, then talks with you about it. It adds what flashcards lack: words in context, and a different context each time. An iPhone/iPad app follows later.
+
+**The basic loop:** you press "Get story", read a 100–150 word story, and reply in Chinese. The app answers.
+
+We build that loop with canned text first, then connect a real model, then make it use your vocabulary. The [milestones](#milestones) give the order. This document describes where those milestones lead, so much of it isn't built in the first one.
+
+**Not planned yet:** speech, iOS, syncing between devices, accounts.
+
+**Decided so far:** simplified characters, and Anki stays. Anki does memorization, and this app does context. More may move into this app over time, and it could eventually replace Anki.
+
+## The main idea
+
+Three jobs are easy to blur together, so the design keeps them apart:
+
+1. **Rust chooses the words.** It picks which words are due for use and which new ones to introduce.
+2. **The model writes.** It gets the word list and a premise, and returns a story.
+3. **Rust checks the result.** It splits the text into words and compares them with the database.
+
+The third job exists because models don't reliably stick to a word list. Without a check, you would find the failures yourself, as a story you can't read.
+
+## How a story gets made
+
+This is the target for milestones 3 and 4. The word lists and scheduling rules below are proposals to discuss when we get there.
+
+1. **Pick review words.** Take about 15 known words that haven't appeared for longest. Ask the model to use at least 8, whichever fit. Requiring all 15 would produce nonsense.
+2. **Pick new words.** Where they come from is a milestone 3 decision. Proposed: HSK lists (the standard Chinese proficiency levels), ordered by level and then by frequency. Two per story, each used at least twice. That keeps roughly 97% of a 125-word story familiar. Reading research usually puts comfortable unaided reading at 95–98%.
+3. **Pick a premise.** Rust draws a genre, setting and situation at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
+4. **Generate.** The model returns structured data: title, story, one-line summary, and the new words with pinyin and meaning.
+5. **Check.** Split the story into words and sort each one:
+   - known, or one of the planned new words: fine
+   - a name or number: fine
+   - unknown, but built from characters you know: soft warning. 电 + 脑 is guessable, 马 + 上 is not.
+   - unknown: violation
+6. **Revise if needed.** Send the violations back and ask for a rewrite, at most twice. Then show the best attempt with unknown words highlighted. The app never refuses to show a story.
+
+The limits here (15, 8, 2, two rewrites) are starting guesses and live in one config struct.
+
+Checking means a story can't stream in as it is written, so there will be a wait with a progress indicator. Chat replies use the same word list and the same check, but are shown without a rewrite, to keep the conversation quick.
+
+**Prior work.** [SRS-Stories](https://arxiv.org/abs/2512.18362) (EMNLP 2025) tested this idea in English, Polish and Chinese. For Chinese, simple prompting did better than elaborate planning. Its rewrite strategies met most of the new-word targets (about 79%, against 19% for plain prompting) but let in more unknown words (6–7%, against 1.7%). So step 6 is a real trade-off that we should measure. Their stories were much longer than ours, and their models are now old.
+
+## Data
+
+SQLite, starting in milestone 3. Migrations run when a database is opened.
+
+**Databases are swappable.** A database is one self-contained file, and the app opens whichever path it is given. The default is in the app's data directory. No vocabulary lives anywhere else, so switching files switches everything about your words.
+
+**Databases never go in git.** The GitHub repo is public. `.gitignore` covers database files, Anki exports, and a `data/` folder for local copies.
+
+| Table | Holds |
+|---|---|
+| `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, status (`known`, `learning`, `ignored`), where it came from |
+| `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`, `marked_known`, `marked_unknown`) |
+| `conversations` | One per story: premise, summary, target words, model used |
+| `messages` | Conversation, sender, text, time |
+
+**The log is what lets us postpone the update question.** Once logging is on, we record every word shown to you and every word you type. Whatever rule we later choose for "this word is now known" can be replayed over the full history. When logging starts, and whether earlier messages get filled in, is left for milestone 4. "Recently used" is a query over the log, not a separate counter that could drift.
+
+**Seeing a word is not evidence that you know it.** The log separates `seen`, `used` and `looked_up` for that reason. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
+
+**Known limitation:** one row per written form means 长 (cháng / zhǎng) counts as one word. This is accepted for now, because telling them apart needs context the word splitter doesn't have.
+
+IDs for events, conversations and messages are UUIDs, so two devices' logs can later be merged by taking the union.
+
+## Architecture
+
+```
+crates/core    All logic: database, word selection, prompts, checking, model calls
+crates/cli     Runs core from a terminal: import words, generate stories, compare models
+src-tauri      Thin layer: exposes core functions as Tauri commands
+ui             TypeScript + Svelte: draws screens, holds no rules
+```
+
+`core` does not depend on Tauri. It can be tested without a window, and the iOS app will reuse it unchanged.
+
+The UI starts with three commands: `get_story`, `send_message` and `quit`. More arrive as milestones need them. `crates/cli` arrives in milestone 2, for comparing models.
+
+| Choice | Pick | Why |
+|---|---|---|
+| Database access | `rusqlite`, with SQLite bundled | The official Tauri SQL plugin is built to run queries from the frontend, which is the opposite of what we want |
+| Word splitting | `jieba-rs`, plus your words as a custom dictionary | Runs offline, pure Rust. It will make mistakes, so checks should tolerate them |
+| Dictionary | CC-CEDICT, as a separate read-only file | Pinyin and meanings without asking the model. Free, but needs attribution |
+| Claude API calls | The official [`anthropic`](https://crates.io/crates/anthropic) crate | Saves writing the HTTP, retry and structured-output code by hand. It is in public beta, so pin the version |
+| API key | macOS Keychain | Never in the database, the repo, or the UI |
+
+### Choosing a model
+
+Model calls go through one Rust trait, so providers are swappable. The first implementation is a mock that returns canned text (milestone 1). Real providers and a model switcher follow in milestone 2, which is also when we pick the starting model.
+
+To choose the starting model, run the same 20 requests through several models with a sample word list, then read the results blind. Once the checker exists in milestone 3, repeat the comparison and measure how often each model strays from the word list.
+
+Cost probably won't decide it, but these figures are a floor. Assuming 10,000 input tokens (enough for a list of about 3,000 words) and 1,000 output tokens per call, at [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing) on 2026-12-24:
+
+| Model | Per call | Heavy day (3 story calls, 10 replies) |
+|---|---|---|
+| Claude Haiku 5.5 | $0.0015 | $0.02 |
+| Claude Sonnet 5.6 | $0.03 | $0.39 |
+| Claude Opus 5.6 | $0.06 | $0.78 |
+
+The table leaves out reasoning tokens, which are billed as output. Opus 5.6 and Sonnet 5.6 always reason, and it can be turned down but not off. Haiku 5.5 reasons by default, but it can be turned off. Prompt caching would lower the input cost. The model comparison should record actual tokens, so we decide from real costs. API use is billed separately from a Claude or ChatGPT subscription.
+
+The comparison should include at least one non-Anthropic model. Claude drafted this document, so its preference shouldn't count for much.
+
+## Later, but affecting choices now
+
+**iOS.** Tauri 2 targets iOS. Running the app in the iOS simulator is a cheap early check, filed as an issue outside the milestones. "Quit" will be hidden there, because iOS apps don't quit themselves.
+
+**Sync.** A local database on two devices means two vocabularies. The event log makes merging feasible. How the data travels is undecided.
+
+**Speech.** Listening is easy to add: text-to-speech on each message. Speaking is harder than it looks. Speech recognition uses context to guess what you meant, so it can transcribe a wrong tone as the right word and hide the mistake you need to hear about. Real pronunciation feedback needs a dedicated tool, and is a separate project decision.
+
+## Open questions
+
+| Question | Proposal | Decide in |
+|---|---|---|
+| Which model do we start with? | Compare several, including one that isn't Claude | Milestone 2 |
+| Where do words come from? | Anki for known words, HSK lists for new ones | Milestone 3 |
+| What counts as "known" when importing? | Anki interval of 21 days or more is `known`, other studied cards are `learning` | Milestone 3 |
+| When does word logging start, and do we fill in older messages? | None yet | Milestone 4 |
+| How do words get refreshed, and when does a word become known? | None yet | Milestone 4 |
+| How should it correct you? | The reply stays in character, with corrections shown separately beneath your message | Later |
+
+## Project workflow
+
+GitHub issues and milestones are enough. A project board would be one more thing to keep current, for a team of one.
+
+- **A milestone is something you can newly do**, not a layer of the code. One is active at a time.
+- **An issue is one sitting of work.** It says what should be true when it's done. That matters more than usual if an AI is doing the coding.
+- **One branch and pull request per issue**, with `Closes #<number>` in the description. CI runs formatting, lints and tests.
+- **Three labels:** `bug`, `design` (needs a decision before code), `later`.
+- **This document stays current.** A pull request that changes the design edits this file too.
+- **Only the active milestone gets detailed issues.** Later ones stay as a line here until we reach them.
+
+## Milestones
+
+GitHub holds the current issues. This is the overview.
+
+1. **Hello world.** The app opens to "Get story" and "Quit". "Get story" opens the chat with one of about 10 hardcoded Chinese stories, chosen at random. You can type, and it answers with more canned text. No AI, no database.
+2. **Real AI.** Connect a model API behind the same interface, store the API key, and add a model switcher we can extend. Choose the starting model.
+3. **Word lists.** Decide which lists to draw from, then build the database, the Anki import, and the check that a story sticks to your words.
+4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. This includes the word log.
+
+**After that, in no fixed order:** looking up words by clicking, pinyin on demand, corrections, listening and speaking, iOS, and sync.
