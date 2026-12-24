@@ -79,6 +79,8 @@ ui             TypeScript + Svelte: draws screens, holds no rules
 
 `core` does not depend on Tauri. It can be tested without a window, and the iOS app will reuse it unchanged.
 
+A `Session` in `core` holds the current conversation, so the UI only sends new messages. A message and its reply are recorded together once the reply arrives, so retrying after a failure is just sending again.
+
 The UI starts with three commands: `get_story`, `send_message` and `quit`. More arrive as milestones need them. `crates/cli` arrives in milestone 2, for comparing models.
 
 | Choice | Pick | Why |
