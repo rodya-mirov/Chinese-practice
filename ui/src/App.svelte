@@ -1,27 +1,90 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import Chat from "./Chat.svelte";
+  import Launch from "./Launch.svelte";
 
-  const greeting = invoke<string>("greeting");
+  let screen = $state<"launch" | "chat">("launch");
 </script>
 
-<main>
-  {#await greeting then text}
-    <p lang="zh-Hans">{text}</p>
-  {:catch error}
-    <p role="alert">{String(error)}</p>
-  {/await}
-</main>
+{#if screen === "launch"}
+  <Launch onstart={() => (screen = "chat")} />
+{:else}
+  <Chat onback={() => (screen = "launch")} />
+{/if}
 
 <style>
-  :global(body) {
-    margin: 0;
+  :global(:root) {
+    color-scheme: light dark;
+    --bg: #f7f5f0;
+    --surface: #ffffff;
+    --text: #23211e;
+    --muted: #5f5a52;
+    --line: #ddd8cd;
+    --control-line: #858075;
+    --accent: #2f5d50;
+    --on-accent: #ffffff;
+    --user: #e2ede7;
+    --error: #9b2c1f;
     font-family: system-ui, sans-serif;
+    line-height: 1.5;
+    background: var(--bg);
+    color: var(--text);
   }
 
-  main {
-    display: grid;
-    place-content: center;
-    min-height: 100vh;
-    font-size: 3rem;
+  @media (prefers-color-scheme: dark) {
+    :global(:root) {
+      --bg: #181a19;
+      --surface: #222523;
+      --text: #e8e6e1;
+      --muted: #aca89f;
+      --line: #383c39;
+      --control-line: #757b77;
+      --accent: #8cc4b0;
+      --on-accent: #10201a;
+      --user: #263b33;
+      --error: #f2a093;
+    }
+  }
+
+  :global(*) {
+    box-sizing: border-box;
+  }
+
+  :global(body) {
+    margin: 0;
+  }
+
+  :global(:lang(zh-Hans)) {
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei",
+      sans-serif;
+    font-size: 1.375rem;
+    line-height: 1.8;
+  }
+
+  :global(button) {
+    font: inherit;
+    padding: 0.5rem 1.1rem;
+    border: 1px solid var(--control-line);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  :global(button.primary) {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  :global(button:disabled) {
+    border-color: var(--line);
+    background: transparent;
+    color: var(--muted);
+    cursor: default;
+  }
+
+  :global(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 </style>
