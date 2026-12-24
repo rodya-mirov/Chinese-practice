@@ -39,6 +39,8 @@ npm --prefix ui install
 cargo tauri dev
 ```
 
+To try out error handling, set `CHINESE_PRACTICE_MOCK_FAIL_EVERY` to make every nth request fail (1 means all of them): `CHINESE_PRACTICE_MOCK_FAIL_EVERY=2 cargo tauri dev`.
+
 ## Checks
 
 CI runs these on every pull request. From the repository root:
