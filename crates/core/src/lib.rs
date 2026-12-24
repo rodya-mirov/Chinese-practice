@@ -8,6 +8,6 @@ mod tests {
 
     #[test]
     fn greets_in_chinese() {
-        assert_eq!(greeting(), "你好！");
+        assert_eq!(greeting(), "broken");
     }
 }

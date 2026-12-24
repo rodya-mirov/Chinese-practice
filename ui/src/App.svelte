@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
 
-  const greeting = invoke<string>("greeting");
+  const greeting = invoke<string>(42);
 </script>
 
 <main>
