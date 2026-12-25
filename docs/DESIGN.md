@@ -97,7 +97,17 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 
 **Provider: OpenRouter.** It resells models from many companies at their own prices, so switching models only means changing a name. It charges a 5.5% fee on card purchases ($0.80 minimum), and conversations pass through a middleman. Credit is prepaid, and a key can have its own spending limit, so costs are capped. A Claude Pro or ChatGPT subscription doesn't cover API use.
 
-**Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. Whether it writes well at this level is untested. If it doesn't, the switcher makes trying another model easy.
+**Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. In the trials for milestone 2 its stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
+
+**Reasoning: on, at low effort**, for stories and replies. Tried on 2026-12-24 with Haiku 5.5, on 14 stories each with it off and at medium, and 34 at low, while the prompts were being adjusted:
+
+| Reasoning | Stories | Time per story | Cost per story |
+|---|---|---|---|
+| Off | More muddled plots and harder words. One of 14 came back empty | 2–3 s | $0.0002 |
+| Low | Plots mostly make sense | 5–15 s | $0.001 |
+| Medium | No clear gain over low. One of 14 was unreadable | 10–17 s | $0.0015 |
+
+At low effort the model skips reasoning for most replies, so they still take 1–3 seconds. Replies were also fine with it off, but one setting is simpler, and some models the switcher might offer don't allow turning it off.
 
 These are OpenRouter's prices on 2026-12-24. The monthly figure assumes one story and 10 replies a day, averaging 2,500 input and 800 output tokens per call, including reasoning.
 
@@ -115,7 +125,13 @@ Once the checker exists in milestone 3, compare several models on the same reque
 
 ### What the model is asked for in milestone 2
 
-The first message is a story using HSK 1 words plus conversational glue (the small words that hold sentences together). After that it is an ordinary conversation, probably in English, and the model knows its first message was a story. There is no word list and no check yet. Those come in milestone 3, along with more specific guidance.
+The first message is a story using HSK 1 words plus conversational glue (the small words that hold sentences together). After that it is an ordinary conversation, probably in English, and the model knows its first message was a story. The prompts are in `crates/core/src/prompts.rs`.
+
+Rust adds a random premise (who, where and what happens) to each story request. The request is otherwise the same every time, and without a premise nearly every story was about a grandparent or a pet, even when the prompt asked for variety. This is a small early piece of step 3 in [How a story gets made](#how-a-story-gets-made). It doesn't remember earlier stories.
+
+"HSK 1" in the prompt means the older 150-word list. That only guides the model, and doesn't decide where word lists come from.
+
+There is no word list and no check yet. Those come in milestone 3, along with more specific guidance.
 
 ## Later, but affecting choices now
 

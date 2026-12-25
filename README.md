@@ -50,6 +50,14 @@ The key is kept in the macOS Keychain. After the app is rebuilt, macOS may ask f
 
 The terminal shows the model, tokens and cost of each request.
 
+### Changing the prompts
+
+The prompts are in `crates/core/src/prompts.rs`. To read ten new stories without opening the app, using its saved key:
+
+```bash
+cargo run -p chinese-practice-core --example stories -- 10
+```
+
 ### Without a key
 
 `CHINESE_PRACTICE_BACKEND=mock` uses canned stories and replies, with no key or network:
