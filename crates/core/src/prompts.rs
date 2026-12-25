@@ -111,4 +111,5 @@ const SITUATIONS: &[&str] = &[
 ];
 
 pub(crate) const TITLE_DESCRIPTION: &str = "A short title in Chinese";
-pub(crate) const TEXT_DESCRIPTION: &str = "The story, with a blank line between paragraphs";
+pub(crate) const TEXT_DESCRIPTION: &str =
+    "The story, in 3 to 5 paragraphs of several sentences each, with a blank line between them";

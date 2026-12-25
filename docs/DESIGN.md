@@ -99,12 +99,12 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 
 **Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. In the trials for milestone 2 its stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
 
-**Reasoning: on, at low effort**, for stories and replies. Tried on 2026-12-24 with Haiku 5.5, on 14 stories each with it off and at medium, and 34 at low, while the prompts were being adjusted:
+**Reasoning: on, at low effort**, for stories and replies. Tried on 2026-12-24 with Haiku 5.5, on 14 stories each with it off and at medium, and 45 at low, while the prompts were being adjusted:
 
 | Reasoning | Stories | Time per story | Cost per story |
 |---|---|---|---|
 | Off | More muddled plots and harder words. One of 14 came back empty | 2–3 s | $0.0002 |
-| Low | Plots mostly make sense | 5–15 s | $0.001 |
+| Low | Plots mostly make sense. None failed | 5–15 s | $0.001 |
 | Medium | No clear gain over low. One of 14 was unreadable | 10–17 s | $0.0015 |
 
 At low effort the model skips reasoning for most replies, so they still take 1–3 seconds. Replies were also fine with it off, but one setting is simpler, and some models the switcher might offer don't allow turning it off.

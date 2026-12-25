@@ -9,20 +9,32 @@ async fn main() {
     use std::time::Instant;
 
     use chinese_practice_core::{KeychainKeyStore, OpenRouterProvider, Provider};
+    use tokio::task::JoinSet;
 
     /// The app's identifier, from `tauri.conf.json`.
     const SERVICE: &str = "com.rodya-mirov.chinese-practice";
 
-    let count = std::env::args().nth(1).map_or(3, |arg| {
+    let count: u32 = std::env::args().nth(1).map_or(3, |arg| {
         arg.parse().expect("the argument is how many stories")
     });
-    let provider = OpenRouterProvider::new(Arc::new(KeychainKeyStore::new(SERVICE)));
-    for number in 1..=count {
-        let start = Instant::now();
-        match provider.story().await {
+    let provider = Arc::new(OpenRouterProvider::new(Arc::new(KeychainKeyStore::new(
+        SERVICE,
+    ))));
+    let mut stories = JoinSet::new();
+    for _ in 0..count {
+        let provider = provider.clone();
+        stories.spawn(async move {
+            let start = Instant::now();
+            (provider.story().await, start.elapsed().as_secs_f32())
+        });
+    }
+    let mut number = 0;
+    while let Some(finished) = stories.join_next().await {
+        let (story, seconds) = finished.unwrap();
+        number += 1;
+        match story {
             Ok(story) => {
                 let characters = story.text.chars().filter(|c| is_chinese(*c)).count();
-                let seconds = start.elapsed().as_secs_f32();
                 println!(
                     "{number}. {} ({characters} characters, {seconds:.1}s)\n\n{}\n",
                     story.title, story.text
