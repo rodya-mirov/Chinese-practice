@@ -165,6 +165,14 @@ async fn refusals_are_explained() {
                 message: "from the server".into(),
             },
         ),
+        (
+            refusal(403, json!({ "error_type": "refusal" })),
+            Failure::Declined,
+        ),
+        (
+            refusal(403, json!({ "error_type": "content_policy_violation" })),
+            Failure::Declined,
+        ),
     ];
     for (response, expected) in cases {
         assert_eq!(reply_error(response).await, expected.to_string());
@@ -262,4 +270,59 @@ async fn the_key_is_removed_from_messages_shown() {
         "error": { "code": 400, "message": format!("bad request from {KEY}") },
     }));
     assert!(!reply_error(response).await.contains(KEY));
+}
+
+#[tokio::test]
+async fn missing_usage_details_do_not_lose_the_answer() {
+    let server = serve(ResponseTemplate::new(200).set_body_json(json!({
+        "choices": [{ "message": { "content": "here" }, "finish_reason": "stop" }],
+        "usage": { "prompt_tokens": null },
+    })))
+    .await;
+    let history = [message(Sender::User, "hi")];
+    assert_eq!(provider(&server).reply(&history).await.unwrap(), "here");
+}
+
+thread_local! {
+    static LOGGED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// Keeps each test's messages apart, since every test runs on its own thread.
+struct Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record) {
+        LOGGED.with_borrow_mut(|logged| *logged += &format!("{}\n", record.args()));
+    }
+
+    fn flush(&self) {}
+}
+
+#[tokio::test]
+async fn logs_the_cost_but_not_the_key_or_the_conversation() {
+    log::set_logger(&Capture).unwrap();
+    // Everything, including what the HTTP libraries log.
+    log::set_max_level(log::LevelFilter::Trace);
+
+    let history = [message(Sender::User, "my question")];
+    let server = serve(answer("the answer", "stop")).await;
+    provider(&server).reply(&history).await.unwrap();
+    let server = serve(ResponseTemplate::new(400).set_body_json(json!({
+        "error": { "code": 400, "message": format!("{KEY} my question") },
+    })))
+    .await;
+    provider(&server).reply(&history).await.unwrap_err();
+
+    let logged = LOGGED.take();
+    assert!(logged.contains(&format!(
+        "{MODEL}: 10 tokens in, 20 out (5 reasoning), $0.000011"
+    )));
+    assert!(logged.contains("refused with code 400"));
+    for private in [KEY, "my question", "the answer"] {
+        assert!(!logged.contains(private), "logged {private:?}");
+    }
 }

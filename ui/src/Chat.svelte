@@ -54,6 +54,15 @@
     }
   }
 
+  // For a message that will keep failing, such as one the model declines to answer.
+  function editFailed() {
+    const failed = messages.pop();
+    if (!failed) return;
+    replyError = "";
+    draft = draft.trim() === "" ? failed.text : `${failed.text}\n${draft}`;
+    composer.focus();
+  }
+
   function send() {
     if (!canSend) return;
     messages.push({ from: "user", text: draft });
@@ -117,6 +126,7 @@
         <div class="error" role="alert" {@attach reveal}>
           <p>Couldn’t get a reply: {replyError}</p>
           <button onclick={requestReply}>Try again</button>
+          <button onclick={editFailed}>Edit message</button>
         </div>
       {/if}
     </div>

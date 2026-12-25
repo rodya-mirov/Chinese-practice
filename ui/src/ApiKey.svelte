@@ -10,13 +10,14 @@
   let error = $state("");
   let done = $state("");
 
-  async function run(action: () => Promise<unknown>, message = "") {
+  // The action returns whether a key is saved afterwards. Saving and removing already know, and
+  // checking again could make macOS ask for permission a second time.
+  async function run(action: () => Promise<boolean>, message = "") {
     if (busy) return;
     busy = true;
     error = done = "";
     try {
-      await action();
-      saved = await hasApiKey();
+      saved = await action();
       done = message;
     } catch (e) {
       error = String(e);
@@ -29,12 +30,17 @@
     run(async () => {
       await saveApiKey(draft);
       draft = "";
+      return true;
     }, "Key saved.");
 
-  const remove = () => run(removeApiKey, "Key removed.");
+  const remove = () =>
+    run(async () => {
+      await removeApiKey();
+      return false;
+    }, "Key removed.");
 
   onMount(() => {
-    run(async () => {});
+    run(hasApiKey);
   });
 </script>
 
@@ -80,7 +86,8 @@
         <button class="primary" disabled={busy || draft.trim() === ""}>
           {saved ? "Replace key" : "Save key"}
         </button>
-        {#if saved}
+        <!-- Also offered when the check failed, so that a bad entry can be cleared. -->
+        {#if saved || (saved === undefined && error)}
           <button type="button" disabled={busy} onclick={remove}>Remove key</button>
         {/if}
       </div>

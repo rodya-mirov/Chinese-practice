@@ -109,17 +109,20 @@ impl OpenRouterProvider {
         }
         let completion = parsed.map_err(|_| Failure::Malformed)?;
         if let Some(usage) = &completion.usage {
+            let count = |tokens: Option<u64>| tokens.map_or("?".into(), |n| n.to_string());
+            let reasoning = usage
+                .completion_tokens_details
+                .as_ref()
+                .and_then(|details| details.reasoning_tokens);
             log::info!(
-                "{}: {} tokens in, {} out ({} reasoning), ${:.6}",
+                "{}: {} tokens in, {} out ({} reasoning), {}",
                 completion.model.as_deref().unwrap_or(MODEL),
-                usage.prompt_tokens,
-                usage.completion_tokens,
+                count(usage.prompt_tokens),
+                count(usage.completion_tokens),
+                count(reasoning),
                 usage
-                    .completion_tokens_details
-                    .as_ref()
-                    .and_then(|details| details.reasoning_tokens)
-                    .unwrap_or(0),
-                usage.cost.unwrap_or(0.0),
+                    .cost
+                    .map_or("cost unknown".into(), |cost| format!("${cost:.6}")),
             );
         }
         // Errors while the model is writing arrive with a 200 status, in either place.
@@ -263,11 +266,14 @@ impl Failure {
         let code = code
             .and_then(|code| u16::try_from(code).ok())
             .unwrap_or(status);
-        let source = error
-            .metadata
-            .as_ref()
-            .and_then(|metadata| metadata["limit_source"].as_str());
-        match (code, source) {
+        let detail = |name: &str| {
+            let metadata = error.metadata.as_ref()?;
+            metadata[name].as_str()
+        };
+        if let (403, Some("refusal" | "content_policy_violation")) = (code, detail("error_type")) {
+            return Self::Declined;
+        }
+        match (code, detail("limit_source")) {
             (402 | 403, Some("openrouter_key_limit")) => Self::KeyLimit,
             // Recent requests are still being charged. It clears by itself.
             (402, Some("openrouter_in_flight_budget")) => Self::RateLimited,
@@ -341,10 +347,8 @@ struct Written {
 
 #[derive(Deserialize)]
 struct Usage {
-    #[serde(default)]
-    prompt_tokens: u64,
-    #[serde(default)]
-    completion_tokens: u64,
+    prompt_tokens: Option<u64>,
+    completion_tokens: Option<u64>,
     completion_tokens_details: Option<OutputDetails>,
     /// In US dollars.
     cost: Option<f64>,
