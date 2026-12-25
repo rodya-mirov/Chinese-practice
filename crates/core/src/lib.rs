@@ -1,7 +1,13 @@
+mod key;
 mod mock;
+mod openrouter;
 mod provider;
 mod session;
 
+#[cfg(target_vendor = "apple")]
+pub use key::KeychainKeyStore;
+pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};
 pub use mock::MockProvider;
+pub use openrouter::OpenRouterProvider;
 pub use provider::{Message, Provider, ProviderError, Sender, Story};
 pub use session::{Session, SessionError};

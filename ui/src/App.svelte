@@ -1,12 +1,15 @@
 <script lang="ts">
+  import ApiKey from "./ApiKey.svelte";
   import Chat from "./Chat.svelte";
   import Launch from "./Launch.svelte";
 
-  let screen = $state<"launch" | "chat">("launch");
+  let screen = $state<"launch" | "chat" | "key">("launch");
 </script>
 
 {#if screen === "launch"}
-  <Launch onstart={() => (screen = "chat")} />
+  <Launch onstart={() => (screen = "chat")} onkey={() => (screen = "key")} />
+{:else if screen === "key"}
+  <ApiKey onback={() => (screen = "launch")} />
 {:else}
   <Chat onback={() => (screen = "launch")} />
 {/if}

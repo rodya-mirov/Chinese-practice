@@ -1,7 +1,12 @@
 use std::num::NonZeroU32;
+use std::sync::Arc;
 
-use chinese_practice_core::{MockProvider, Session, Story};
+use chinese_practice_core::{
+    ApiKey, KeyStore, MockProvider, OpenRouterProvider, Provider, Session, Story,
+};
 use tauri::{AppHandle, State};
+
+type Keys = Arc<dyn KeyStore>;
 
 #[tauri::command]
 async fn get_story(session: State<'_, Session>) -> Result<Story, String> {
@@ -13,22 +18,81 @@ async fn send_message(session: State<'_, Session>, text: String) -> Result<Strin
     session.send_message(text).await.map_err(|e| e.to_string())
 }
 
+// The key commands are marked async to run off the main thread: the Keychain can stop to ask
+// the user for permission, which would freeze the window.
+
+/// Says only whether there is a key. The key itself is never sent to the interface.
+#[tauri::command(async)]
+fn has_api_key(keys: State<'_, Keys>) -> Result<bool, String> {
+    let key = keys.load().map_err(|e| e.to_string())?;
+    Ok(key.is_some())
+}
+
+#[tauri::command(async)]
+fn save_api_key(keys: State<'_, Keys>, key: String) -> Result<(), String> {
+    ApiKey::parse(&key)
+        .and_then(|key| keys.save(&key))
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn remove_api_key(keys: State<'_, Keys>) -> Result<(), String> {
+    keys.remove().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
 }
 
+#[cfg(target_vendor = "apple")]
+fn key_store(service: &str) -> Keys {
+    Arc::new(chinese_practice_core::KeychainKeyStore::new(service))
+}
+
+/// Lets the app compile on Linux, where CI runs. A key is forgotten on quitting.
+#[cfg(not(target_vendor = "apple"))]
+fn key_store(_service: &str) -> Keys {
+    Arc::new(chinese_practice_core::MemoryKeyStore::default())
+}
+
+/// OpenRouter, unless `CHINESE_PRACTICE_BACKEND=mock` asks for canned text.
+fn provider(keys: Keys) -> Box<dyn Provider> {
+    match std::env::var("CHINESE_PRACTICE_BACKEND").as_deref() {
+        Ok("mock") => {
+            // For trying out error handling: every nth request fails.
+            let fail_every = std::env::var("CHINESE_PRACTICE_MOCK_FAIL_EVERY")
+                .ok()
+                .and_then(|value| value.parse::<NonZeroU32>().ok());
+            Box::new(MockProvider::new(MockProvider::DEFAULT_DELAY, fail_every))
+        }
+        Ok("openrouter") | Err(_) => Box::new(OpenRouterProvider::new(keys)),
+        Ok(other) => {
+            panic!("CHINESE_PRACTICE_BACKEND is {other:?}, not \"mock\" or \"openrouter\"")
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // For trying out error handling: every nth request fails.
-    let fail_every = std::env::var("CHINESE_PRACTICE_MOCK_FAIL_EVERY")
-        .ok()
-        .and_then(|value| value.parse::<NonZeroU32>().ok());
-    let provider = MockProvider::new(MockProvider::DEFAULT_DELAY, fail_every);
+    // Only this app's own messages by default, so that libraries can't log a request.
+    let filter = env_logger::Env::default().default_filter_or("off,chinese_practice_core=info");
+    env_logger::Builder::from_env(filter).init();
+
+    let context = tauri::generate_context!();
+    let keys = key_store(&context.config().identifier);
 
     tauri::Builder::default()
-        .manage(Session::new(Box::new(provider)))
-        .invoke_handler(tauri::generate_handler![get_story, send_message, quit])
-        .run(tauri::generate_context!())
+        .manage(Session::new(provider(keys.clone())))
+        .manage(keys)
+        .invoke_handler(tauri::generate_handler![
+            get_story,
+            send_message,
+            has_api_key,
+            save_api_key,
+            remove_api_key,
+            quit
+        ])
+        .run(context)
         .expect("error while running tauri application");
 }

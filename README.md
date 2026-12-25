@@ -39,7 +39,26 @@ npm --prefix ui install
 cargo tauri dev
 ```
 
-To try out error handling, set `CHINESE_PRACTICE_MOCK_FAIL_EVERY` to make every nth request fail (1 means all of them): `CHINESE_PRACTICE_MOCK_FAIL_EVERY=2 cargo tauri dev`.
+### The API key
+
+Stories and replies come from an AI model through [OpenRouter](https://openrouter.ai), which needs an account with some credit.
+
+1. Create a key at [openrouter.ai/keys](https://openrouter.ai/keys). Give it a spending limit, so that a mistake can't use up all your credit.
+2. In the app, choose "API key" and paste it in.
+
+The key is kept in the macOS Keychain. After the app is rebuilt, macOS may ask for permission to read it again, because it sees a different program.
+
+The terminal shows the model, tokens and cost of each request.
+
+### Without a key
+
+`CHINESE_PRACTICE_BACKEND=mock` uses canned stories and replies, with no key or network:
+
+```bash
+CHINESE_PRACTICE_BACKEND=mock cargo tauri dev
+```
+
+To try out error handling, add `CHINESE_PRACTICE_MOCK_FAIL_EVERY=2` to make every second request fail (1 means all of them).
 
 ## Checks
 
