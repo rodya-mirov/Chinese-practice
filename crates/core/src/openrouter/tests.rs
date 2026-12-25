@@ -80,6 +80,10 @@ async fn story_asks_for_and_reads_structured_output() {
     assert_eq!(body["model"], "anthropic/claude-haiku-5.5");
     assert_eq!(body["response_format"]["type"], "json_schema");
     assert_eq!(body["provider"]["require_parameters"], true);
+    assert_eq!(body["reasoning"]["effort"], "low");
+    let request = body["messages"][1]["content"].as_str().unwrap();
+    let premise = request.strip_prefix(STORY_REQUEST).unwrap();
+    assert!(premise.contains("This time, write about"));
 }
 
 #[tokio::test]
@@ -113,6 +117,7 @@ async fn reply_sends_the_whole_conversation() {
         ]
     );
     assert!(body.get("response_format").is_none());
+    assert_eq!(body["reasoning"]["effort"], "low");
 }
 
 #[tokio::test]

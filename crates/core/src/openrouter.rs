@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::prompts::{STORY_REQUEST, SYSTEM_PROMPT, TEXT_DESCRIPTION, TITLE_DESCRIPTION, premise};
 use crate::{ApiKey, KeyStore, Message, Provider, ProviderError, Sender, Story};
 
 const BASE_URL: &str = "https://openrouter.ai/api/v1";
@@ -15,18 +16,8 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Includes reasoning, which is why it is far above the length of a story.
 const MAX_TOKENS: u32 = 8000;
-
-// First versions, kept simple. Issue 20 is about getting these right.
-const SYSTEM_PROMPT: &str = "\
-You help someone practise reading Chinese. Your first message is a short story. Everything after \
-it is an ordinary, friendly conversation, about the story or whatever they bring up.
-
-The story: 100 to 150 words in simplified Chinese, using HSK 1 words plus the small words that \
-hold sentences together. Leave out pinyin and translations.
-
-The conversation: mostly in English, and short. When you write Chinese, use simplified characters \
-and keep it simple. Write plain text, without Markdown.";
-const STORY_REQUEST: &str = "Please write me a story.";
+/// The least that is still on. The model decides whether to use it. See `docs/DESIGN.md`.
+const REASONING_EFFORT: &str = "low";
 
 pub struct OpenRouterProvider {
     http: reqwest::Client,
@@ -85,6 +76,7 @@ impl OpenRouterProvider {
             "model": MODEL,
             "messages": messages,
             "max_tokens": MAX_TOKENS,
+            "reasoning": { "effort": REASONING_EFFORT },
         });
         if let Some(format) = response_format {
             body["response_format"] = format;
@@ -158,7 +150,10 @@ impl OpenRouterProvider {
 impl Provider for OpenRouterProvider {
     async fn story(&self) -> Result<Story, ProviderError> {
         let text = self
-            .complete(opening_messages(), Some(story_format()))
+            .complete(
+                opening_messages(&format!("{STORY_REQUEST}\n\n{}", premise())),
+                Some(story_format()),
+            )
             .await?;
         parse_story(&text).ok_or_else(|| {
             log::warn!("{MODEL}: failed: {}", Failure::Malformed.name());
@@ -167,7 +162,7 @@ impl Provider for OpenRouterProvider {
     }
 
     async fn reply(&self, history: &[Message]) -> Result<String, ProviderError> {
-        let mut messages = opening_messages();
+        let mut messages = opening_messages(STORY_REQUEST);
         messages.extend(history.iter().map(|message| {
             let role = match message.sender {
                 Sender::User => "user",
@@ -180,10 +175,10 @@ impl Provider for OpenRouterProvider {
 }
 
 /// What comes before the story, both when asking for it and when replaying the conversation.
-fn opening_messages() -> Vec<Value> {
+fn opening_messages(story_request: &str) -> Vec<Value> {
     vec![
         json!({ "role": "system", "content": SYSTEM_PROMPT }),
-        json!({ "role": "user", "content": STORY_REQUEST }),
+        json!({ "role": "user", "content": story_request }),
     ]
 }
 
@@ -196,10 +191,10 @@ fn story_format() -> Value {
             "schema": {
                 "type": "object",
                 "properties": {
-                    "title": { "type": "string", "description": "A short title in Chinese" },
+                    "title": { "type": "string", "description": TITLE_DESCRIPTION },
                     "text": {
                         "type": "string",
-                        "description": "The story, with a blank line between paragraphs",
+                        "description": TEXT_DESCRIPTION,
                     },
                 },
                 "required": ["title", "text"],

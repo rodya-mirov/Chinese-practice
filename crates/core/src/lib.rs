@@ -1,6 +1,7 @@
 mod key;
 mod mock;
 mod openrouter;
+mod prompts;
 mod provider;
 mod session;
 
