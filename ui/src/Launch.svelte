@@ -1,12 +1,13 @@
 <script lang="ts">
   import { quit } from "./api";
 
-  let { onstart }: { onstart: () => void } = $props();
+  let { onstart, onkey }: { onstart: () => void; onkey: () => void } = $props();
 </script>
 
 <main>
   <h1>Chinese Practice</h1>
   <button class="primary" onclick={onstart}>Get story</button>
+  <button onclick={onkey}>API key</button>
   <button onclick={() => quit()}>Quit</button>
 </main>
 

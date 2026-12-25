@@ -51,7 +51,8 @@ impl Session {
         conversation.number += 1;
         conversation.messages = vec![Message {
             sender: Sender::App,
-            text: story.text.clone(),
+            // With the title, so that the model can be asked about it.
+            text: format!("{}\n\n{}", story.title, story.text),
         }];
         Ok(story)
     }
@@ -173,11 +174,11 @@ mod tests {
         );
         assert_eq!(
             texts(&session),
-            [app("story 1"), user("你好"), app("re: 你好")]
+            [app("title 1\n\nstory 1"), user("你好"), app("re: 你好")]
         );
 
         session.get_story().await.unwrap();
-        assert_eq!(texts(&session), [app("story 2")]);
+        assert_eq!(texts(&session), [app("title 2\n\nstory 2")]);
     }
 
     #[tokio::test]
@@ -188,13 +189,13 @@ mod tests {
         script.failing.store(true, Ordering::Relaxed);
         assert!(session.send_message("你好".into()).await.is_err());
         assert!(session.get_story().await.is_err());
-        assert_eq!(texts(&session), [app("story 1")]);
+        assert_eq!(texts(&session), [app("title 1\n\nstory 1")]);
 
         script.failing.store(false, Ordering::Relaxed);
         session.send_message("你好".into()).await.unwrap();
         assert_eq!(
             texts(&session),
-            [app("story 1"), user("你好"), app("re: 你好")]
+            [app("title 1\n\nstory 1"), user("你好"), app("re: 你好")]
         );
     }
 
@@ -211,7 +212,7 @@ mod tests {
         });
 
         assert!(matches!(reply, Err(SessionError::StoryChanged)));
-        assert_eq!(texts(&session), [app("story 2")]);
+        assert_eq!(texts(&session), [app("title 2\n\nstory 2")]);
     }
 
     #[tokio::test]
@@ -220,7 +221,7 @@ mod tests {
         session.get_story().await.unwrap();
         let result = session.send_message(" \n\u{3000}".into()).await;
         assert!(matches!(result, Err(SessionError::BlankMessage)));
-        assert_eq!(texts(&session), [app("story 1")]);
+        assert_eq!(texts(&session), [app("title 1\n\nstory 1")]);
     }
 
     #[tokio::test]
@@ -258,7 +259,7 @@ mod tests {
         assert_eq!(second.unwrap().text, "story 2");
         assert_eq!(
             session.conversation.lock().unwrap().messages[0].text,
-            "story 2"
+            "title 2\n\nstory 2"
         );
     }
 }

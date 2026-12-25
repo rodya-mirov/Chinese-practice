@@ -81,7 +81,7 @@ ui             TypeScript + Svelte: draws screens, holds no rules
 
 A `Session` in `core` holds the current conversation, so the UI only sends new messages. A message and its reply are recorded together once the reply arrives, so retrying after a failure is just sending again.
 
-The UI starts with three commands: `get_story`, `send_message` and `quit`. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
+The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2 adds commands to check for, save and remove the API key. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -89,7 +89,7 @@ The UI starts with three commands: `get_story`, `send_message` and `quit`. More 
 | Word splitting | `jieba-rs`, plus your words as a custom dictionary | Runs offline, pure Rust. It will make mistakes, so checks should tolerate them |
 | Dictionary | CC-CEDICT, as a separate read-only file | Pinyin and meanings without asking the model. Free, but needs attribution |
 | Model calls | [OpenRouter](https://openrouter.ai), over plain HTTP | One key, one bill and one integration for models from many companies. See [Choosing a model](#choosing-a-model) |
-| API key | macOS Keychain | Never in the database, the repo, or the UI |
+| API key | macOS Keychain | Never in the database or the repo. The UI can send a new key but never gets the saved one back |
 
 ### Choosing a model
 
