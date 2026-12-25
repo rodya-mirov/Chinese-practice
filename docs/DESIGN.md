@@ -6,7 +6,7 @@ Status: draft for review, 2026-12-24
 
 A desktop app that writes you a short Chinese story each day out of words you already know, then talks with you about it. It adds what flashcards lack: words in context, and a different context each time. An iPhone/iPad app follows later.
 
-**The basic loop:** you press "Get story", read a 100–150 word story, and reply in Chinese. The app answers.
+**The basic loop:** you press "Get story", read a 100–150 word story, and talk about it with the app. For now that conversation is mostly in English.
 
 We build that loop with canned text first, then connect a real model, then make it use your vocabulary. The [milestones](#milestones) give the order. This document describes where those milestones lead, so much of it isn't built in the first one.
 
@@ -41,7 +41,7 @@ This is the target for milestones 3 and 4. The word lists and scheduling rules b
 
 The limits here (15, 8, 2, two rewrites) are starting guesses and live in one config struct.
 
-Checking means a story can't stream in as it is written, so there will be a wait with a progress indicator. Chat replies use the same word list and the same check, but are shown without a rewrite, to keep the conversation quick.
+Checking means a story can't stream in as it is written, so there will be a wait with a progress indicator. Chat replies are mostly in English for now. If they move into Chinese, the proposal is to use the same word list and check but show them without a rewrite, to keep the conversation quick.
 
 **Prior work.** [SRS-Stories](https://arxiv.org/abs/2512.18362) (EMNLP 2025) tested this idea in English, Polish and Chinese. For Chinese, simple prompting did better than elaborate planning. Its rewrite strategies met most of the new-word targets (about 79%, against 19% for plain prompting) but let in more unknown words (6–7%, against 1.7%). So step 6 is a real trade-off that we should measure. Their stories were much longer than ours, and their models are now old.
 
@@ -81,33 +81,41 @@ ui             TypeScript + Svelte: draws screens, holds no rules
 
 A `Session` in `core` holds the current conversation, so the UI only sends new messages. A message and its reply are recorded together once the reply arrives, so retrying after a failure is just sending again.
 
-The UI starts with three commands: `get_story`, `send_message` and `quit`. More arrive as milestones need them. `crates/cli` arrives in milestone 2, for comparing models.
+The UI starts with three commands: `get_story`, `send_message` and `quit`. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
 
 | Choice | Pick | Why |
 |---|---|---|
 | Database access | `rusqlite`, with SQLite bundled | The official Tauri SQL plugin is built to run queries from the frontend, which is the opposite of what we want |
 | Word splitting | `jieba-rs`, plus your words as a custom dictionary | Runs offline, pure Rust. It will make mistakes, so checks should tolerate them |
 | Dictionary | CC-CEDICT, as a separate read-only file | Pinyin and meanings without asking the model. Free, but needs attribution |
-| Claude API calls | The official [`anthropic`](https://crates.io/crates/anthropic) crate | Saves writing the HTTP, retry and structured-output code by hand. It is in public beta, so pin the version |
+| Model calls | [OpenRouter](https://openrouter.ai), over plain HTTP | One key, one bill and one integration for models from many companies. See [Choosing a model](#choosing-a-model) |
 | API key | macOS Keychain | Never in the database, the repo, or the UI |
 
 ### Choosing a model
 
-Model calls go through one Rust trait, so providers are swappable. The first implementation is a mock that returns canned text (milestone 1). Real providers and a model switcher follow in milestone 2, which is also when we pick the starting model.
+Model calls go through one Rust trait, so providers are swappable. The first implementation is a mock that returns canned text (milestone 1). Milestone 2 adds OpenRouter and a model switcher.
 
-To choose the starting model, run the same 20 requests through several models with a sample word list, then read the results blind. Once the checker exists in milestone 3, repeat the comparison and measure how often each model strays from the word list.
+**Provider: OpenRouter.** It resells models from many companies at their own prices, so switching models only means changing a name. It charges a 5.5% fee on card purchases ($0.80 minimum), and conversations pass through a middleman. Credit is prepaid, and a key can have its own spending limit, so costs are capped. A Claude Pro or ChatGPT subscription doesn't cover API use.
 
-Cost probably won't decide it, but these figures are a floor. Assuming 10,000 input tokens (enough for a list of about 3,000 words) and 1,000 output tokens per call, at [Anthropic's prices](https://platform.claude.com/docs/en/about-claude/pricing) on 2026-12-24:
+**Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. Whether it writes well at this level is untested. If it doesn't, the switcher makes trying another model easy.
 
-| Model | Per call | Heavy day (3 story calls, 10 replies) |
+These are OpenRouter's prices on 2026-12-24. The monthly figure assumes one story and 10 replies a day, averaging 2,500 input and 800 output tokens per call, including reasoning.
+
+| Model | Price per 1M tokens (in / out) | Estimated month |
 |---|---|---|
-| Claude Haiku 5.5 | $0.0015 | $0.02 |
-| Claude Sonnet 5.6 | $0.03 | $0.39 |
-| Claude Opus 5.6 | $0.06 | $0.78 |
+| Claude Haiku 5.5 (default) | $0.10 / $0.50 | $0.20 |
+| DeepSeek V4 Pro | $1.32 / $3.96 | $2.10 |
+| Qwen4-Max | $1.43 / $4.28 | $2.30 |
+| Claude Sonnet 5.6 or GPT-6.2 Sol | $2 / $10 | $4.30 |
+| Claude Opus 5.6 | $4 / $20 | $8.60 |
 
-The table leaves out reasoning tokens, which are billed as output. Opus 5.6 and Sonnet 5.6 always reason, and it can be turned down but not off. Haiku 5.5 reasons by default, but it can be turned off. Prompt caching would lower the input cost. The model comparison should record actual tokens, so we decide from real costs. API use is billed separately from a Claude or ChatGPT subscription.
+Word lists in milestone 3 will make prompts longer and raise these.
 
-The comparison should include at least one non-Anthropic model. Claude drafted this document, so its preference shouldn't count for much.
+Once the checker exists in milestone 3, compare several models on the same requests: read the stories blind, and measure how often each one strays from the word list. Record actual tokens and cost. Include at least one model that isn't Claude. Claude drafted this document, so its preference shouldn't count for much.
+
+### What the model is asked for in milestone 2
+
+The first message is a story using HSK 1 words plus conversational glue (the small words that hold sentences together). After that it is an ordinary conversation, probably in English, and the model knows its first message was a story. There is no word list and no check yet. Those come in milestone 3, along with more specific guidance.
 
 ## Later, but affecting choices now
 
@@ -121,9 +129,9 @@ The comparison should include at least one non-Anthropic model. Claude drafted t
 
 | Question | Proposal | Decide in |
 |---|---|---|
-| Which model do we start with? | Compare several, including one that isn't Claude | Milestone 2 |
 | Where do words come from? | Anki for known words, HSK lists for new ones | Milestone 3 |
 | What counts as "known" when importing? | Anki interval of 21 days or more is `known`, other studied cards are `learning` | Milestone 3 |
+| Does the conversation move into Chinese, and are replies checked? | None yet | Milestone 3 |
 | When does word logging start, and do we fill in older messages? | None yet | Milestone 4 |
 | How do words get refreshed, and when does a word become known? | None yet | Milestone 4 |
 | How should it correct you? | The reply stays in character, with corrections shown separately beneath your message | Later |
@@ -144,7 +152,7 @@ GitHub issues and milestones are enough. A project board would be one more thing
 GitHub holds the current issues. This is the overview.
 
 1. **Hello world.** The app opens to "Get story" and "Quit". "Get story" opens the chat with one of about 10 hardcoded Chinese stories, chosen at random. You can type, and it answers with more canned text. No AI, no database.
-2. **Real AI.** Connect a model API behind the same interface, store the API key, and add a model switcher we can extend. Choose the starting model.
+2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, and add a model switcher we can extend.
 3. **Word lists.** Decide which lists to draw from, then build the database, the Anki import, and the check that a story sticks to your words.
 4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. This includes the word log.
 
