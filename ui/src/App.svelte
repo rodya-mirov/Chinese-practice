@@ -59,8 +59,8 @@
   :global(:lang(zh-Hans)) {
     font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei",
       sans-serif;
-    font-size: 1.375rem;
-    line-height: 1.8;
+    font-size: 1.125rem;
+    line-height: 1.7;
   }
 
   :global(button) {

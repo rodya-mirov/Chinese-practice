@@ -161,7 +161,8 @@
 
   .column {
     width: 100%;
-    max-width: 44rem;
+    /* Grows with the window, up to a line length that is still easy to follow. */
+    max-width: clamp(44rem, 75vw, 72rem);
     margin: 0 auto;
     padding: 1rem;
   }
