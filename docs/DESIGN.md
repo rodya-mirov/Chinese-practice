@@ -77,6 +77,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **A save replaces the file only once the new one is complete**, so a crash can't damage a chat.
 - **Failing to save never loses the answer.** It is only logged, and the next save of that chat includes what was missed.
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
+- **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The format has a version number**, in each file. Premises, summaries and target words can be added when milestones 3 and 4 need them.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
@@ -176,7 +177,7 @@ ui             TypeScript + Svelte: draws screens, holds no rules
 
 The UI has a small set of tests that run its screens against a fake backend. They cover what the screens do, not how they look. The data types in `api.ts` are still kept in step with Rust by hand.
 
-A `Session` in `core` holds the chats in use, so the UI only sends new messages. Every request names its chat, so a late reply is always saved to the one it belongs to. A message that got no reply stays last in its chat until it is retried or taken back, and nothing else can be sent there meanwhile. Retrying while a reply is on its way waits for that one instead of asking twice.
+A `Session` in `core` holds the chats in use, so the UI only sends new messages. It lists all the saved ones by the day they started, in the computer's time zone, and reads one from disk when it is opened. Opening a chat changes nothing about it, and continuing one doesn't move it in the list. Every request names its chat, so a late reply is always saved to the one it belongs to. A message that got no reply stays last in its chat until it is retried or taken back, and nothing else can be sent there meanwhile. Retrying while a reply is on its way waits for that one instead of asking twice.
 
 The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2.6 adds commands to retry a message, take one back, and list and open chats. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
 

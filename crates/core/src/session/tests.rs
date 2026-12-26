@@ -331,3 +331,182 @@ fn rejects_a_model_that_is_not_listed() {
     assert!(matches!(result, Err(SessionError::UnknownModel)));
     assert_eq!(session.model(), Model::DEFAULT);
 }
+
+/// Puts a chat on disk as if it had started at that time.
+fn earlier(folder: &Path, at: &str, title: &str) -> Uuid {
+    let story = Story {
+        title: title.into(),
+        text: "从前……".into(),
+    };
+    let mut chat = Chat::new(story, Model::DEFAULT);
+    chat.story.at = at.parse().unwrap();
+    History::new(folder).save(&chat).unwrap();
+    chat.id
+}
+
+/// Each day with its titles.
+fn list(session: &Session, zone: &impl TimeZone) -> Vec<(String, Vec<String>)> {
+    let days = session.chats(zone).unwrap().into_iter();
+    days.map(|day| {
+        let titles = day.chats.into_iter().map(|chat| chat.title).collect();
+        (day.date.to_string(), titles)
+    })
+    .collect()
+}
+
+fn day(date: &str, titles: &[&str]) -> (String, Vec<String>) {
+    (date.into(), titles.iter().map(|&t| t.into()).collect())
+}
+
+#[tokio::test]
+async fn chats_are_listed_by_the_day_they_started() {
+    let Setup {
+        session, folder, ..
+    } = &setup();
+    assert_eq!(list(session, &chrono::Utc), []);
+    let folder = folder.path();
+    earlier(folder, "2026-11-30T12:00:00Z", "november");
+    let old = earlier(folder, "2026-12-24T23:00:00Z", "evening");
+    earlier(folder, "2026-12-25T01:00:00Z", "night");
+    earlier(folder, "2026-12-25T01:00:00.500Z", "just after");
+    let expected = [
+        day("2026-12-25", &["just after", "night"]),
+        day("2026-12-24", &["evening"]),
+        day("2026-11-30", &["november"]),
+    ];
+    assert_eq!(list(session, &chrono::Utc), expected);
+
+    // Two hours behind, it was still the day before.
+    let west = chrono::FixedOffset::west_opt(2 * 3600).unwrap();
+    assert_eq!(
+        list(session, &west)[0],
+        day("2026-12-24", &["just after", "night", "evening"])
+    );
+
+    // Continuing one doesn't move it.
+    session.open(old).unwrap();
+    session.send_message(old, "你好".into()).await.unwrap();
+    assert_eq!(list(session, &chrono::Utc), expected);
+}
+
+#[tokio::test]
+async fn a_chat_goes_on_after_a_restart() {
+    let setup = setup();
+    let chat = setup.session.get_story().await.unwrap().id;
+    let first = setup.session.send_message(chat, "一".into()).await;
+    first.unwrap();
+    let before = setup.saved();
+
+    let session = open_in(setup.folder.path(), &setup.script);
+    let open = session.open(chat).unwrap();
+    assert_eq!(open.story.title, "title 1");
+    let messages: Vec<_> = open.messages.iter().map(|m| (m.sender, &*m.text)).collect();
+    assert_eq!(messages, [(Sender::User, "一"), (Sender::App, "re: 一")]);
+    assert!(!open.unanswered);
+    assert_eq!(setup.saved(), before);
+
+    session.send_message(chat, "二".into()).await.unwrap();
+    let histories = setup.script.histories.lock().unwrap();
+    let texts: Vec<_> = histories[1].iter().map(|m| &*m.text).collect();
+    assert_eq!(texts, ["title 1\n\nstory 1", "一", "re: 一", "二"]);
+    // What was there keeps its times and ids.
+    let after = setup.saved();
+    assert_eq!(after[0].messages[..2], before[0].messages);
+    assert_eq!(after[0].story, before[0].story);
+}
+
+#[tokio::test]
+async fn a_message_without_a_reply_can_be_retried_after_a_restart() {
+    let setup = setup();
+    let chat = setup.session.get_story().await.unwrap().id;
+    setup.script.failing.store(true, Ordering::Relaxed);
+    let failed = setup.session.send_message(chat, "你好".into()).await;
+    failed.unwrap_err();
+    setup.script.failing.store(false, Ordering::Relaxed);
+
+    let session = open_in(setup.folder.path(), &setup.script);
+    assert!(session.open(chat).unwrap().unanswered);
+    assert_eq!(session.retry(chat).await.unwrap(), "re: 你好");
+    assert!(!session.open(chat).unwrap().unanswered);
+    assert_eq!(setup.saved_messages(chat), [user("你好"), app("re: 你好")]);
+}
+
+#[tokio::test]
+async fn an_unreadable_file_only_affects_its_own_chat() {
+    let Setup {
+        session, folder, ..
+    } = &setup();
+    let folder = folder.path();
+    let good = earlier(folder, "2026-12-24T10:00:00Z", "good");
+    let bad = earlier(folder, "2026-12-24T11:00:00Z", "bad");
+    let newer = earlier(folder, "2026-12-24T12:00:00Z", "newer");
+    let month = folder.join("2026-12");
+    let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
+    std::fs::write(file("11", bad), "{").unwrap();
+    let json = std::fs::read_to_string(file("12", newer)).unwrap();
+    let json = json.replace("\"format\": 1", "\"format\": 2");
+    std::fs::write(file("12", newer), json).unwrap();
+    std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
+    std::fs::write(month.join(".DS_Store"), "").unwrap();
+    std::fs::write(folder.join(".DS_Store"), "").unwrap();
+
+    assert_eq!(list(session, &chrono::Utc), [day("2026-12-24", &["good"])]);
+    session.open(good).unwrap();
+    for id in [bad, newer] {
+        assert!(matches!(session.open(id), Err(SessionError::History(_))));
+    }
+    let unknown = session.open(Uuid::new_v4());
+    assert!(matches!(unknown, Err(SessionError::UnknownChat)));
+}
+
+#[tokio::test]
+async fn a_copied_month_changes_nothing() {
+    let Setup {
+        session, folder, ..
+    } = &setup();
+    let folder = folder.path();
+    let id = earlier(folder, "2026-12-24T10:00:00Z", "good");
+    let name = format!("2026-12-24T10-00-00Z_{id}.json");
+    // Several, because folders are read in no particular order.
+    for copy in ["0", "2026-12 2", "2026-12 copy", "backup", "zz"] {
+        std::fs::create_dir(folder.join(copy)).unwrap();
+        let copy = folder.join(copy).join(&name);
+        std::fs::copy(folder.join("2026-12").join(&name), copy).unwrap();
+    }
+    assert_eq!(list(session, &chrono::Utc), [day("2026-12-24", &["good"])]);
+    assert_eq!(session.open(id).unwrap().story.title, "good");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unreadable_month_only_affects_its_own_chats() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let Setup {
+        session, folder, ..
+    } = &setup();
+    let folder = folder.path();
+    earlier(folder, "2026-11-30T12:00:00Z", "november");
+    let good = earlier(folder, "2026-12-24T10:00:00Z", "good");
+    let allow = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(folder.join("2026-11"), mode).unwrap();
+    };
+    allow(0o000);
+    let listed = list(session, &chrono::Utc);
+    let opened = session.open(good);
+    allow(0o700);
+    assert_eq!(listed, [day("2026-12-24", &["good"])]);
+    opened.unwrap();
+}
+
+#[tokio::test]
+async fn a_chat_that_was_not_saved_is_still_listed() {
+    let folder = tempfile::tempdir().unwrap();
+    let session = open_in(folder.path(), &Arc::default());
+    // A file where the month's folder should be, so nothing can be saved.
+    let month = chrono::Utc::now().format("%Y-%m").to_string();
+    std::fs::write(folder.path().join(month), "").unwrap();
+    let chat = session.get_story().await.unwrap();
+    assert_eq!(session.chats(&chrono::Utc).unwrap()[0].chats[0].id, chat.id);
+    assert_eq!(session.open(chat.id).unwrap(), chat);
+}
