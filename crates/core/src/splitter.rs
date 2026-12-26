@@ -113,7 +113,10 @@ impl Splitter {
             };
 
             // People often put spaces around digits, as in "10 年前".
-            let before_spaces = fixed.iter().rev().find(|word| !word.trim().is_empty());
+            let before_spaces = fixed
+                .iter()
+                .rev()
+                .find(|word| !word.trim_matches(' ').is_empty());
             let after_number =
                 before_spaces.is_some_and(|word| is_number(word.trim_start_matches('第')));
 
