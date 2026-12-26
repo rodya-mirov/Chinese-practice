@@ -89,10 +89,13 @@ CI runs these on every pull request. From the repository root:
 ```bash
 npm --prefix ui ci
 npm --prefix ui run check
+npm --prefix ui test
 npm --prefix ui run build
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
+
+The interface tests run the real screens in a simulated page, with a stand-in for the Rust side in `ui/src/testing/backend.ts`. They need no window, network or API key.
 
 The Rust checks need `ui/dist` to exist, which the UI build creates.

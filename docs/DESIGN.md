@@ -96,6 +96,8 @@ ui             TypeScript + Svelte: draws screens, holds no rules
 
 `core` does not depend on Tauri. It can be tested without a window, and the iOS app will reuse it unchanged.
 
+The UI has a small set of tests that run its screens against a fake backend. They cover what the screens do, not how they look. The data types in `api.ts` are still kept in step with Rust by hand.
+
 A `Session` in `core` holds the current conversation, so the UI only sends new messages. A message and its reply are recorded together once the reply arrives, so retrying after a failure is just sending again.
 
 The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
