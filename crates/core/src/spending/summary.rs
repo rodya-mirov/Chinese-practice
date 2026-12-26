@@ -3,7 +3,7 @@
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize};
 
-use super::Expense;
+use super::{Context, Expense};
 
 /// How much time each bar covers. Weeks start on Monday.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -48,6 +48,7 @@ pub enum Split {
     None,
     Model,
     Action,
+    Context,
 }
 
 /// How many series get a color of their own. The rest are added together.
@@ -87,6 +88,8 @@ pub struct Bar {
     pub total: Totals,
     /// One for each of the summary's series, in the same order.
     pub parts: Vec<Totals>,
+    /// One for each of the summary's contexts, in the same order.
+    pub contexts: Vec<Totals>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -100,14 +103,19 @@ pub struct Summary {
     /// What the bars add up to.
     pub shown: Totals,
     pub all_time: Totals,
+    /// Every context there is, including those left out of this summary or never used.
+    pub contexts: Vec<String>,
 }
 
+/// Counts only the expenses of one context, if it is given.
+///
 /// `expenses` must be oldest first. Days begin and end in the time zone of `now`.
 pub fn summarize<Tz: TimeZone>(
     expenses: &[Expense],
     now: &DateTime<Tz>,
     period: Period,
     split: Split,
+    context: Option<&str>,
 ) -> Summary {
     let mut starts = vec![period.start(now.date_naive())];
     while starts.len() < period.bars() {
@@ -117,6 +125,9 @@ pub fn summarize<Tz: TimeZone>(
 
     // Every name ever used, in order of appearance, so that later ones don't change its color.
     let mut names: Vec<&str> = Vec::new();
+    let mut contexts: Vec<String> = Context::ALL.iter().map(|c| c.name().into()).collect();
+    // For each bar, one total per context.
+    let mut by_context = vec![vec![Totals::default(); contexts.len()]; starts.len()];
     // For each bar, one total per color and a last one for the leftovers.
     let mut slots = vec![vec![Totals::default(); COLORS + 1]; starts.len()];
     let mut bars = vec![Totals::default(); starts.len()];
@@ -127,16 +138,31 @@ pub fn summarize<Tz: TimeZone>(
             Split::None => "",
             Split::Model => &expense.model,
             Split::Action => &expense.action,
+            Split::Context => &expense.context,
         };
         let slot = names.iter().position(|n| *n == name).unwrap_or_else(|| {
             names.push(name);
             names.len() - 1
         });
+        let known = contexts.iter().position(|c| *c == expense.context);
+        // One from a newer version.
+        let context_index = known.unwrap_or_else(|| {
+            contexts.push(expense.context.clone());
+            for bar in &mut by_context {
+                bar.push(Totals::default());
+            }
+            contexts.len() - 1
+        });
+        // Only now, so that a name keeps its color whichever context is shown.
+        if context.is_some_and(|context| context != expense.context) {
+            continue;
+        }
         all_time.add(expense);
         let date = expense.at.with_timezone(&now.timezone()).date_naive();
         if let Ok(bar) = starts.binary_search(&period.start(date)) {
             slots[bar][slot.min(COLORS)].add(expense);
             bars[bar].add(expense);
+            by_context[bar][context_index].add(expense);
             shown.add(expense);
         }
     }
@@ -156,10 +182,12 @@ pub fn summarize<Tz: TimeZone>(
         .into_iter()
         .zip(bars)
         .zip(slots)
-        .map(|((start, total), slots)| Bar {
+        .zip(by_context)
+        .map(|(((start, total), slots), contexts)| Bar {
             start,
             total,
             parts: used.iter().map(|&slot| slots[slot].clone()).collect(),
+            contexts,
         })
         .collect();
     Summary {
@@ -168,6 +196,7 @@ pub fn summarize<Tz: TimeZone>(
         ticks: ticks(tallest),
         shown,
         all_time,
+        contexts,
     }
 }
 
@@ -199,6 +228,7 @@ mod tests {
             cost,
             model: model.into(),
             action: action.into(),
+            context: "actual usage".into(),
         }
     }
 
@@ -226,7 +256,7 @@ mod tests {
             (Period::Week, 12, "2026-10-05", "2026-12-21"),
             (Period::Month, 12, "2026-01-01", "2026-12-01"),
         ] {
-            let summary = summarize(&[], &now(), period, Split::None);
+            let summary = summarize(&[], &now(), period, Split::None, None);
             assert_eq!(summary.bars.len(), count);
             assert_eq!(summary.bars[0].start, date(first));
             assert_eq!(summary.bars[count - 1].start, date(last));
@@ -244,7 +274,7 @@ mod tests {
             // Tomorrow in UTC, but today here.
             spent("2026-12-26T00:30:00Z", Some(4.0), "m", "a"),
         ];
-        let bars = summarize(&expenses, &now(), Period::Day, Split::None).bars;
+        let bars = summarize(&expenses, &now(), Period::Day, Split::None, None).bars;
         assert_eq!(bars[28].total, totals(1.0, 1, 0));
         assert_eq!(bars[29].total, totals(6.0, 2, 0));
     }
@@ -256,10 +286,10 @@ mod tests {
             spent("2026-12-20T12:00:00Z", Some(2.0), "m", "a"),
             spent("2026-12-21T12:00:00Z", Some(4.0), "m", "a"),
         ];
-        let weeks = summarize(&expenses, &now(), Period::Week, Split::None).bars;
+        let weeks = summarize(&expenses, &now(), Period::Week, Split::None, None).bars;
         assert_eq!(weeks[10].total.cost, 2.0);
         assert_eq!(weeks[11].total.cost, 4.0);
-        let months = summarize(&expenses, &now(), Period::Month, Split::None).bars;
+        let months = summarize(&expenses, &now(), Period::Month, Split::None, None).bars;
         assert_eq!(months[10].total.cost, 1.0);
         assert_eq!(months[11].total.cost, 6.0);
     }
@@ -270,7 +300,7 @@ mod tests {
             spent("2025-01-01T12:00:00Z", Some(1.0), "m", "a"),
             spent("2026-12-24T12:00:00Z", Some(2.0), "m", "a"),
         ];
-        let summary = summarize(&expenses, &now(), Period::Month, Split::None);
+        let summary = summarize(&expenses, &now(), Period::Month, Split::None, None);
         assert_eq!(summary.shown, totals(2.0, 1, 0));
         assert_eq!(summary.all_time, totals(3.0, 2, 0));
     }
@@ -281,7 +311,7 @@ mod tests {
             spent("2026-12-24T12:00:00Z", Some(0.5), "m", "a"),
             spent("2026-12-24T12:00:00Z", None, "m", "a"),
         ];
-        let summary = summarize(&expenses, &now(), Period::Day, Split::Model);
+        let summary = summarize(&expenses, &now(), Period::Day, Split::Model, None);
         for found in [
             &summary.shown,
             &summary.all_time,
@@ -300,7 +330,7 @@ mod tests {
             spent("2026-12-25T12:00:00Z", Some(4.0), "m1", "conversation"),
         ];
         let costs = |split| {
-            let summary = summarize(&expenses, &now(), Period::Day, split);
+            let summary = summarize(&expenses, &now(), Period::Day, split, None);
             let names: Vec<_> = summary.series.iter().map(|s| s.name.clone()).collect();
             let parts = |bar: usize| -> Vec<f64> {
                 summary.bars[bar].parts.iter().map(|p| p.cost).collect()
@@ -324,12 +354,65 @@ mod tests {
     }
 
     #[test]
+    fn splits_by_context_or_shows_only_one() {
+        let test = |expense| Expense {
+            context: "test usage".into(),
+            ..expense
+        };
+        let expenses = [
+            test(spent("2025-01-01T12:00:00Z", Some(8.0), "m1", "a")),
+            test(spent("2026-12-24T12:00:00Z", Some(1.0), "m1", "a")),
+            spent("2026-12-24T12:00:00Z", Some(2.0), "m2", "a"),
+        ];
+        let summary = |split, context| summarize(&expenses, &now(), Period::Day, split, context);
+        let series = |name: &str, color| Series {
+            name: Some(name.into()),
+            color: Some(color),
+        };
+
+        let both = summary(Split::Context, None);
+        assert_eq!(
+            both.series,
+            [series("test usage", 0), series("actual usage", 1)]
+        );
+        assert_eq!(both.bars[28].parts, [totals(1.0, 1, 0), totals(2.0, 1, 0)]);
+        assert_eq!(both.all_time, totals(11.0, 3, 0));
+        assert_eq!(both.contexts, ["actual usage", "test usage"]);
+        assert_eq!(
+            both.bars[28].contexts,
+            [totals(2.0, 1, 0), totals(1.0, 1, 0)]
+        );
+
+        let actual = summary(Split::Model, Some("actual usage"));
+        assert_eq!(actual.series, [series("m2", 1)]);
+        assert_eq!(actual.shown, totals(2.0, 1, 0));
+        assert_eq!(actual.all_time, totals(2.0, 1, 0));
+        assert_eq!(actual.contexts, both.contexts);
+    }
+
+    #[test]
+    fn lists_contexts_that_are_unused_or_from_a_newer_version() {
+        let newer = Expense {
+            context: "newer".into(),
+            ..spent("2026-12-24T12:00:00Z", Some(1.0), "m", "a")
+        };
+        let summary = summarize(&[newer], &now(), Period::Day, Split::None, None);
+        assert_eq!(summary.contexts, ["actual usage", "test usage", "newer"]);
+        let unused = Totals::default();
+        assert_eq!(
+            summary.bars[28].contexts,
+            [unused.clone(), unused, totals(1.0, 1, 0)]
+        );
+        assert!(summary.bars.iter().all(|bar| bar.contexts.len() == 3));
+    }
+
+    #[test]
     fn a_model_keeps_its_color_when_an_older_one_is_out_of_view() {
         let expenses = [
             spent("2026-06-01T12:00:00Z", Some(1.0), "old", "a"),
             spent("2026-12-24T12:00:00Z", Some(1.0), "new", "a"),
         ];
-        let series = |period| summarize(&expenses, &now(), period, Split::Model).series;
+        let series = |period| summarize(&expenses, &now(), period, Split::Model, None).series;
         let new = Series {
             name: Some("new".into()),
             color: Some(1),
@@ -343,7 +426,7 @@ mod tests {
         let expenses: Vec<_> = (0..COLORS + 3)
             .map(|n| spent("2026-12-24T12:00:00Z", Some(1.0), &format!("m{n}"), "a"))
             .collect();
-        let summary = summarize(&expenses, &now(), Period::Day, Split::Model);
+        let summary = summarize(&expenses, &now(), Period::Day, Split::Model, None);
         assert_eq!(summary.series.len(), COLORS + 1);
         let leftovers = Series {
             name: None,

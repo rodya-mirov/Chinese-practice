@@ -1,7 +1,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use fastrand::Rng;
 
-use crate::{Action, Expense};
+use crate::{Action, Context, Expense};
 
 /// Name, and rough cost of a reply.
 const MODELS: &[(&str, f64)] = &[
@@ -31,11 +31,16 @@ pub fn made_up_expenses(now: DateTime<Utc>) -> Vec<Expense> {
                 0 => (Action::InitialStory, reply_cost * 4.0),
                 _ => (Action::Conversation, reply_cost),
             };
+            let context = match rng.u8(..5) {
+                0 => Context::TestUsage,
+                _ => Context::ActualUsage,
+            };
             expenses.push(Expense {
                 at: start + TimeDelta::minutes(request),
                 cost: (rng.u8(..40) > 0).then(|| usual * (0.5 + rng.f64())),
                 model: model.into(),
                 action: action.name().into(),
+                context: context.name().into(),
             });
         }
     }
@@ -53,6 +58,9 @@ mod tests {
         assert!(expenses.is_sorted_by_key(|expense| expense.at));
         assert!(expenses.last().unwrap().at <= now);
         assert!(expenses.iter().any(|expense| expense.cost.is_none()));
+        for context in [Context::ActualUsage, Context::TestUsage] {
+            assert!(expenses.iter().any(|e| e.context == context.name()));
+        }
         for (model, _) in MODELS {
             assert!(expenses.iter().any(|expense| expense.model == *model));
         }

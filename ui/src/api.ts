@@ -26,7 +26,7 @@ export const saveApiKey = (key: string) => invoke("save_api_key", { key });
 export const removeApiKey = () => invoke("remove_api_key");
 
 export type Period = "day" | "week" | "month";
-export type Split = "none" | "model" | "action";
+export type Split = "none" | "model" | "action" | "context";
 
 export interface Totals {
   /** In US dollars, without the requests whose cost is unknown. */
@@ -43,14 +43,17 @@ export interface Series {
 }
 
 export interface Spending {
-  /** `start` is a date such as "2026-12-24". `parts` match `series`. */
-  bars: { start: string; total: Totals; parts: Totals[] }[];
+  /** `start` is a date such as "2026-12-24". `parts` match `series`, and `contexts` match `contexts`. */
+  bars: { start: string; total: Totals; parts: Totals[]; contexts: Totals[] }[];
   series: Series[];
   ticks: number[];
   shown: Totals;
   all_time: Totals;
+  /** Every context there is, whichever is shown. */
+  contexts: string[];
   made_up: boolean;
 }
 
-export const getSpending = (period: Period, split: Split) =>
-  invoke<Spending>("get_spending", { period, split });
+/** Of one context, or of all of them if it is null. */
+export const getSpending = (period: Period, split: Split, context: string | null) =>
+  invoke<Spending>("get_spending", { period, split, context });

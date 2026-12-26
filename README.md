@@ -50,6 +50,12 @@ The key is kept in the macOS Keychain. After the app is rebuilt, macOS may ask f
 
 The terminal shows the model, tokens and cost of each request. The app also keeps a permanent record of costs in `~/Library/Application Support/com.rodya-mirov.chinese-practice/spending.sqlite`. To see charts of it, choose "Settings", then "Spending".
 
+When testing with a real model, say so, and the cost is recorded as test usage instead of actual usage. The examples below always do this:
+
+```bash
+CHINESE_PRACTICE_CONTEXT=test cargo tauri dev
+```
+
 ### Changing the prompts
 
 The prompts are in `crates/core/src/prompts.rs`. To read ten new stories without opening the app, using its saved key:

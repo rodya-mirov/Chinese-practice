@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::prompts::{STORY_REQUEST, SYSTEM_PROMPT, TEXT_DESCRIPTION, TITLE_DESCRIPTION, premise};
 use crate::{
-    Action, ApiKey, Expense, KeyStore, Message, Model, Provider, ProviderError, Sender,
+    Action, ApiKey, Context, Expense, KeyStore, Message, Model, Provider, ProviderError, Sender,
     SpendingLog, Story,
 };
 
@@ -27,12 +27,16 @@ pub struct OpenRouterProvider {
     base_url: String,
     keys: Arc<dyn KeyStore>,
     spending: Option<Arc<SpendingLog>>,
+    context: Context,
 }
 
 impl OpenRouterProvider {
-    /// Costs are recorded in `spending`, if there is one.
-    pub fn new(keys: Arc<dyn KeyStore>, spending: Option<Arc<SpendingLog>>) -> Self {
-        Self::with(keys, spending, BASE_URL.into(), TIMEOUT)
+    /// Costs are recorded in `spending`, as belonging to `context`.
+    pub fn new(keys: Arc<dyn KeyStore>, spending: Arc<SpendingLog>, context: Context) -> Self {
+        Self {
+            context,
+            ..Self::with(keys, Some(spending), BASE_URL.into(), TIMEOUT)
+        }
     }
 
     fn with(
@@ -51,6 +55,7 @@ impl OpenRouterProvider {
             base_url,
             keys,
             spending,
+            context: Context::ActualUsage,
         }
     }
 
@@ -73,6 +78,7 @@ impl OpenRouterProvider {
             cost,
             model: model.id.into(),
             action: action.name().into(),
+            context: self.context.name().into(),
         };
         match tokio::task::spawn_blocking(move || spending.add(&expense)).await {
             Ok(Ok(())) => {}

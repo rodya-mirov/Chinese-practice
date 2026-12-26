@@ -16,6 +16,6 @@ pub use openrouter::OpenRouterProvider;
 pub use provider::{Message, Provider, ProviderError, Sender, Story};
 pub use session::{Session, SessionError};
 pub use spending::{
-    Action, Bar, Expense, Period, Series, SpendingError, SpendingLog, Split, Summary, Totals,
-    summarize,
+    Action, Bar, Context, Expense, Period, Series, SpendingError, SpendingLog, Split, Summary,
+    Totals, summarize,
 };

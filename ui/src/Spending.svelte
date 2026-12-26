@@ -19,24 +19,27 @@
     { value: "none", label: "Nothing" },
     { value: "model", label: "Model" },
     { value: "action", label: "Action" },
+    { value: "context", label: "Context" },
   ];
 
   let period = $state<Period>("day");
   let split = $state<Split>("none");
+  /** Null for all of them. */
+  let context = $state<string | null>(null);
   // Kept with the choices it was made for, so the old chart stays right until a new one arrives.
-  let shown = $state<{ data: Spending; period: Period; split: Split }>();
+  let shown = $state<{ data: Spending; period: Period; split: Split; context: string | null }>();
   let error = $state("");
   let active = $state<number>();
   // The one bar that Tab reaches. Arrow keys move between them.
   let tabStop = $state(0);
   let latest = 0;
 
-  async function load(period: Period, split: Split) {
+  async function load(period: Period, split: Split, context: string | null) {
     const request = ++latest;
     try {
-      const data = await getSpending(period, split);
+      const data = await getSpending(period, split, context);
       if (request !== latest) return;
-      shown = { data, period, split };
+      shown = { data, period, split, context };
       error = "";
       active = undefined;
       tabStop = data.bars.length - 1;
@@ -46,7 +49,7 @@
   }
 
   $effect(() => {
-    load(period, split);
+    load(period, split, context);
   });
 
   const top = $derived(shown?.data.ticks.at(-1) || 1);
@@ -70,6 +73,13 @@
   /** Doesn't pass off an unknown cost as $0.00. */
   const amount = (totals: Totals) =>
     totals.requests > 0 && totals.unknown === totals.requests ? "unknown" : money(totals.cost);
+
+  const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  const contextChoices = (contexts: string[]) => [
+    { value: "", label: "Everything" },
+    ...contexts.map((name) => ({ value: name, label: capitalized(name) })),
+  ];
 
   const plural = (count: number) => `${count} ${count === 1 ? "request" : "requests"}`;
 
@@ -152,7 +162,7 @@
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>
-        <button onclick={() => load(period, split)}>Try again</button>
+        <button onclick={() => load(period, split, context)}>Try again</button>
       </div>
     {/if}
 
@@ -160,7 +170,8 @@
       <p class="muted">These are made-up numbers, because the app is running without a model.</p>
     {/if}
 
-    {#if shown && shown.data.all_time.requests === 0}
+    <!-- With one context chosen, the choices stay, as the way back to the others. -->
+    {#if shown && shown.context === null && shown.data.all_time.requests === 0}
       <p>Nothing has been spent yet. Stories and replies will show up here.</p>
     {:else if shown}
       {const { data } = $derived(shown)}
@@ -169,6 +180,7 @@
       <div class="filters">
         {@render choices("Show by", periods, period, (value) => (period = value as Period))}
         {@render choices("Split by", splits, split, (value) => (split = value as Split))}
+        {@render choices("Include", contextChoices(data.contexts), context ?? "", (value) => (context = value || null))}
       </div>
 
       <dl>
@@ -286,7 +298,13 @@
               <tr>
                 <th scope="col">{periods.find((p) => p.value === shown?.period)?.label}</th>
                 <th scope="col">Total</th>
-                {#if shown.split !== "none"}
+                {#each data.contexts as name}
+                  {#if shown.context === null || shown.context === name}
+                    <th scope="col">{capitalized(name)}</th>
+                  {/if}
+                {/each}
+                <!-- The contexts are already there. -->
+                {#if shown.split !== "none" && shown.split !== "context"}
                   {#each series as item}
                     <th scope="col">{seriesName(item)}</th>
                   {/each}
@@ -300,7 +318,12 @@
                 <tr>
                   <th scope="row">{fullName(bar.start, shown.period)}</th>
                   <td>{amount(bar.total)}</td>
-                  {#if shown.split !== "none"}
+                  {#each data.contexts as name, i}
+                    {#if shown.context === null || shown.context === name}
+                      <td>{amount(bar.contexts[i])}{alsoUnknown(bar.contexts[i])}</td>
+                    {/if}
+                  {/each}
+                  {#if shown.split !== "none" && shown.split !== "context"}
                     {#each bar.parts as part}
                       <td>{amount(part)}{alsoUnknown(part)}</td>
                     {/each}
