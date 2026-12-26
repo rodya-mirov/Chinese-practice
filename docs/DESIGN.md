@@ -145,7 +145,7 @@ How it works:
 - **All readings of a word are shown**, [likeliest first](#looking-words-up). For a longer word, its characters come below it, each with its own readings. They help with learning, and with words that were split wrongly.
 - **Text can't be selected in study mode**, so that a click that moves a little isn't taken for a selection. This may change if it turns out to be a nuisance.
 - **The panel is there as soon as the mode is on**, so that the text doesn't move at the first click. It is beside the text, or below it in a narrow window.
-- **The underlines are faint**, because nearly every word has one. They don't change the text, and pinyin only ever appears in the panel.
+- **The underlines are faint and dotted**, because nearly every word has one. They don't change the text, and pinyin only ever appears in the panel.
 - **If the language data isn't there**, turning the mode on waits for the download, or starts it again if it failed.
 
 `Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded, because when logging starts is a milestone 4 decision.

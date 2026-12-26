@@ -74,11 +74,11 @@
   span {
     cursor: pointer;
     border-radius: 0.2em;
-    /* Faint, because nearly every word has one. It stops short of the word's ends, to show where
-      the next one begins. */
-    --underline: color-mix(in srgb, var(--accent) 40%, transparent);
-    background: linear-gradient(var(--underline), var(--underline)) center bottom /
-      calc(100% - 0.3em) 1px no-repeat;
+    /* Faint and dotted, because nearly every word has one. It stops short of the word's ends, by
+      more than the space between dots, to show where the next one begins. */
+    --dot: color-mix(in srgb, var(--accent) 60%, transparent);
+    background: repeating-linear-gradient(90deg, var(--dot) 0 2px, transparent 2px 4px) center
+      bottom / calc(100% - 0.4em) 1.5px no-repeat;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
