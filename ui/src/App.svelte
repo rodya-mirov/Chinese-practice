@@ -1,11 +1,14 @@
 <script lang="ts">
+  import Acknowledgements from "./Acknowledgements.svelte";
   import ApiKey from "./ApiKey.svelte";
   import Chat from "./Chat.svelte";
   import Launch from "./Launch.svelte";
   import Settings from "./Settings.svelte";
   import Spending from "./Spending.svelte";
 
-  let screen = $state<"launch" | "chat" | "settings" | "key" | "spending">("launch");
+  let screen = $state<"launch" | "chat" | "settings" | "key" | "spending" | "credits">(
+    "launch",
+  );
 </script>
 
 {#if screen === "launch"}
@@ -15,11 +18,14 @@
     onback={() => (screen = "launch")}
     onkey={() => (screen = "key")}
     onspending={() => (screen = "spending")}
+    oncredits={() => (screen = "credits")}
   />
 {:else if screen === "key"}
   <ApiKey onback={() => (screen = "settings")} />
 {:else if screen === "spending"}
   <Spending onback={() => (screen = "settings")} />
+{:else if screen === "credits"}
+  <Acknowledgements onback={() => (screen = "settings")} />
 {:else}
   <Chat onback={() => (screen = "launch")} />
 {/if}

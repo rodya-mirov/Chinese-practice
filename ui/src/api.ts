@@ -66,3 +66,22 @@ export type LanguageData =
 export const getLanguageData = () => invoke<LanguageData>("get_language_data");
 /** Answers once the download has ended, whether or not it worked. Joins one already running. */
 export const downloadLanguageData = () => invoke<LanguageData>("download_language_data");
+
+export interface Credit {
+  name: string;
+  used_for: string;
+  url: string;
+  license: string;
+  license_url: string | null;
+  /** The license's text, where it has to be shown. */
+  notice: string | null;
+}
+
+export interface Credits {
+  language: Credit[];
+  libraries: Credit[];
+}
+
+export const getCredits = () => invoke<Credits>("get_credits");
+/** Opens one of the links in the credits in the browser. */
+export const openLink = (url: string) => invoke("open_link", { url });
