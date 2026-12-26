@@ -1,9 +1,13 @@
 //! Gets a story and a reply from every model the app offers, to check that each one works. Uses
-//! the app's saved API key. What it spends isn't added to the app's spending record.
+//! the app's saved API key. What it spends is added to the app's spending record, as test
+//! usage.
 //!
 //! `cargo run -p chinese-practice-core --example models`
 //!
 //! To try only some, name them. Repeating one tries it several times: `-- deepseek deepseek`
+
+#[cfg(target_vendor = "apple")]
+mod shared;
 
 #[cfg(target_vendor = "apple")]
 #[tokio::main(flavor = "current_thread")]
@@ -11,13 +15,8 @@ async fn main() {
     use std::sync::Arc;
     use std::time::Instant;
 
-    use chinese_practice_core::{
-        KeyStore, KeychainKeyStore, MemoryKeyStore, Model, OpenRouterProvider, Session,
-    };
+    use chinese_practice_core::{Model, Session};
     use tokio::task::JoinSet;
-
-    /// The app's identifier, from `tauri.conf.json`.
-    const SERVICE: &str = "com.rodya-mirov.chinese-practice";
 
     let filter = env_logger::Env::default().default_filter_or("off,chinese_practice_core=info");
     env_logger::Builder::from_env(filter).init();
@@ -37,20 +36,13 @@ async fn main() {
     let count = models.len();
     assert!(count > 0, "no model has a name like that");
 
-    // Read once, because macOS may ask for permission each time.
-    let key = KeychainKeyStore::new(SERVICE)
-        .load()
-        .expect("the Keychain can be read")
-        .expect("a key is saved in the app");
-    let keys = Arc::new(MemoryKeyStore::default());
-    keys.save(&key).unwrap();
-
+    let provider = Arc::new(shared::provider());
     let mut checks = JoinSet::new();
     for model in models {
-        let keys = keys.clone();
+        let provider = provider.clone();
         checks.spawn(async move {
             let start = Instant::now();
-            let session = Session::new(Box::new(OpenRouterProvider::new(keys, None)));
+            let session = Session::new(Box::new(provider));
             session.choose_model(model.id).unwrap();
             let result = async {
                 let story = session.get_story().await?;

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use serde::Serialize;
 
@@ -33,4 +35,16 @@ pub trait Provider: Send + Sync {
 
     /// `history` ends with the user's newest message.
     async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError>;
+}
+
+/// Lets several sessions share one.
+#[async_trait]
+impl<P: Provider> Provider for Arc<P> {
+    async fn story(&self, model: Model) -> Result<Story, ProviderError> {
+        (**self).story(model).await
+    }
+
+    async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError> {
+        (**self).reply(model, history).await
+    }
 }

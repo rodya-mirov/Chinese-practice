@@ -26,6 +26,24 @@ impl Action {
     }
 }
 
+/// Why the app was being used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Context {
+    ActualUsage,
+    /// Trying out the app, a prompt or a model.
+    TestUsage,
+}
+
+impl Context {
+    /// How it is stored. Changing one would split its history in two.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ActualUsage => "actual usage",
+            Self::TestUsage => "test usage",
+        }
+    }
+}
+
 /// One request that was, or may have been, charged for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expense {
@@ -35,6 +53,8 @@ pub struct Expense {
     pub model: String,
     /// An [`Action`]'s name. Kept as text so that a record from a newer version still loads.
     pub action: String,
+    /// A [`Context`]'s name, kept as text for the same reason.
+    pub context: String,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -48,13 +68,17 @@ pub enum SpendingError {
 }
 
 /// Each one takes the database from the version before it to the next. Only ever add to the end.
-const MIGRATIONS: &[&str] = &["CREATE TABLE expenses (
+const MIGRATIONS: &[&str] = &[
+    "CREATE TABLE expenses (
         id INTEGER PRIMARY KEY,
         at TEXT NOT NULL,
         cost_usd REAL,
         model TEXT NOT NULL,
         action TEXT NOT NULL
-    ) STRICT;"];
+    ) STRICT;",
+    // Until then only the app itself recorded anything.
+    "ALTER TABLE expenses ADD COLUMN context TEXT NOT NULL DEFAULT 'actual usage';",
+];
 
 /// The file is opened for each use, so a problem with it can clear up without a restart.
 pub struct SpendingLog {
@@ -69,8 +93,8 @@ impl SpendingLog {
 
     pub fn add(&self, expense: &Expense) -> Result<(), SpendingError> {
         self.open()?.execute(
-            "INSERT INTO expenses (at, cost_usd, model, action) VALUES (?1, ?2, ?3, ?4)",
-            params![expense.at, expense.cost, expense.model, expense.action],
+            "INSERT INTO expenses (at, cost_usd, model, action, context) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![expense.at, expense.cost, expense.model, expense.action, expense.context],
         )?;
         Ok(())
     }
@@ -78,14 +102,15 @@ impl SpendingLog {
     /// Everything recorded, oldest first.
     pub fn expenses(&self) -> Result<Vec<Expense>, SpendingError> {
         let db = self.open()?;
-        let mut query =
-            db.prepare("SELECT at, cost_usd, model, action FROM expenses ORDER BY at, id")?;
+        let mut query = db
+            .prepare("SELECT at, cost_usd, model, action, context FROM expenses ORDER BY at, id")?;
         let rows = query.query_map([], |row| {
             Ok(Expense {
                 at: row.get(0)?,
                 cost: row.get(1)?,
                 model: row.get(2)?,
                 action: row.get(3)?,
+                context: row.get(4)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -121,6 +146,7 @@ mod tests {
             cost,
             model: "maker/model".into(),
             action: Action::Conversation.name().into(),
+            context: Context::TestUsage.name().into(),
         }
     }
 
@@ -158,6 +184,28 @@ mod tests {
             .unwrap();
         assert!(stored.starts_with("2026-12-25"), "{stored}");
         assert!(stored.ends_with("+00:00"), "{stored}");
+    }
+
+    #[test]
+    fn older_records_count_as_actual_usage() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("spending.sqlite");
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch(MIGRATIONS[0]).unwrap();
+        db.pragma_update(None, "user_version", 1).unwrap();
+        db.execute_batch(
+            "INSERT INTO expenses (at, cost_usd, model, action)
+             VALUES ('2026-12-24 10:00:00+00:00', 0.5, 'maker/model', 'conversation')",
+        )
+        .unwrap();
+        let old = Expense {
+            context: Context::ActualUsage.name().into(),
+            ..expense("2026-12-24T10:00:00Z", Some(0.5))
+        };
+        let new = expense("2026-12-24T11:00:00Z", None);
+        let log = SpendingLog::new(&path);
+        log.add(&new).unwrap();
+        assert_eq!(log.expenses().unwrap(), [old, new]);
     }
 
     #[test]

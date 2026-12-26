@@ -2,7 +2,7 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, KeyStore, MockProvider, Model, OpenRouterProvider, Period, Provider, Session,
+    ApiKey, Context, KeyStore, MockProvider, Model, OpenRouterProvider, Period, Provider, Session,
     SpendingLog, Split, Story, Summary, made_up_expenses, summarize,
 };
 use chrono::{Local, Utc};
@@ -81,13 +81,14 @@ fn get_spending(
     spending: State<'_, Spending>,
     period: Period,
     split: Split,
+    context: Option<String>,
 ) -> Result<SpendingPage, String> {
     let (expenses, made_up) = match spending.inner() {
         Spending::Recorded(log) => (log.expenses().map_err(|e| e.to_string())?, false),
         Spending::MadeUp => (made_up_expenses(Utc::now()), true),
     };
     Ok(SpendingPage {
-        summary: summarize(&expenses, &Local::now(), period, split),
+        summary: summarize(&expenses, &Local::now(), period, split, context.as_deref()),
         made_up,
     })
 }
@@ -108,6 +109,15 @@ fn key_store(_service: &str) -> Keys {
     Arc::new(chinese_practice_core::MemoryKeyStore::default())
 }
 
+/// Actual usage, unless `CHINESE_PRACTICE_CONTEXT=test` says that the app is being tested.
+fn context() -> Context {
+    match std::env::var("CHINESE_PRACTICE_CONTEXT").as_deref() {
+        Ok("test") => Context::TestUsage,
+        Ok("actual") | Err(_) => Context::ActualUsage,
+        Ok(other) => panic!("CHINESE_PRACTICE_CONTEXT is {other:?}, not \"actual\" or \"test\""),
+    }
+}
+
 /// OpenRouter, unless `CHINESE_PRACTICE_BACKEND=mock` asks for canned text and made-up spending.
 fn backend(keys: Keys, spending: Arc<SpendingLog>) -> (Box<dyn Provider>, Spending) {
     match std::env::var("CHINESE_PRACTICE_BACKEND").as_deref() {
@@ -120,7 +130,7 @@ fn backend(keys: Keys, spending: Arc<SpendingLog>) -> (Box<dyn Provider>, Spendi
             (Box::new(mock), Spending::MadeUp)
         }
         Ok("openrouter") | Err(_) => {
-            let provider = OpenRouterProvider::new(keys, Some(spending.clone()));
+            let provider = OpenRouterProvider::new(keys, spending.clone(), context());
             (Box::new(provider), Spending::Recorded(spending))
         }
         Ok(other) => {
@@ -140,7 +150,10 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(|app| {
-            let path = app.path().app_data_dir()?.join("spending.sqlite");
+            let path = match std::env::var_os("CHINESE_PRACTICE_SPENDING") {
+                Some(path) => path.into(),
+                None => app.path().app_data_dir()?.join("spending.sqlite"),
+            };
             let spending = Arc::new(SpendingLog::new(path));
             let (provider, spending) = backend(keys.clone(), spending);
             app.manage(Session::new(provider));

@@ -343,6 +343,18 @@ async fn asks_for_and_records_the_given_model() {
 }
 
 #[tokio::test]
+async fn records_the_context() {
+    let server = serve(answer("here", "stop")).await;
+    let (mut provider, log, _folder) = recording(server.uri());
+    provider.reply(Model::DEFAULT, &[]).await.unwrap();
+    provider.context = Context::TestUsage;
+    provider.reply(Model::DEFAULT, &[]).await.unwrap();
+    let expenses = log.expenses().unwrap();
+    let contexts: Vec<_> = expenses.iter().map(|e| e.context.as_str()).collect();
+    assert_eq!(contexts, ["actual usage", "test usage"]);
+}
+
+#[tokio::test]
 async fn records_the_cost_of_unusable_answers() {
     let charged = Some(0.000011);
     let failed = json!({ "error": { "code": 502 }, "usage": { "cost": 0.000011 } });

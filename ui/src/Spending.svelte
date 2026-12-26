@@ -19,10 +19,13 @@
     { value: "none", label: "Nothing" },
     { value: "model", label: "Model" },
     { value: "action", label: "Action" },
+    { value: "context", label: "Context" },
   ];
 
   let period = $state<Period>("day");
   let split = $state<Split>("none");
+  /** Null for all of them. */
+  let context = $state<string | null>(null);
   // Kept with the choices it was made for, so the old chart stays right until a new one arrives.
   let shown = $state<{ data: Spending; period: Period; split: Split }>();
   let error = $state("");
@@ -31,10 +34,10 @@
   let tabStop = $state(0);
   let latest = 0;
 
-  async function load(period: Period, split: Split) {
+  async function load(period: Period, split: Split, context: string | null) {
     const request = ++latest;
     try {
-      const data = await getSpending(period, split);
+      const data = await getSpending(period, split, context);
       if (request !== latest) return;
       shown = { data, period, split };
       error = "";
@@ -46,7 +49,7 @@
   }
 
   $effect(() => {
-    load(period, split);
+    load(period, split, context);
   });
 
   const top = $derived(shown?.data.ticks.at(-1) || 1);
@@ -70,6 +73,13 @@
   /** Doesn't pass off an unknown cost as $0.00. */
   const amount = (totals: Totals) =>
     totals.requests > 0 && totals.unknown === totals.requests ? "unknown" : money(totals.cost);
+
+  const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  const contextChoices = (contexts: string[]) => [
+    { value: "", label: "Everything" },
+    ...[...contexts].sort().map((name) => ({ value: name, label: capitalized(name) })),
+  ];
 
   const plural = (count: number) => `${count} ${count === 1 ? "request" : "requests"}`;
 
@@ -152,7 +162,7 @@
     {#if error}
       <div class="error" role="alert">
         <p>{error}</p>
-        <button onclick={() => load(period, split)}>Try again</button>
+        <button onclick={() => load(period, split, context)}>Try again</button>
       </div>
     {/if}
 
@@ -169,6 +179,9 @@
       <div class="filters">
         {@render choices("Show by", periods, period, (value) => (period = value as Period))}
         {@render choices("Split by", splits, split, (value) => (split = value as Split))}
+        {#if data.contexts.length > 1}
+          {@render choices("Include", contextChoices(data.contexts), context ?? "", (value) => (context = value || null))}
+        {/if}
       </div>
 
       <dl>

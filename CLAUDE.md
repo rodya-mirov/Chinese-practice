@@ -55,6 +55,7 @@ The user wants the agent to handle issue filing and upkeep.
 - **Nothing personal goes in the repo, issues or pull requests.** That includes vocabulary databases, Anki exports, API keys, and the user's name or email. `.gitignore` covers the usual files, and local databases belong in `data/`.
 - **Logic goes in Rust, in `crates/core`.** The interface only draws screens. `core` must not depend on Tauri.
 - **Databases are swappable.** Open whichever file path is given, and never hardcode one.
+- **Test spending is recorded as test usage.** When testing with a real model, start the app with `CHINESE_PRACTICE_CONTEXT=test`. New code that calls a model outside the app records its cost too.
 - **Simplified characters** throughout.
 - **Keep `docs/DESIGN.md` current.** A change to the design updates it in the same pull request.
 - **Open questions belong to the user.** Don't settle one listed in the design doc by writing code that assumes an answer.

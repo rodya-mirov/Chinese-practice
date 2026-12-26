@@ -72,17 +72,18 @@ IDs for events, conversations and messages are UUIDs, so two devices' logs can l
 
 What the app spends is kept in a file of its own, `spending.sqlite` in the app's data directory. Switching vocabulary databases must not change or hide it. It is never in git either.
 
-Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in US dollars as OpenRouter reports it, the model asked for, and the action (`initial story` or `conversation`, with more to come). No keys, prompts or messages are stored.
+Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in US dollars as OpenRouter reports it, the model asked for, the action (`initial story` or `conversation`), and the context (`actual usage` or `test usage`). More actions and contexts can be added. No keys, prompts or messages are stored.
 
 - **Unusable answers count**, such as one that was cut off, because they still cost money.
 - **An unknown cost is stored as unknown, not zero.** This happens when the answer arrives without a cost, or the connection fails or times out after the request was sent.
 - **Requests that OpenRouter turned away aren't recorded**, unless it reports a cost for them.
 - **Quitting while a request is waiting leaves no record of it**, though it may still be charged.
+- **Tests count too**, as `test usage`, so that the page shows everything the key has spent. The examples always record it, and the app does when it is started with `CHINESE_PRACTICE_CONTEXT=test`.
 - **Failing to save a record never loses the answer.** It is only logged.
 
-The mock backend and the examples record nothing.
+The mock backend records nothing. `CHINESE_PRACTICE_SPENDING` names a different file to use, for trying out changes to the record itself.
 
-**The spending page** charts the last 30 days, 12 weeks or 12 months, optionally split by model or action. `core` does the adding up and the UI draws the result. Days follow the computer's time zone, and weeks start on Monday. A model keeps its color in every view. There are eight colors, and models beyond the first eight are shown together as "Other". With the mock backend the page shows made-up numbers and says so.
+**The spending page** charts the last 30 days, 12 weeks or 12 months, optionally split by model, action or context. It can also show one context on its own. `core` does the adding up and the UI draws the result. Days follow the computer's time zone, and weeks start on Monday. A model keeps its color in every view. There are eight colors, and models beyond the first eight are shown together as "Other". With the mock backend the page shows made-up numbers and says so.
 
 ## Architecture
 
