@@ -246,13 +246,16 @@ async fn no_connection_is_an_ordinary_failure() {
 }
 
 #[tokio::test]
-async fn splits_text_once_downloaded() {
+async fn splits_and_looks_up_once_downloaded() {
     let (folder, server) = (TempDir::new().unwrap(), MockServer::start().await);
     serve_all(&server).await;
     let data = data(&folder, &server);
     assert!(data.splitter().is_err());
+    assert!(data.dictionary().is_err());
 
     data.download().await;
 
     assert_eq!(data.splitter().unwrap().split("猫猫").len(), 2);
+    let dictionary = data.dictionary().unwrap();
+    assert!(matches!(dictionary.look_up("猫"), crate::Lookup::Found(_)));
 }

@@ -1,10 +1,12 @@
 mod cedict;
 mod credits;
+mod dictionary;
 mod key;
 mod language_data;
 mod mock;
 mod model;
 mod openrouter;
+mod pinyin;
 mod prompts;
 mod provider;
 mod session;
@@ -12,6 +14,7 @@ mod spending;
 mod splitter;
 
 pub use credits::{Credit, Credits, credits};
+pub use dictionary::{Dictionary, Entry, Lookup};
 #[cfg(target_vendor = "apple")]
 pub use key::KeychainKeyStore;
 pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};

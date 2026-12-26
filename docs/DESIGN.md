@@ -117,6 +117,22 @@ The pieces always add up to the original text, and each is marked as a Chinese w
 
 **Known mistakes:** names come apart (小|明), some words are cut finer than ideal because CC-CEDICT doesn't list them (睡|不|着), and some ambiguous text is split wrongly. Whatever uses the splits should tolerate this. To see how a text is split, pipe it into `cargo run -p chinese-practice-core --example split`.
 
+## Looking words up
+
+`Dictionary` in `core` takes a simplified word and returns its entries from CC-CEDICT, each with its pinyin (with tone marks) and its English definitions.
+
+**Every reading is returned, and the reader works out which one fits.** Doing that from context is part of learning, so the app doesn't guess. 长 gives both cháng (long) and zhǎng (to grow), each with its own definitions. The vocabulary database still counts it as one word.
+
+**The likeliest entry comes first**, because CC-CEDICT's own order isn't by use. In order of priority:
+
+1. A list of corrections made by hand, in `crates/core/src/dictionary/first.rs`. It was made by reading through the 330 commonest single characters and 230 commonest longer words that have several entries. It covers mistakes of the rules below, such as 长, 东西 and 佛.
+2. Names (CC-CEDICT writes them with a capital letter), entries that only say "variant of", and readings of single characters that Unihan's `kTGHZ2013` doesn't list as standard come after all others.
+3. For single characters, how often each reading occurs, from Unihan's `kHanyuPinlu`.
+
+**A word that isn't in the dictionary** falls back to its characters, each looked up by itself. The answer says which of the two it is, so that the app never passes off the parts as the word. If none of the characters is there either, the answer is "not found". This should be rare, because the splitter takes its words from the same dictionary.
+
+To see what a word gives, run `cargo run -p chinese-practice-core --example look_up -- 长`.
+
 ## Architecture
 
 ```
