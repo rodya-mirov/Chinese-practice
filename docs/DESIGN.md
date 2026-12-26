@@ -122,6 +122,7 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 - **Changing the model mid-conversation keeps the conversation.** The new model gets the whole history and answers from the next message on. A request that is already waiting is finished by the model it was sent to. After a failure, "Try again" uses the model chosen now.
 - **The list is in `crates/core/src/model.rs`**, and adding a model means adding one entry. It holds Claude Haiku 5.5, Claude Sonnet 5.6, Claude Opus 5.6, GPT-6.2 Sol, Gemini 3.8 Flash and Qwen4-Max.
 - **DeepSeek V4 Pro was left out.** Tried on 2026-12-25, 4 of its 7 stories failed. It often reasons for thousands of tokens even at low effort, until the answer is cut off, at up to $0.027 a story.
+- **Qwen4-Max is on the list, but unproven.** It was tried twice on 2026-12-25. One story worked, and the other was cut off after 96 seconds, so it may have the same problem.
 
 **Reasoning: on, at low effort**, for stories and replies. Tried on 2026-12-24 with Haiku 5.5, on 14 stories each with it off and at medium, and 45 at low, while the prompts were being adjusted:
 

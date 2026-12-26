@@ -2,7 +2,8 @@
   import { onMount } from "svelte";
   import { chooseModel, getModels, type Model } from "./api";
 
-  let { onchosen }: { onchosen?: () => void } = $props();
+  /** Moves the focus to where typing belongs, if there is such a place on this screen. */
+  let { focusText }: { focusText?: () => void } = $props();
 
   let models = $state<Model[]>([]);
   let chosen = $state("");
@@ -17,13 +18,20 @@
 
   async function change() {
     error = "";
-    onchosen?.();
+    focusText?.();
     try {
       await chooseModel(chosen);
     } catch (e) {
       error = String(e);
       await load();
     }
+  }
+
+  // Closing the list without a change leaves the focus here, where a letter would pick another
+  // model. Moving the focus first sends the letter there instead.
+  function onkeydown(event: KeyboardEvent) {
+    const types = event.key.length === 1 && event.key !== " ";
+    if (types && !event.metaKey && !event.ctrlKey) focusText?.();
   }
 
   onMount(() => {
@@ -34,7 +42,7 @@
 <div>
   <label>
     Model
-    <select bind:value={chosen} onchange={change} disabled={models.length === 0}>
+    <select bind:value={chosen} onchange={change} {onkeydown} disabled={models.length === 0}>
       {#each models as model (model.id)}
         <option value={model.id}>{model.name}</option>
       {/each}
