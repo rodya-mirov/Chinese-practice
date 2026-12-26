@@ -32,7 +32,7 @@ const WORDS: &[(&str, Option<usize>)] = &[
     ("AA制", None),
     ("万一", Some(900)),
     ("多数", Some(1500)),
-    ("家", Some(50000)),
+    ("家", Some(5000)),
     ("家人", Some(908)),
 ];
 
