@@ -219,9 +219,12 @@ pub fn run() {
                     .unwrap_or_else(|| folder.join("language")),
             ));
             app.manage(data.clone());
-            app.manage(Study::new(data.clone()));
-            // In the background, because everything else works without it.
-            tauri::async_runtime::spawn(async move { data.download().await });
+            app.manage(Study::new(data));
+            // In the background, because everything else works without it. By the time there is a
+            // story to read, study mode is usually ready.
+            let app = app.handle().clone();
+            // A failure is logged by core, and turning study mode on tries again.
+            tauri::async_runtime::spawn(async move { app.state::<Study>().prepare().await });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -74,9 +74,11 @@
   span {
     cursor: pointer;
     border-radius: 0.2em;
-    /* An underline that stops short of the word's ends, to show where the next one begins. */
-    background: linear-gradient(var(--accent), var(--accent)) center bottom / calc(100% - 0.3em)
-      1.5px no-repeat;
+    /* Faint, because nearly every word has one. It stops short of the word's ends, to show where
+      the next one begins. */
+    --underline: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: linear-gradient(var(--underline), var(--underline)) center bottom /
+      calc(100% - 0.3em) 1px no-repeat;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }

@@ -47,7 +47,8 @@ struct Tools {
     dictionary: Dictionary,
 }
 
-/// Loads the language data when it is first needed, and then keeps it in memory.
+/// Loads the language data once, when it is first needed or [`Self::prepare`] is called, and then
+/// keeps it in memory.
 pub struct Study {
     data: Arc<LanguageData>,
     tools: OnceCell<Tools>,
@@ -89,7 +90,8 @@ impl Study {
                         dictionary: data.dictionary()?,
                     })
                 });
-                Ok(tools.await.map_err(io::Error::other)??)
+                let tools = tools.await.map_err(io::Error::other).flatten();
+                Ok(tools.inspect_err(|error| log::warn!("study mode: {error}"))?)
             })
             .await
     }
