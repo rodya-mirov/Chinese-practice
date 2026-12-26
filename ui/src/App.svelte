@@ -1,21 +1,25 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import Acknowledgements from "./Acknowledgements.svelte";
   import ApiKey from "./ApiKey.svelte";
-  import Chat from "./Chat.svelte";
-  import Launch from "./Launch.svelte";
   import Settings from "./Settings.svelte";
   import Spending from "./Spending.svelte";
+  import { Stories } from "./stories.svelte";
+  import StoriesScreen from "./StoriesScreen.svelte";
 
-  let screen = $state<"launch" | "chat" | "settings" | "key" | "spending" | "credits">(
-    "launch",
-  );
+  let screen = $state<"stories" | "settings" | "key" | "spending" | "credits">("stories");
+  // Here, so that chats and requests carry on while another page is open.
+  const stories = new Stories();
+  onMount(() => {
+    stories.list();
+  });
 </script>
 
-{#if screen === "launch"}
-  <Launch onstart={() => (screen = "chat")} onsettings={() => (screen = "settings")} />
+{#if screen === "stories"}
+  <StoriesScreen {stories} onsettings={() => (screen = "settings")} />
 {:else if screen === "settings"}
   <Settings
-    onback={() => (screen = "launch")}
+    onback={() => (screen = "stories")}
     onkey={() => (screen = "key")}
     onspending={() => (screen = "spending")}
     oncredits={() => (screen = "credits")}
@@ -24,16 +28,16 @@
   <ApiKey onback={() => (screen = "settings")} />
 {:else if screen === "spending"}
   <Spending onback={() => (screen = "settings")} />
-{:else if screen === "credits"}
-  <Acknowledgements onback={() => (screen = "settings")} />
 {:else}
-  <Chat onback={() => (screen = "launch")} />
+  <Acknowledgements onback={() => (screen = "settings")} />
 {/if}
 
 <style>
   :global(:root) {
     color-scheme: light dark;
     --bg: #f7f5f0;
+    --side: #efece4;
+    --hover: #e4e0d6;
     --surface: #ffffff;
     --text: #23211e;
     --muted: #5f5a52;
@@ -52,6 +56,8 @@
   @media (prefers-color-scheme: dark) {
     :global(:root) {
       --bg: #181a19;
+      --side: #1e2120;
+      --hover: #2c302e;
       --surface: #222523;
       --text: #e8e6e1;
       --muted: #aca89f;

@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import App from "./App.svelte";
-import { fakeBackend, later, settle } from "./testing/backend";
+import { chat, fakeBackend, later, newStory, settle } from "./testing/backend";
 
 const entry = (pinyin: string, ...definitions: string[]) => ({
   traditional: "",
@@ -21,7 +21,7 @@ const explanations: Record<string, unknown> = {
   长: { entries: [entry("cháng", "long"), entry("zhǎng", "to grow")], characters: [] },
 };
 
-const story = { id: "cat", title: "小猫", text: "小猫  很长。\n下一行\n\n长小猫。" };
+const story = chat("小猫", { text: "小猫  很长。\n下一行\n\n长小猫。" });
 
 /** Splits off the two words above, and leaves everything else as it is. */
 const split = ({ text }: { text: string }) =>
@@ -45,7 +45,7 @@ const panel = () => screen.getByRole("complementary", { name: "Word" });
 async function openChat() {
   const user = userEvent.setup();
   render(App);
-  await user.click(screen.getByRole("button", { name: "Get story" }));
+  await newStory(user);
   await screen.findByRole("heading", { name: "小猫" });
   return user;
 }
@@ -217,13 +217,15 @@ test.each(["before", "after"])("a failure %s another request succeeds isn't show
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("each chat starts in normal mode", async () => {
-  fakeBackend(study);
+test("study mode stays on in other chats, until it is turned off", async () => {
+  const stories = [story, chat("长", { text: "长长。" })];
+  fakeBackend({ ...study, get_story: () => stories.shift() });
   const user = await openChat();
   await user.click(mode());
-  await user.click(screen.getByRole("button", { name: "← Back" }));
-  await user.click(screen.getByRole("button", { name: "Get story" }));
+  await newStory(user);
+  await screen.findByRole("heading", { name: "长" });
+  await settle();
 
-  await screen.findByRole("heading", { name: "小猫" });
-  expect(mode().getAttribute("aria-pressed")).toBe("false");
+  expect(mode().getAttribute("aria-pressed")).toBe("true");
+  expect(words("长")).toHaveLength(3);
 });

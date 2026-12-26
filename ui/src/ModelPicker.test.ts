@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import App from "./App.svelte";
-import { fakeBackend, models } from "./testing/backend";
+import { fakeBackend, models, newStory } from "./testing/backend";
 
 const [haiku, sonnet] = models;
 const dropdown = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Model" });
@@ -11,7 +11,7 @@ const messageBox = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name
 async function openChat() {
   const user = userEvent.setup();
   render(App);
-  await user.click(screen.getByRole("button", { name: "Get story" }));
+  await newStory(user);
   await screen.findByRole("heading", { name: "小猫" });
   await waitFor(() => expect(dropdown().value).toBe(haiku.id));
   return user;
@@ -24,7 +24,7 @@ test("the chosen model is passed on, and shown on the next screen too", async ()
   await waitFor(() => expect(dropdown().value).toBe(haiku.id));
 
   await user.selectOptions(dropdown(), sonnet.name);
-  await user.click(screen.getByRole("button", { name: "Get story" }));
+  await newStory(user);
 
   await waitFor(() => expect(dropdown().value).toBe(sonnet.id));
   expect(calls("choose_model")).toEqual([{ id: sonnet.id }]);

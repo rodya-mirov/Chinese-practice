@@ -5,8 +5,27 @@ export interface Chat {
   id: string;
   title: string;
   text: string;
+  /** Everything after the story. */
+  messages: Message[];
+  /** Whether the last message has no reply. */
+  unanswered: boolean;
 }
 
+export interface Message {
+  sender: "app" | "user";
+  text: string;
+}
+
+/** The chats that started on one day, such as "2026-12-24". */
+export interface Day {
+  date: string;
+  chats: { id: string; title: string }[];
+}
+
+/** Newest first. */
+export const listChats = () => invoke<Day[]>("list_chats");
+export const openChat = (id: string) => invoke<Chat>("open_chat", { id });
+/** Starts a new chat. */
 export const getStory = () => invoke<Chat>("get_story");
 /** Gives the reply. The message is kept even if there is none. */
 export const sendMessage = (chat: string, text: string) =>

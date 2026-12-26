@@ -1,0 +1,335 @@
+<script lang="ts">
+  import { tick } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
+  import { quit } from "./api";
+  import Icon, { type IconName } from "./Icon.svelte";
+  import type { Stories } from "./stories.svelte";
+
+  interface Props {
+    stories: Stories;
+    /** Whether the sidebar covers the text, which can't be used meanwhile. */
+    covering: boolean;
+    onsettings: () => void;
+  }
+
+  let { stories, covering = $bindable(), onsettings }: Props = $props();
+
+  // Too narrow for the sidebar to fit beside the text, so it opens over it.
+  const narrow = new MediaQuery("max-width: 48rem");
+  let over = $state(false);
+  const open = $derived(narrow.current ? over : stories.sidebar);
+  $effect(() => {
+    covering = narrow.current && over;
+  });
+
+  let today = $state(new Date());
+  let root: HTMLElement;
+
+  async function toggle() {
+    if (narrow.current) over = !over;
+    else stories.sidebar = !stories.sidebar;
+    // The button that was pressed is gone, and its counterpart takes the focus.
+    await tick();
+    root.querySelector<HTMLElement>("[data-toggle]")?.focus();
+  }
+
+  /** After something was chosen, the text matters again. */
+  const uncover = () => (over = false);
+
+  function newStory() {
+    uncover();
+    stories.newStory();
+  }
+
+  function show(id: string) {
+    uncover();
+    if (id === "new") stories.showing = id;
+    else stories.open(id);
+  }
+
+  function toggleDay(date: string) {
+    if (!stories.collapsed.delete(date)) stories.collapsed.add(date);
+  }
+
+  function dayName(date: string) {
+    const [year, month, day] = date.split("-").map(Number);
+    const is = (daysAgo: number) => {
+      const other = new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysAgo);
+      return other.getTime() === new Date(year, month - 1, day).getTime();
+    };
+    if (is(0)) return "Today";
+    if (is(1)) return "Yesterday";
+    return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: year === today.getFullYear() ? undefined : "numeric",
+    });
+  }
+</script>
+
+<svelte:window
+  onfocus={() => (today = new Date())}
+  onkeydown={(event) => {
+    if (event.key === "Escape" && covering) toggle();
+  }}
+/>
+
+{#snippet icon(name: IconName, label: string, onclick: () => void, disabled = false)}
+  <button class="icon" aria-label={label} title={label} {onclick} {disabled}><Icon {name} /></button>
+{/snippet}
+
+<div class="root" bind:this={root}>
+  {#if !open || narrow.current}
+    <nav class="strip" aria-label="Main" inert={covering}>
+      <button
+        class="icon"
+        data-toggle={open ? undefined : ""}
+        aria-label="Show sidebar"
+        title="Show sidebar"
+        aria-expanded="false"
+        onclick={toggle}><Icon name="sidebar" /></button>
+      {@render icon("plus", "New story", newStory, stories.writing)}
+      {#if stories.storyError}
+        {@render icon("warning", "Couldn’t get a new story", () => show("new"))}
+      {/if}
+      <span class="space"></span>
+      {@render icon("settings", "Settings", onsettings)}
+      {@render icon("quit", "Quit", quit)}
+    </nav>
+  {/if}
+
+  {#if covering}
+    <!-- The keyboard has Escape and the "Hide sidebar" button. -->
+    <div class="backdrop" role="presentation" onclick={toggle}></div>
+  {/if}
+
+  {#if open}
+    <nav class={["full", { covering }]} aria-label="Stories">
+      <div class="top">
+        <button class="primary" onclick={newStory} disabled={stories.writing}>New story</button>
+        <button
+          class="icon"
+          data-toggle
+          aria-label="Hide sidebar"
+          title="Hide sidebar"
+          aria-expanded="true"
+          onclick={toggle}><Icon name="sidebar" /></button>
+      </div>
+
+      <div class="list">
+        {#if stories.writing || stories.storyError}
+          <button
+            class="row status"
+            aria-current={stories.showing === "new" ? "true" : undefined}
+            onclick={() => show("new")}>
+            {stories.writing ? "Writing a story…" : "Couldn’t get a new story"}
+          </button>
+          {#if !stories.writing}
+            <button class="small" onclick={newStory}>Try again</button>
+          {/if}
+        {/if}
+
+        {#if stories.listError}
+          <div class="error" role="alert">
+            <p>{stories.listError}</p>
+            <button class="small" onclick={() => stories.list()}>Try again</button>
+          </div>
+        {/if}
+
+        {#each stories.days as { date, chats } (date)}
+          <section>
+            <h2>
+              <button class="day" aria-expanded={!stories.collapsed.has(date)} onclick={() => toggleDay(date)}>
+                {dayName(date)}
+                <span class={["arrow", { collapsed: stories.collapsed.has(date) }]}><Icon name="down" /></span>
+              </button>
+            </h2>
+            {#if !stories.collapsed.has(date)}
+              <ul>
+                {#each chats as { id, title } (id)}
+                  <li>
+                    <button
+                      class="row"
+                      lang="zh-Hans"
+                      {title}
+                      aria-current={stories.showing === id ? "true" : undefined}
+                      onclick={() => show(id)}>{title}</button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </section>
+        {/each}
+      </div>
+
+      <div class="bottom">
+        <button class="row" onclick={onsettings}><Icon name="settings" />Settings</button>
+        <button class="row" onclick={() => quit()}><Icon name="quit" />Quit</button>
+      </div>
+    </nav>
+  {/if}
+</div>
+
+<style>
+  .root {
+    display: flex;
+    height: 100dvh;
+  }
+
+  nav {
+    display: flex;
+    flex-direction: column;
+    background: var(--side);
+    border-right: 1px solid var(--line);
+  }
+
+  .strip {
+    align-items: center;
+    gap: 0.25rem;
+    width: 3rem;
+    padding: 0.625rem 0;
+  }
+
+  .space {
+    flex: 1;
+  }
+
+  .full {
+    width: 15rem;
+  }
+
+  .covering {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 2;
+    width: min(17rem, 85vw);
+    box-shadow: 0 0 1.5rem rgb(0 0 0 / 0.25);
+  }
+
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: rgb(0 0 0 / 0.25);
+  }
+
+  .top {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+  }
+
+  .top .primary {
+    flex: 1;
+  }
+
+  .top .primary:disabled {
+    background: transparent;
+  }
+
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+  }
+
+  .icon,
+  .row,
+  .day {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .icon:hover:enabled,
+  .row:hover,
+  .day:hover {
+    background: var(--hover);
+  }
+
+  .list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.25rem 0.75rem 0.75rem;
+  }
+
+  .row {
+    display: block;
+    width: 100%;
+    padding: 0.25rem 0.625rem;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .row:lang(zh-Hans) {
+    font-size: 1rem;
+  }
+
+  .row[aria-current] {
+    background: var(--user);
+  }
+
+  .status {
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  .small {
+    margin: 0.25rem 0 0.5rem 0.625rem;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.875rem;
+  }
+
+  .error {
+    color: var(--error);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+
+  .error p {
+    margin: 0.25rem 0.625rem;
+  }
+
+  h2 {
+    margin: 0.75rem 0 0.125rem;
+    font: inherit;
+  }
+
+  .day {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.125rem 0.375rem 0.125rem 0.625rem;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  .arrow.collapsed {
+    transform: rotate(-90deg);
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .bottom {
+    padding: 0.5rem 0.75rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .bottom .row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding-block: 0.375rem;
+  }
+</style>

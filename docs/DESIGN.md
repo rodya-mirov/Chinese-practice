@@ -6,7 +6,7 @@ Status: draft for review, 2026-12-24
 
 A desktop app that writes you a short Chinese story each day out of words you already know, then talks with you about it. It adds what flashcards lack: words in context, and a different context each time. An iPhone/iPad app follows later.
 
-**The basic loop:** you press "Get story", read a 100–150 word story, and talk about it with the app. For now that conversation is mostly in English.
+**The basic loop:** you press "New story", read a 100–150 word story, and talk about it with the app. For now that conversation is mostly in English.
 
 We build that loop with canned text first, then connect a real model, then make it use your vocabulary. The [milestones](#milestones) give the order. This document describes where those milestones lead, so much of it isn't built in the first one.
 
@@ -149,9 +149,9 @@ To see what a word gives, run `cargo run -p chinese-practice-core --example look
 
 ## Study mode
 
-The chat has two modes, and the **ā** button at its top right switches between them. The button stays lit while study mode is on.
+The chat has two modes, and the **ā** button at its top right switches between them. The button stays lit while study mode is on. The mode carries over to other chats until it is turned off or the app is quit.
 
-- **Normal mode** is plain text, to select and copy as usual. Every chat starts in it.
+- **Normal mode** is plain text, to select and copy as usual. The app always starts in it.
 - **Study mode** underlines every Chinese word that the dictionary has. Clicking one, or tapping it on an iPhone or iPad, shows its pinyin and meanings in a panel. This covers the story and its title, the user's messages and the replies, but not the box for typing.
 
 How it works:
@@ -163,6 +163,21 @@ How it works:
 - **If the language data isn't there**, turning the mode on waits for the download, or starts it again if it failed.
 
 `Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded, because when logging starts is a milestone 4 decision.
+
+## The stories screen
+
+The app opens to a sidebar of past chats beside a placeholder. Starting the app never asks for a story, because that takes time and money. Only "New story" does.
+
+**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. Settings and Quit are at the bottom.
+
+- **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place offers to try again.
+- **Hiding the sidebar leaves a thin strip of icons**, for showing it again, New story, Settings and Quit. In a narrow window it is always the strip, and the full sidebar opens over the text.
+- **Leaving a chat interrupts nothing.** Its reply still arrives, and unsent text stays with it until the app is quit. This also goes for leaving for Settings, and coming back shows the chat that was open.
+- **A chat opens at its newest message**, or where it was left if it has been open before.
+- **A message that never got a reply** can be sent again or edited, even after a restart.
+- **Nothing about the screen is saved.** After a restart no chat is open, every day is expanded and the sidebar is shown.
+
+Times aren't shown. Deleting, renaming and searching chats aren't built.
 
 ## Architecture
 
@@ -197,7 +212,7 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 
 **Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. In the trials for milestone 2 its stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
 
-**The model switcher** is a small dropdown in the lower right of the launch screen and the chat. It is kept quiet because changing the model should be rare.
+**The model switcher** is a small dropdown in the lower right of the stories screen, with or without a chat open. It is kept quiet because changing the model should be rare.
 
 - **A choice lasts until the app is quit.** The app always starts with the default, so that an expensive model can't stay on unnoticed.
 - **Changing the model mid-conversation keeps the conversation.** The new model gets the whole history and answers from the next message on. A request that is already waiting is finished by the model it was sent to. After a failure, "Try again" uses the model chosen now.

@@ -1,5 +1,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import type { Model } from "../api";
+import { screen } from "@testing-library/svelte";
+import type { UserEvent } from "@testing-library/user-event";
+import type { Chat, Model } from "../api";
 
 type Command = (args: any) => unknown;
 
@@ -21,10 +23,11 @@ export function fakeBackend(commands: Record<string, Command> = {}) {
   let chosen = models[0].id;
   const all: Record<string, Command> = {
     get_models: () => ({ all: models, chosen }),
+    list_chats: () => [],
     choose_model: ({ id }) => {
       chosen = id;
     },
-    get_story: () => ({ id: "cat", title: "小猫", text: "我有一只小猫。\n\n它很小。" }),
+    get_story: () => chat("小猫", { id: "cat", text: "我有一只小猫。\n\n它很小。" }),
     ...commands,
   };
   mockIPC((name, args) => {
@@ -37,6 +40,25 @@ export function fakeBackend(commands: Record<string, Command> = {}) {
   });
   return (name: string) => calls.filter((call) => call.name === name).map((call) => call.args);
 }
+
+/** A chat whose id is its title, unless something else is given. */
+export const chat = (title: string, more: Partial<Chat> = {}): Chat => ({
+  id: title,
+  title,
+  text: "从前……",
+  messages: [],
+  unanswered: false,
+  ...more,
+});
+
+/** Whether the window is too narrow for the sidebar to fit beside the text. */
+export function setNarrow(matches: boolean) {
+  window.matchMedia = () => Object.assign(new EventTarget(), { matches }) as MediaQueryList;
+}
+
+/** The one in the sidebar, or in the strip that is left of it. The placeholder has one too. */
+export const newStory = (user: UserEvent) =>
+  user.click(screen.getAllByRole("button", { name: "New story" })[0]);
 
 /** Lets everything that has already been answered reach the screen. */
 export const settle = () => new Promise((resolve) => setTimeout(resolve));

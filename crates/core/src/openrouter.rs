@@ -290,14 +290,12 @@ fn parse_story(json: &str) -> Option<Story> {
 /// The messages are shown to the user as they are.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 enum Failure {
-    #[error(
-        "There is no OpenRouter API key yet. Go back and choose “Settings”, then “API key”, to add one."
-    )]
+    #[error("There is no OpenRouter API key yet. Choose “Settings”, then “API key”, to add one.")]
     NoKey,
     #[error("{0}")]
     Keychain(String),
     #[error(
-        "OpenRouter didn’t accept the API key. Go back and choose “Settings”, then “API key”, to replace it."
+        "OpenRouter didn’t accept the API key. Choose “Settings”, then “API key”, to replace it."
     )]
     KeyRejected,
     #[error(
