@@ -1,0 +1,41 @@
+<script lang="ts">
+  let { onback, onkey }: { onback: () => void; onkey: () => void } = $props();
+</script>
+
+<main>
+  <header>
+    <button onclick={onback}>← Back</button>
+  </header>
+
+  <div class="column">
+    <h1>Settings</h1>
+    <button onclick={onkey}>API key</button>
+  </div>
+</main>
+
+<style>
+  header {
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .column {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    max-width: 34rem;
+    margin: 0 auto;
+    padding: 1.5rem 1rem;
+  }
+
+  h1 {
+    margin: 0 0 0.5rem;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+
+  .column button {
+    width: 12rem;
+  }
+</style>
