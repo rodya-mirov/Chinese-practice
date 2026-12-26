@@ -4,7 +4,7 @@
 //!
 //! `cargo run -p chinese-practice-core --example models`
 //!
-//! To try only some, name them. Repeating one tries it several times: `-- deepseek deepseek`
+//! To try only some, name them. Repeating one tries it several times: `-- qwen qwen`
 
 #[cfg(target_vendor = "apple")]
 mod shared;

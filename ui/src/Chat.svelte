@@ -153,7 +153,7 @@
 
   <footer>
     <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
-    <ModelPicker onchosen={() => composer.focus()} />
+    <ModelPicker focusText={() => composer.focus()} />
   </footer>
 </main>
 

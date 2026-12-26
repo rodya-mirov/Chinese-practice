@@ -150,7 +150,9 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(|app| {
-            let path = match std::env::var_os("CHINESE_PRACTICE_SPENDING") {
+            // SQLite would accept an empty path, and then keep nothing.
+            let named = std::env::var_os("CHINESE_PRACTICE_SPENDING").filter(|p| !p.is_empty());
+            let path = match named {
                 Some(path) => path.into(),
                 None => app.path().app_data_dir()?.join("spending.sqlite"),
             };
