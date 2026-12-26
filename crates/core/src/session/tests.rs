@@ -12,6 +12,9 @@ use crate::{Message, Sender};
 struct Script {
     stories: AtomicU32,
     failing: AtomicBool,
+    hold_stories: AtomicBool,
+    story_started: Notify,
+    release_story: Notify,
     hold_replies: AtomicBool,
     reply_started: Notify,
     release_reply: Notify,
@@ -36,6 +39,10 @@ impl Scripted {
 impl Provider for Scripted {
     async fn story(&self, model: Model) -> Result<Story, ProviderError> {
         self.0.models.lock().unwrap().push(model);
+        if self.0.hold_stories.load(Ordering::Relaxed) {
+            self.0.story_started.notify_one();
+            self.0.release_story.notified().await;
+        }
         self.check()?;
         let n = self.0.stories.fetch_add(1, Ordering::Relaxed) + 1;
         Ok(Story {
@@ -172,6 +179,38 @@ async fn a_message_is_saved_before_its_reply_arrives() {
     });
     reply.unwrap();
     assert_eq!(setup.saved_messages(chat), [user("你好"), app("re: 你好")]);
+}
+
+#[tokio::test]
+async fn a_model_chosen_during_the_wait_is_not_credited() {
+    let setup = setup();
+    let Setup {
+        session, script, ..
+    } = &setup;
+    let [first, second] = [Model::ALL[0], Model::ALL[1]];
+    script.hold_stories.store(true, Ordering::Relaxed);
+    script.hold_replies.store(true, Ordering::Relaxed);
+
+    session.choose_model(first.id).unwrap();
+    let (chat, ()) = tokio::join!(session.get_story(), async {
+        script.story_started.notified().await;
+        session.choose_model(second.id).unwrap();
+        script.release_story.notify_one();
+    });
+    let (reply, ()) = tokio::join!(
+        session.send_message(chat.unwrap().id, "你好".into()),
+        async {
+            script.reply_started.notified().await;
+            session.choose_model(first.id).unwrap();
+            script.release_reply.notify_one();
+        }
+    );
+    reply.unwrap();
+
+    let saved = &setup.saved()[0];
+    assert_eq!(saved.story.model, first.id);
+    assert_eq!(saved.messages[1].model.as_deref(), Some(second.id));
+    assert_eq!(*script.models.lock().unwrap(), [first, second]);
 }
 
 #[tokio::test]
