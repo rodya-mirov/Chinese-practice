@@ -1,5 +1,7 @@
 # Personal vocabulary data: this repo is public
 /data/
+/history/
+/history-test/
 *.db
 *.db-*
 *.sqlite

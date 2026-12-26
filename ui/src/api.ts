@@ -1,12 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export interface Story {
+/** A chat, with the story it starts with. */
+export interface Chat {
+  id: string;
   title: string;
   text: string;
 }
 
-export const getStory = () => invoke<Story>("get_story");
-export const sendMessage = (text: string) => invoke<string>("send_message", { text });
+export const getStory = () => invoke<Chat>("get_story");
+/** Gives the reply. The message is kept even if there is none. */
+export const sendMessage = (chat: string, text: string) =>
+  invoke<string>("send_message", { chat, text });
+/** Gives the reply to a message that got none. */
+export const retry = (chat: string) => invoke<string>("retry", { chat });
+/** Removes a message that got no reply. */
+export const takeBack = (chat: string) => invoke("take_back", { chat });
 
 export interface Model {
   id: string;

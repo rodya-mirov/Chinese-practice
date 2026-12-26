@@ -411,29 +411,6 @@ async fn records_nothing_for_requests_that_were_turned_away() {
 }
 
 #[tokio::test]
-async fn records_a_reply_dropped_for_a_new_story() {
-    let server = MockServer::start().await;
-    let story = answer(r#"{"title":"猫","text":"我有猫。"}"#, "stop");
-    Mock::given(method("POST"))
-        .and(wiremock::matchers::body_string_contains("json_schema"))
-        .respond_with(story)
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .respond_with(answer("late", "stop").set_delay(Duration::from_millis(200)))
-        .with_priority(10)
-        .mount(&server)
-        .await;
-    let (provider, log, _folder) = recording(server.uri());
-    let session = crate::Session::new(Box::new(provider));
-    session.get_story().await.unwrap();
-    let (reply, story) = tokio::join!(session.send_message("hi".into()), session.get_story());
-    assert!(matches!(reply, Err(crate::SessionError::StoryChanged)));
-    story.unwrap();
-    assert_eq!(log.expenses().unwrap().len(), 3);
-}
-
-#[tokio::test]
 async fn failing_to_record_does_not_lose_the_answer() {
     let server = serve(answer("here", "stop")).await;
     // A folder can't be opened as a database.

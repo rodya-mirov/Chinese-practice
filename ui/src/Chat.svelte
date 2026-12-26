@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { getStory, prepareStudy, sendMessage, type Story } from "./api";
+  import {
+    getStory,
+    prepareStudy,
+    retry,
+    sendMessage,
+    takeBack,
+    type Chat as Story,
+  } from "./api";
   import ChineseText, { type Picked } from "./ChineseText.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import WordPanel from "./WordPanel.svelte";
@@ -17,6 +24,7 @@
   let messages = $state<Message[]>([]);
   let replyError = $state("");
   let waiting = $state(false);
+  let takingBack = false;
   let draft = $state("");
   let composer: HTMLTextAreaElement;
   let scroller: HTMLElement;
@@ -46,15 +54,12 @@
     }
   }
 
-  // Also the retry: a failed message stays last in the list and is sent again as is.
-  async function requestReply() {
-    const last = messages.at(-1);
-    if (!last) return;
+  async function waitFor(request: Promise<string>) {
     replyError = "";
     waiting = true;
     composer.focus();
     try {
-      const reply = await sendMessage(last.text);
+      const reply = await request;
       if (!left) messages.push({ from: "app", text: reply });
     } catch (error) {
       if (!left) replyError = String(error);
@@ -63,8 +68,23 @@
     }
   }
 
+  function tryAgain() {
+    if (story && !takingBack) waitFor(retry(story.id));
+  }
+
   // For a message that will keep failing, such as one the model declines to answer.
-  function editFailed() {
+  async function editFailed() {
+    // A second click would find nothing left to take back.
+    if (!story || takingBack) return;
+    takingBack = true;
+    try {
+      await takeBack(story.id);
+    } catch (error) {
+      replyError = String(error);
+      return;
+    } finally {
+      takingBack = false;
+    }
     const failed = messages.pop();
     if (!failed) return;
     replyError = "";
@@ -73,10 +93,11 @@
   }
 
   function send() {
-    if (!canSend) return;
-    messages.push({ from: "user", text: draft });
+    if (!canSend || !story) return;
+    const text = draft;
+    messages.push({ from: "user", text });
     draft = "";
-    requestReply();
+    waitFor(sendMessage(story.id, text));
   }
 
   async function getStudyReady() {
@@ -174,7 +195,7 @@
       {:else if replyError}
         <div class="error" role="alert" {@attach reveal}>
           <p>Couldn’t get a reply: {replyError}</p>
-          <button onclick={requestReply}>Try again</button>
+          <button onclick={tryAgain}>Try again</button>
           <button onclick={editFailed}>Edit message</button>
         </div>
       {/if}

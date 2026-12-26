@@ -1,6 +1,8 @@
 mod cedict;
 mod credits;
 mod dictionary;
+mod files;
+mod history;
 mod key;
 mod language_data;
 mod mock;
@@ -16,6 +18,7 @@ mod study;
 
 pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
+pub use history::History;
 #[cfg(target_vendor = "apple")]
 pub use key::KeychainKeyStore;
 pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};
@@ -24,7 +27,7 @@ pub use mock::{MockProvider, made_up_expenses};
 pub use model::Model;
 pub use openrouter::OpenRouterProvider;
 pub use provider::{Message, Provider, ProviderError, Sender, Story};
-pub use session::{Session, SessionError};
+pub use session::{OpenChat, Session, SessionError};
 pub use spending::{
     Action, Bar, Context, Expense, Period, Series, SpendingError, SpendingLog, Split, Summary,
     Totals, summarize,

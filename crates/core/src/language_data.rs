@@ -1,17 +1,17 @@
 //! The free language data that reading aids need. It is downloaded once and then kept.
 
 use std::fmt::Write as _;
-use std::io::{self, Cursor, Read, Write as _};
-use std::path::{Path, PathBuf};
+use std::io::{self, Cursor, Read};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use flate2::read::GzDecoder;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tempfile::NamedTempFile;
 use tokio::sync::watch;
 use zip::ZipArchive;
 
+use crate::files::save;
 use crate::{Dictionary, Splitter};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -266,18 +266,6 @@ fn unihan_readings(bytes: &[u8]) -> io::Result<String> {
         }
     }
     Ok(kept)
-}
-
-/// Writes the file under another name first, so that an interrupted one is never taken for
-/// complete.
-fn save(path: &Path, text: &str) -> io::Result<()> {
-    let folder = path.parent().expect("the file is in the data folder");
-    std::fs::create_dir_all(folder)?;
-    let mut file = NamedTempFile::new_in(folder)?;
-    file.write_all(text.as_bytes())?;
-    file.as_file().sync_all()?;
-    file.persist(path)?;
-    Ok(())
 }
 
 #[cfg(test)]

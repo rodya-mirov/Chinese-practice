@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::Write as _;
 use std::sync::Arc;
 
 use flate2::Compression;

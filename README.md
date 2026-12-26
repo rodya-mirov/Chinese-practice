@@ -66,6 +66,10 @@ To try a fresh installation, name an empty folder to use instead:
 CHINESE_PRACTICE_LANGUAGE_DATA=/tmp/language cargo tauri dev
 ```
 
+### Past chats
+
+Every story and its conversation is kept in `~/Library/Application Support/com.rodya-mirov.chinese-practice/history`, as one JSON file per chat. With `CHINESE_PRACTICE_CONTEXT=test` or canned text, they go to `history-test` beside it instead, which is safe to delete. `CHINESE_PRACTICE_HISTORY` names a different folder to use.
+
 ### Changing the prompts
 
 The prompts are in `crates/core/src/prompts.rs`. To read ten new stories without opening the app, using its saved key:
