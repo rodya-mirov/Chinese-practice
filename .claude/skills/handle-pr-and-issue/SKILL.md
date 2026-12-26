@@ -15,6 +15,11 @@ The user running this is their permission to push fixes to these pull requests, 
 
 - If none are named above, take the open ones this conversation has been working on. Failing that, take the one for the current branch. If it is still unclear, ask.
 - Read each one, its comments and reviews, and the issue it closes: `gh pr view <n> --json number,title,state,isDraft,body,baseRefName,headRefName,headRefOid,mergeable,reviews,comments,statusCheckRollup`
+- That leaves out comments on lines of code. Read those too, with whether each thread is resolved:
+
+  ```bash
+  gh api graphql -F owner='{owner}' -F repo='{repo}' -F n=<n> -f query='query($owner: String!, $repo: String!, $n: Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $n) { reviewThreads(first: 100) { nodes { isResolved path line comments(first: 50) { nodes { author { login } body } } } } } } }'
+  ```
 - If one is based on another's branch, handle the base first. If that base is an open pull request that wasn't named, ask before including it.
 - Leave out drafts and ones already merged or closed, and say so.
 - Tell the user in a line which ones you are handling, and in what order.
@@ -26,7 +31,7 @@ Start one new subagent per pull request, all at once. The user has asked for the
 - Use the `general-purpose` type, **never a fork**, so that it doesn't inherit this conversation. Use `isolation: "worktree"`, so that it can't disturb the user's checkout or a running app.
 - Don't tell it what you think of the change, what you already checked, or where you expect problems. That would make it less independent.
 
-Give it this, filled in:
+Give it this, filled in. If no issue is linked, say so, and ask it to check the claims in the pull request's description instead of an issue's "Done when" items.
 
 > Review pull request <n> of <owner/repo> as an independent reviewer. You didn't write it. Report problems, and don't fix, push, comment, approve or merge anything.
 >
@@ -56,7 +61,7 @@ Check each finding against the code before acting on it, since a reviewer can be
 
 Then:
 
-- Look at `git status` before switching branches, and never discard changes you didn't make. If the checkout is in use, such as by a running `cargo tauri dev`, make the fixes in a separate worktree.
+- Look at `git status` before switching branches, and never discard changes you didn't make. If the checkout is in use, such as by a running `cargo tauri dev`, make the fixes in a separate worktree. Git won't check out a branch that another worktree has, so start it detached (`git worktree add --detach <path> origin/<branch>`) and push with `git push origin HEAD:<branch>`.
 - Run all the checks in `README.md`, and try anything visible in the app. Real model calls follow the test spending rule in `CLAUDE.md`.
 - Commit, push, and merge the new commits into any handled branch that is based on this one. Don't force-push.
 - Update the pull request's description if it is no longer accurate.
@@ -68,7 +73,7 @@ One at a time, base first. Just before each merge, check that:
 
 - its base is `main`. If it was based on a branch that has just been merged, run `gh pr edit <n> --base main` first, so that it doesn't merge into the old branch.
 - CI has passed on the newest commit. Wait with `gh pr checks <n> --watch --fail-fast`, run in the background. Changing the base doesn't start CI again.
-- it has no conflicts, nobody has asked for changes, and no blocking finding is open.
+- it has no conflicts, nobody has asked for changes, every comment thread has been dealt with, and no blocking finding is open.
 
 Then merge exactly the commit that was checked, with a merge commit, as this repo does:
 
@@ -105,7 +110,7 @@ Stop before merging, and ask the user, if:
 - a finding needs a decision that is theirs, such as an open question in `docs/DESIGN.md` or a change to what the issue asks for
 - something blocking can't be fixed, or you and the reviewer still disagree about it
 - CI fails for a reason you can't fix, or the merge is refused
-- something personal or secret is in the diff or the branch's history. Merging would make that harder to undo
+- something personal or secret is in the diff or the branch's history, other than the author details that `CLAUDE.md` allows. Merging would make that harder to undo
 - someone else pushed to the branch while you were working
 
 One pull request stopping doesn't stop the others, unless they are based on it.
