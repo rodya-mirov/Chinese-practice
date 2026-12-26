@@ -47,9 +47,9 @@ Checking means a story can't stream in as it is written, so there will be a wait
 
 ## Data
 
-SQLite. The [spending record](#spending-record) comes first, in milestone 2, and vocabulary follows in milestone 3. Migrations run when a database is opened.
+SQLite, except for the [history](#history) of chats. The [spending record](#spending-record) comes first, in milestone 2, and vocabulary follows in milestone 3. Migrations run when a database is opened.
 
-**Vocabulary databases are swappable.** A database is one self-contained file, and the app opens whichever path it is given. The default is in the app's data directory. No vocabulary lives anywhere else, so switching files switches everything about your words.
+**Vocabulary databases are swappable.** A database is one self-contained file, and the app opens whichever path it is given. The default is in the app's data directory. No vocabulary lives anywhere else, so switching files switches everything about your words. Stories and conversations are kept apart from it, so switching doesn't hide them.
 
 **Databases never go in git.** The GitHub repo is public. `.gitignore` covers database files, Anki exports, and a `data/` folder for local copies.
 
@@ -57,8 +57,6 @@ SQLite. The [spending record](#spending-record) comes first, in milestone 2, and
 |---|---|
 | `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, status (`known`, `learning`, `ignored`), where it came from |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`, `marked_known`, `marked_unknown`) |
-| `conversations` | One per story: premise, summary, target words, model used |
-| `messages` | Conversation, sender, text, time |
 
 **The log is what lets us postpone the update question.** Once logging is on, we record every word shown to you and every word you type. Whatever rule we later choose for "this word is now known" can be replayed over the full history. When logging starts, and whether earlier messages get filled in, is left for milestone 4. "Recently used" is a query over the log, not a separate counter that could drift.
 
@@ -66,7 +64,22 @@ SQLite. The [spending record](#spending-record) comes first, in milestone 2, and
 
 **Known limitation:** one row per written form means 长 (cháng / zhǎng) counts as one word. This is accepted for now, because telling them apart needs context the word splitter doesn't have.
 
-IDs for events, conversations and messages are UUIDs, so two devices' logs can later be merged by taking the union.
+IDs for events, chats and messages are UUIDs, so two devices' logs can later be merged by taking the union. An event names its message by that ID.
+
+### History
+
+Every story and its conversation is kept, in the `history` folder in the app's data directory. A chat is one JSON file, with the story and every message after it. Each has an ID, its time in UTC, and the model that wrote it.
+
+- **Files are named so that sorting them sorts the chats.** They are in a folder per month and begin with the time the chat started, such as `2026-12/2026-12-26T14-40-17Z_<id>.json`. The newest chats can be found without opening the rest.
+- **There is no index or database beside them**, so nothing can disagree with the files. If listing them ever gets slow, one can be added.
+- **A chat starts when its story arrives, and that time never changes.** It last changed when its newest message was added. That isn't stored separately.
+- **A message is saved when it is sent**, before the reply arrives, so quitting during the wait doesn't lose it. "Edit message" removes it again.
+- **A save replaces the file only once the new one is complete**, so a crash can't damage a chat.
+- **Failing to save never loses the answer.** It is only logged, and the next save of that chat includes what was missed.
+- **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
+- **The format has a version number**, in each file. Premises, summaries and target words can be added when milestones 3 and 4 need them.
+
+`CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
 ### Spending record
 
@@ -163,9 +176,9 @@ ui             TypeScript + Svelte: draws screens, holds no rules
 
 The UI has a small set of tests that run its screens against a fake backend. They cover what the screens do, not how they look. The data types in `api.ts` are still kept in step with Rust by hand.
 
-A `Session` in `core` holds the current conversation, so the UI only sends new messages. A message and its reply are recorded together once the reply arrives, so retrying after a failure is just sending again.
+A `Session` in `core` holds the chats in use, so the UI only sends new messages. Every request names its chat, so a late reply is always saved to the one it belongs to. A message that got no reply stays last in its chat until it is retried or taken back, and nothing else can be sent there meanwhile. Retrying while a reply is on its way waits for that one instead of asking twice.
 
-The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
+The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2.6 adds commands to retry a message, take one back, and list and open chats. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -263,6 +276,7 @@ GitHub holds the current issues. This is the overview.
 1. **Hello world.** The app opens to "Get story" and "Quit". "Get story" opens the chat with one of about 10 hardcoded Chinese stories, chosen at random. You can type, and it answers with more canned text. No AI, no database.
 2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
    **2.5. Understanding the text.** Split Chinese text into words, look up each word's pinyin and meanings, and let the reader see them in [study mode](#study-mode). Later milestones build on this.
+   **2.6. Story history.** Keep [every story and its conversation](#history). A sidebar lists past chats by day, and any of them can be reopened and continued.
 3. **Word lists.** Decide which lists to draw from, then build the database, the Anki import, and the check that a story sticks to your words.
 4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. This includes the word log.
 

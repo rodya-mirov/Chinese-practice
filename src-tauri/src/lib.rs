@@ -3,25 +3,43 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, Credits, DataState, Explanation, KeyStore, LanguageData, MockProvider, Model,
-    OpenRouterProvider, Part, Period, Provider, Session, SpendingLog, Split, Story, Study, Summary,
-    credits, made_up_expenses, summarize,
+    ApiKey, Context, Credits, DataState, Explanation, History, KeyStore, LanguageData,
+    MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider, Session,
+    SpendingLog, Split, Study, Summary, credits, made_up_expenses, summarize,
 };
 use chrono::{Local, Utc};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
+use uuid::Uuid;
 
 type Keys = Arc<dyn KeyStore>;
 
 #[tauri::command]
-async fn get_story(session: State<'_, Session>) -> Result<Story, String> {
+async fn get_story(session: State<'_, Session>) -> Result<OpenChat, String> {
     session.get_story().await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn send_message(session: State<'_, Session>, text: String) -> Result<String, String> {
-    session.send_message(text).await.map_err(|e| e.to_string())
+async fn send_message(
+    session: State<'_, Session>,
+    chat: Uuid,
+    text: String,
+) -> Result<String, String> {
+    let reply = session.send_message(chat, text).await;
+    reply.map_err(|e| e.to_string())
+}
+
+/// Asks again for the reply to a message that got none.
+#[tauri::command]
+async fn retry(session: State<'_, Session>, chat: Uuid) -> Result<String, String> {
+    session.retry(chat).await.map_err(|e| e.to_string())
+}
+
+/// Removes a message that got no reply.
+#[tauri::command(async)]
+fn take_back(session: State<'_, Session>, chat: Uuid) -> Result<(), String> {
+    session.take_back(chat).map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
@@ -185,6 +203,14 @@ fn backend(keys: Keys, spending: Arc<SpendingLog>) -> (Box<dyn Provider>, Spendi
     }
 }
 
+/// Chats from canned text or from testing are kept too, but apart from the real ones.
+fn history_folder(spending: &Spending) -> &'static str {
+    match (spending, context()) {
+        (Spending::Recorded(_), Context::ActualUsage) => "history",
+        _ => "history-test",
+    }
+}
+
 /// The path in an environment variable. An empty one counts as not set.
 fn path_from_env(name: &str) -> Option<PathBuf> {
     std::env::var_os(name)
@@ -210,7 +236,9 @@ pub fn run() {
                 .unwrap_or_else(|| folder.join("spending.sqlite"));
             let spending = Arc::new(SpendingLog::new(path));
             let (provider, spending) = backend(keys.clone(), spending);
-            app.manage(Session::new(provider));
+            let history = path_from_env("CHINESE_PRACTICE_HISTORY")
+                .unwrap_or_else(|| folder.join(history_folder(&spending)));
+            app.manage(Session::new(provider, History::new(history)));
             app.manage(spending);
             app.manage(keys);
 
@@ -230,6 +258,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_story,
             send_message,
+            retry,
+            take_back,
             get_models,
             choose_model,
             has_api_key,

@@ -170,6 +170,12 @@ const LIBRARIES: &[(&str, &str, &str, &str)] = &[
         EITHER,
         "https://github.com/dtolnay/thiserror",
     ),
+    (
+        "uuid",
+        "Telling chats apart",
+        EITHER,
+        "https://github.com/uuid-rs/uuid",
+    ),
     ("log", "Logging", EITHER, "https://github.com/rust-lang/log"),
     (
         "env_logger",

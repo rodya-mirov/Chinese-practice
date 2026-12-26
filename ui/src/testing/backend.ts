@@ -24,7 +24,7 @@ export function fakeBackend(commands: Record<string, Command> = {}) {
     choose_model: ({ id }) => {
       chosen = id;
     },
-    get_story: () => ({ title: "小猫", text: "我有一只小猫。\n\n它很小。" }),
+    get_story: () => ({ id: "cat", title: "小猫", text: "我有一只小猫。\n\n它很小。" }),
     ...commands,
   };
   mockIPC((name, args) => {

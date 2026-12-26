@@ -1,11 +1,11 @@
-import { render, screen } from "@testing-library/svelte";
+import { render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import App from "./App.svelte";
 import { fakeBackend, later, settle } from "./testing/backend";
 
 const messageBox = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Your message" });
-const story = (title: string) => ({ title, text: "从前……" });
+const story = (title: string) => ({ id: title, title, text: "从前……" });
 
 /** Through the launch screen, as a user would, because leaving the chat is part of the tests. */
 async function openChat() {
@@ -24,18 +24,16 @@ test("sending a message shows the reply", async () => {
 
   await screen.findByText("It means a small cat.");
   screen.getByText("What is 小猫?");
-  expect(calls("send_message")).toEqual([{ text: "What is 小猫?" }]);
+  expect(calls("send_message")).toEqual([{ chat: "cat", text: "What is 小猫?" }]);
   expect(messageBox().value).toBe("");
 });
 
-test("trying again after a failure sends the same message", async () => {
-  let attempts = 0;
+test("trying again after a failure asks for the same reply", async () => {
   const calls = fakeBackend({
     send_message: () => {
-      attempts += 1;
-      if (attempts === 1) throw "no connection";
-      return "Hello!";
+      throw "no connection";
     },
+    retry: () => "Hello!",
   });
   const user = await openChat();
   await screen.findByRole("heading", { name: "小猫" });
@@ -45,16 +43,18 @@ test("trying again after a failure sends the same message", async () => {
   await user.click(screen.getByRole("button", { name: "Try again" }));
 
   await screen.findByText("Hello!");
-  expect(calls("send_message")).toEqual([{ text: "你好" }, { text: "你好" }]);
+  expect(calls("send_message")).toHaveLength(1);
+  expect(calls("retry")).toEqual([{ chat: "cat" }]);
   expect(screen.getAllByText("你好")).toHaveLength(1);
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("a failed message can be edited", async () => {
-  fakeBackend({
+  const calls = fakeBackend({
     send_message: () => {
       throw "declined";
     },
+    take_back: () => {},
   });
   const user = await openChat();
   await screen.findByRole("heading", { name: "小猫" });
@@ -62,7 +62,8 @@ test("a failed message can be edited", async () => {
 
   await user.click(await screen.findByRole("button", { name: "Edit message" }));
 
-  expect(messageBox().value).toBe("你好");
+  await waitFor(() => expect(messageBox().value).toBe("你好"));
+  expect(calls("take_back")).toEqual([{ chat: "cat" }]);
   expect(document.activeElement).toBe(messageBox());
   // Only in the box now, and no longer in the conversation.
   expect(screen.getByRole("log").textContent).not.toContain("你好");

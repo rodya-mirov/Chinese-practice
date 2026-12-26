@@ -21,7 +21,7 @@ const explanations: Record<string, unknown> = {
   长: { entries: [entry("cháng", "long"), entry("zhǎng", "to grow")], characters: [] },
 };
 
-const story = { title: "小猫", text: "小猫  很长。\n下一行\n\n长小猫。" };
+const story = { id: "cat", title: "小猫", text: "小猫  很长。\n下一行\n\n长小猫。" };
 
 /** Splits off the two words above, and leaves everything else as it is. */
 const split = ({ text }: { text: string }) =>
