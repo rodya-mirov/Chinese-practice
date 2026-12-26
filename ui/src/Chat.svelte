@@ -24,6 +24,7 @@
   let messages = $state<Message[]>([]);
   let replyError = $state("");
   let waiting = $state(false);
+  let takingBack = false;
   let draft = $state("");
   let composer: HTMLTextAreaElement;
   let scroller: HTMLElement;
@@ -67,14 +68,22 @@
     }
   }
 
+  function tryAgain() {
+    if (story && !takingBack) waitFor(retry(story.id));
+  }
+
   // For a message that will keep failing, such as one the model declines to answer.
   async function editFailed() {
-    if (!story) return;
+    // A second click would find nothing left to take back.
+    if (!story || takingBack) return;
+    takingBack = true;
     try {
       await takeBack(story.id);
     } catch (error) {
       replyError = String(error);
       return;
+    } finally {
+      takingBack = false;
     }
     const failed = messages.pop();
     if (!failed) return;
@@ -186,7 +195,7 @@
       {:else if replyError}
         <div class="error" role="alert" {@attach reveal}>
           <p>Couldn’t get a reply: {replyError}</p>
-          <button onclick={() => story && waitFor(retry(story.id))}>Try again</button>
+          <button onclick={tryAgain}>Try again</button>
           <button onclick={editFailed}>Edit message</button>
         </div>
       {/if}

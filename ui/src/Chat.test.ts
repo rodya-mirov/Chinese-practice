@@ -70,6 +70,29 @@ test("a failed message can be edited", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("more clicks while a message is being taken back do nothing", async () => {
+  const taken = later();
+  const calls = fakeBackend({
+    send_message: () => {
+      throw "declined";
+    },
+    take_back: () => taken.promise,
+  });
+  const user = await openChat();
+  await screen.findByRole("heading", { name: "小猫" });
+  await user.type(messageBox(), "你好{Enter}");
+  const edit = await screen.findByRole("button", { name: "Edit message" });
+  await user.dblClick(edit);
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+
+  taken.resolve(undefined);
+
+  await waitFor(() => expect(messageBox().value).toBe("你好"));
+  expect(calls("take_back")).toHaveLength(1);
+  expect(calls("retry")).toHaveLength(0);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 test("a story that arrives after leaving is dropped", async () => {
   const first = later();
   const stories = [first.promise, story("第二个")];
