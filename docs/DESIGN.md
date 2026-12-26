@@ -104,6 +104,19 @@ Splitting text into words and looking words up need free data, which the app dow
 
 **Credits** are on the acknowledgements page in Settings, and listed in `crates/core/src/credits.rs`. The language sources come with their license texts. Below them are the libraries the app uses directly, by name and license, and a test checks that no Rust library is missing. The libraries that those use in turn aren't listed yet.
 
+## Splitting text into words
+
+Chinese is written without spaces, so finding its words takes a dictionary and some judgment. `Splitter` in `core` uses `jieba-rs`, set up like this:
+
+- **Its words are CC-CEDICT's**, so that nearly every word it finds can also be looked up. In a trial, 9% of the words found with jieba's own list couldn't be.
+- **The frequencies are jieba's**, for choosing between possible splits. Words it has none for get the lowest one.
+- **It doesn't guess at unlisted words.** Guessing finds some names, but also joins words that don't belong together, such as 他长.
+- **A small rule corrects numbers**, where jieba goes wrong most often: 两|个|人 instead of 两|个人, 十|年|前 instead of 十|年前, 第一|个 instead of 第|一个, and 十|分钟 instead of 十分|钟.
+
+The pieces always add up to the original text, and each is marked as a Chinese word or as something else. No model is involved. The user's own words are added in milestone 3.
+
+**Known mistakes:** names come apart (小|明), some words are cut finer than ideal because CC-CEDICT doesn't list them (睡|不|着), and some ambiguous text is split wrongly. Whatever uses the splits should tolerate this. To see how a text is split, pipe it into `cargo run -p chinese-practice-core --example split`.
+
 ## Architecture
 
 ```
@@ -124,7 +137,7 @@ The UI starts with three commands: `get_story`, `send_message` and `quit`. Miles
 | Choice | Pick | Why |
 |---|---|---|
 | Database access | `rusqlite`, with SQLite bundled | The official Tauri SQL plugin is built to run queries from the frontend, which is the opposite of what we want |
-| Word splitting | `jieba-rs`, plus your words as a custom dictionary | Runs offline, pure Rust. It will make mistakes, so checks should tolerate them |
+| Word splitting | `jieba-rs`, with CC-CEDICT's words. See [Splitting text into words](#splitting-text-into-words) | Runs offline, pure Rust. It will make mistakes, so checks should tolerate them |
 | Dictionary | CC-CEDICT, [downloaded once](#language-data) | Pinyin and meanings without asking the model. Free, but needs attribution |
 | Model calls | [OpenRouter](https://openrouter.ai), over plain HTTP | One key, one bill and one integration for models from many companies. See [Choosing a model](#choosing-a-model) |
 | API key | macOS Keychain | Never in the database or the repo. The UI can send a new key but never gets the saved one back |
