@@ -161,6 +161,19 @@ test("a story that arrives after moving on is listed, but not opened", async () 
   expect(calls("open_chat")).toEqual([{ id: "旧的" }]);
 });
 
+test("a story that has arrived can't be waited for while the list is read", async () => {
+  const story = later();
+  let list: unknown = days;
+  fakeBackend({ ...history, get_story: () => story.promise, list_chats: () => list });
+  const user = await openApp();
+  await newStory(user);
+  await user.click(button("旧的"));
+  list = later().promise;
+  story.resolve(chat("刚来"));
+  await settle();
+  expect(screen.queryByRole("button", { name: "Writing a story…" })).toBeNull();
+});
+
 test("a story that fails after moving on can be tried again from the sidebar", async () => {
   const story = later();
   const answers: unknown[] = [story.promise, chat("好了")];
@@ -247,6 +260,12 @@ test("in a narrow window the sidebar opens over the text, and closes after a cho
   await settle();
   expect(screen.queryByRole("navigation", { name: "Stories" })).toBeNull();
   expect(title()).toBe("旧的");
+  expect(document.activeElement).toBe(messageBox());
+
+  // The chat that is already shown.
+  await user.click(button("Show sidebar"));
+  await user.click(button("旧的"));
+  expect(document.activeElement).toBe(messageBox());
 });
 
 test("a list that can't be read says why, and can be tried again", async () => {

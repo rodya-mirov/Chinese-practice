@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import Chat from "./Chat.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import Sidebar from "./Sidebar.svelte";
@@ -6,13 +7,23 @@
 
   let { stories, onsettings }: { stories: Stories; onsettings: () => void } = $props();
 
-  let covering = $state(false);
+  // Too narrow for the sidebar to fit beside the text, so it opens over it.
+  const narrow = new MediaQuery("max-width: 48rem");
+  let over = $state(false);
+  let content: HTMLElement;
 </script>
 
 <div class="screen">
-  <Sidebar {stories} {onsettings} bind:covering />
+  <Sidebar
+    {stories}
+    {onsettings}
+    narrow={narrow.current}
+    bind:over
+    focusText={() => content.querySelector("textarea")?.focus()}
+  />
 
-  <div class="content" inert={covering}>
+  <!-- Usable again at once when the sidebar closes, so that a chat can take the focus. -->
+  <div class="content" bind:this={content} inert={narrow.current && over}>
     {#if stories.chat}
       <!-- Drawn anew for each chat, so that nothing carries over from the last one. -->
       {#key stories.chat}

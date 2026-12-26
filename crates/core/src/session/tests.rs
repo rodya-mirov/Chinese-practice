@@ -12,6 +12,9 @@ use crate::{Message, Sender};
 struct Script {
     stories: AtomicU32,
     failing: AtomicBool,
+    hold_stories: AtomicBool,
+    story_started: Notify,
+    release_story: Notify,
     hold_replies: AtomicBool,
     reply_started: Notify,
     release_reply: Notify,
@@ -36,6 +39,10 @@ impl Scripted {
 impl Provider for Scripted {
     async fn story(&self, model: Model) -> Result<Story, ProviderError> {
         self.0.models.lock().unwrap().push(model);
+        if self.0.hold_stories.load(Ordering::Relaxed) {
+            self.0.story_started.notify_one();
+            self.0.release_story.notified().await;
+        }
         self.check()?;
         let n = self.0.stories.fetch_add(1, Ordering::Relaxed) + 1;
         Ok(Story {
@@ -172,6 +179,38 @@ async fn a_message_is_saved_before_its_reply_arrives() {
     });
     reply.unwrap();
     assert_eq!(setup.saved_messages(chat), [user("你好"), app("re: 你好")]);
+}
+
+#[tokio::test]
+async fn a_model_chosen_during_the_wait_is_not_credited() {
+    let setup = setup();
+    let Setup {
+        session, script, ..
+    } = &setup;
+    let [first, second] = [Model::ALL[0], Model::ALL[1]];
+    script.hold_stories.store(true, Ordering::Relaxed);
+    script.hold_replies.store(true, Ordering::Relaxed);
+
+    session.choose_model(first.id).unwrap();
+    let (chat, ()) = tokio::join!(session.get_story(), async {
+        script.story_started.notified().await;
+        session.choose_model(second.id).unwrap();
+        script.release_story.notify_one();
+    });
+    let (reply, ()) = tokio::join!(
+        session.send_message(chat.unwrap().id, "你好".into()),
+        async {
+            script.reply_started.notified().await;
+            session.choose_model(first.id).unwrap();
+            script.release_reply.notify_one();
+        }
+    );
+    reply.unwrap();
+
+    let saved = &setup.saved()[0];
+    assert_eq!(saved.story.model, first.id);
+    assert_eq!(saved.messages[1].model.as_deref(), Some(second.id));
+    assert_eq!(*script.models.lock().unwrap(), [first, second]);
 }
 
 #[tokio::test]
@@ -418,6 +457,46 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     }
     let unknown = session.open(Uuid::new_v4());
     assert!(matches!(unknown, Err(SessionError::UnknownChat)));
+}
+
+#[tokio::test]
+async fn a_copied_month_changes_nothing() {
+    let Setup {
+        session, folder, ..
+    } = &setup();
+    let folder = folder.path();
+    let id = earlier(folder, "2026-12-24T10:00:00Z", "good");
+    let name = format!("2026-12-24T10-00-00Z_{id}.json");
+    // Several, because folders are read in no particular order.
+    for copy in ["0", "2026-12 2", "2026-12 copy", "backup", "zz"] {
+        std::fs::create_dir(folder.join(copy)).unwrap();
+        let copy = folder.join(copy).join(&name);
+        std::fs::copy(folder.join("2026-12").join(&name), copy).unwrap();
+    }
+    assert_eq!(list(session, &chrono::Utc), [day("2026-12-24", &["good"])]);
+    assert_eq!(session.open(id).unwrap().story.title, "good");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unreadable_month_only_affects_its_own_chats() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let Setup {
+        session, folder, ..
+    } = &setup();
+    let folder = folder.path();
+    earlier(folder, "2026-11-30T12:00:00Z", "november");
+    let good = earlier(folder, "2026-12-24T10:00:00Z", "good");
+    let allow = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(folder.join("2026-11"), mode).unwrap();
+    };
+    allow(0o000);
+    let listed = list(session, &chrono::Utc);
+    let opened = session.open(good);
+    allow(0o700);
+    assert_eq!(listed, [day("2026-12-24", &["good"])]);
+    opened.unwrap();
 }
 
 #[tokio::test]

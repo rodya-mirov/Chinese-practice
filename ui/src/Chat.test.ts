@@ -68,6 +68,29 @@ test("a failed message can be edited", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test("more clicks while a message is being taken back do nothing", async () => {
+  const taken = later();
+  const calls = fakeBackend({
+    send_message: () => {
+      throw "declined";
+    },
+    take_back: () => taken.promise,
+  });
+  const user = await openChat();
+  await screen.findByRole("heading", { name: "小猫" });
+  await user.type(messageBox(), "你好{Enter}");
+  const edit = await screen.findByRole("button", { name: "Edit message" });
+  await user.dblClick(edit);
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+
+  taken.resolve(undefined);
+
+  await waitFor(() => expect(messageBox().value).toBe("你好"));
+  expect(calls("take_back")).toHaveLength(1);
+  expect(calls("retry")).toHaveLength(0);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 test.each(["arrives", "fails"])("a reply that %s after leaving stays with its chat", async (how) => {
   const reply = later();
   const stories = [chat("第一个"), chat("第二个")];
@@ -81,6 +104,9 @@ test.each(["arrives", "fails"])("a reply that %s after leaving stays with its ch
   const user = await openChat();
   await screen.findByRole("heading", { name: "第一个" });
   await user.type(messageBox(), "你好{Enter}");
+  const scroller = () => screen.getByRole("log").closest(".scroller")!;
+  scroller().scrollTop = 40;
+  scroller().dispatchEvent(new Event("scroll"));
   await newStory(user);
   await screen.findByRole("heading", { name: "第二个" });
 
@@ -92,6 +118,8 @@ test.each(["arrives", "fails"])("a reply that %s after leaving stays with its ch
 
   await user.click(screen.getByRole("button", { name: "第一个" }));
   expect(screen.getByRole("log").textContent).toContain("你好");
+  // Not where it was left, which would hide what is new at the end.
+  expect(scroller().scrollTop).toBe(0);
   if (how === "arrives") within(screen.getByRole("log")).getByText("A late reply");
   else expect(screen.getByRole("alert").textContent).toContain("A late reply");
 });

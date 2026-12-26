@@ -27,6 +27,7 @@ export class LiveChat {
   draft = $state("");
   /** How far down it was read. Undefined to start at the newest message. */
   scroll: number | undefined;
+  #takingBack = false;
 
   constructor({ id, title, text, messages, unanswered }: Chat) {
     this.id = id;
@@ -49,17 +50,23 @@ export class LiveChat {
     return this.#waitFor(sendMessage(this.id, text));
   }
 
-  retry() {
+  async retry() {
+    if (this.#takingBack) return;
     return this.#waitFor(retry(this.id));
   }
 
   /** Moves a message that got no reply back to the box for typing. */
   async edit() {
+    // A second click would find nothing left to take back.
+    if (this.#takingBack) return;
+    this.#takingBack = true;
     try {
       await takeBack(this.id);
     } catch (error) {
       this.error = String(error);
       return;
+    } finally {
+      this.#takingBack = false;
     }
     const text = this.messages.pop()?.text ?? "";
     this.unanswered = false;
@@ -74,10 +81,11 @@ export class LiveChat {
       const text = await request;
       this.messages.push({ sender: "app", text });
       this.unanswered = false;
-      this.scroll = undefined;
     } catch (error) {
       this.error = String(error);
     } finally {
+      // So that what is new is in view, if the user is elsewhere and comes back.
+      this.scroll = undefined;
       this.waiting = false;
     }
   }
@@ -140,18 +148,21 @@ export class Stories {
     this.showing = "new";
     this.storyError = "";
     this.writing = true;
+    let chat: Chat;
     try {
-      const chat = await getStory();
-      this.#chats.set(chat.id, new LiveChat(chat));
-      if (this.showing === "new") this.showing = chat.id;
-      await this.list();
-      const day = this.days.find((day) => day.chats.some(({ id }) => id === chat.id));
-      if (day) this.collapsed.delete(day.date);
+      chat = await getStory();
     } catch (error) {
       this.storyError = String(error);
+      return;
     } finally {
+      // Before the list is read, or the user could go back to wait for a story that is here.
       this.writing = false;
     }
+    this.#chats.set(chat.id, new LiveChat(chat));
+    if (this.showing === "new") this.showing = chat.id;
+    await this.list();
+    const day = this.days.find((day) => day.chats.some(({ id }) => id === chat.id));
+    if (day) this.collapsed.delete(day.date);
   }
 
   async prepareStudy() {

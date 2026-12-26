@@ -38,7 +38,8 @@ pub struct OpenChat {
     pub story: Story,
     /// Everything after the story.
     pub messages: Vec<Message>,
-    /// Whether the last message has no reply. It can be retried or taken back.
+    /// Whether the last message has no reply. One may still be on its way, and then the message
+    /// can't be taken back yet.
     pub unanswered: bool,
 }
 

@@ -1,40 +1,46 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
   import { quit } from "./api";
   import Icon, { type IconName } from "./Icon.svelte";
   import type { Stories } from "./stories.svelte";
 
   interface Props {
     stories: Stories;
-    /** Whether the sidebar covers the text, which can't be used meanwhile. */
-    covering: boolean;
+    /** Whether the sidebar opens over the text, which can't be used meanwhile. */
+    narrow: boolean;
+    /** Whether it is open, if the window is narrow. */
+    over: boolean;
     onsettings: () => void;
+    /** Moves the focus to the message box, if there is one. */
+    focusText: () => void;
   }
 
-  let { stories, covering = $bindable(), onsettings }: Props = $props();
+  let { stories, narrow, over = $bindable(), onsettings, focusText }: Props = $props();
 
-  // Too narrow for the sidebar to fit beside the text, so it opens over it.
-  const narrow = new MediaQuery("max-width: 48rem");
-  let over = $state(false);
-  const open = $derived(narrow.current ? over : stories.sidebar);
-  $effect(() => {
-    covering = narrow.current && over;
-  });
+  const open = $derived(narrow ? over : stories.sidebar);
+  const covering = $derived(narrow && over);
 
   let today = $state(new Date());
   let root: HTMLElement;
 
   async function toggle() {
-    if (narrow.current) over = !over;
+    if (narrow) over = !over;
     else stories.sidebar = !stories.sidebar;
     // The button that was pressed is gone, and its counterpart takes the focus.
     await tick();
-    root.querySelector<HTMLElement>("[data-toggle]")?.focus();
+    focusToggle();
   }
 
-  /** After something was chosen, the text matters again. */
-  const uncover = () => (over = false);
+  const focusToggle = () => root.querySelector<HTMLElement>("[data-toggle]")?.focus();
+
+  /** After something was chosen, the text matters again. What was clicked is gone. */
+  async function uncover() {
+    if (!covering) return;
+    over = false;
+    await tick();
+    focusToggle();
+    focusText();
+  }
 
   function newStory() {
     uncover();
@@ -80,7 +86,7 @@
 {/snippet}
 
 <div class="root" bind:this={root}>
-  {#if !open || narrow.current}
+  {#if !open || narrow}
     <nav class="strip" aria-label="Main" inert={covering}>
       <button
         class="icon"
