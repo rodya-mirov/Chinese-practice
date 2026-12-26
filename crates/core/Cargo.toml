@@ -9,6 +9,7 @@ async-trait = "0.1"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde", "std"] }
 fastrand = "2"
 flate2 = "1.1.11"
+jieba-rs = { version = "0.12.1", default-features = false }
 log = "0.4"
 reqwest = { version = "0.13", features = ["json"] }
 rusqlite = { version = "0.44.0", features = ["bundled", "chrono"] }

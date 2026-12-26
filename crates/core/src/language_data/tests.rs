@@ -10,9 +10,9 @@ use zip::write::SimpleFileOptions;
 
 use super::*;
 
-const CEDICT: &str = "# CC-CEDICT\n貓 猫 [mao1] /cat/CL:隻|只[zhi1]/\n";
-const JIEBA: &str = "小猫 10 n\n";
-const UNIHAN: &str = "# Unihan\n#\tkHanyuPinlu\n\
+const CEDICT_TEXT: &str = "# CC-CEDICT\n貓 猫 [mao1] /cat/CL:隻|只[zhi1]/\n";
+const JIEBA_TEXT: &str = "小猫 10 n\n";
+const UNIHAN_TEXT: &str = "# Unihan\n#\tkHanyuPinlu\n\
     U+732B\tkHanyuPinlu\tmāo(107)\n\
     U+732B\tkMandarin\tmāo\n\
     U+732B\tkTGHZ2013\t239.010:māo\n";
@@ -31,7 +31,7 @@ fn unihan_zip() -> Vec<u8> {
             "Unihan_Variants.txt",
             "U+732B\tkTraditionalVariant\tU+8C93\n",
         ),
-        ("Unihan_Readings.txt", UNIHAN),
+        ("Unihan_Readings.txt", UNIHAN_TEXT),
     ] {
         zip.start_file(name, SimpleFileOptions::default()).unwrap();
         zip.write_all(text.as_bytes()).unwrap();
@@ -42,9 +42,9 @@ fn unihan_zip() -> Vec<u8> {
 /// The three downloads, in the order they are made.
 fn downloads() -> [(&'static str, Vec<u8>); 3] {
     [
-        ("/cedict", gzip(CEDICT)),
+        ("/cedict", gzip(CEDICT_TEXT)),
         ("/unihan", unihan_zip()),
-        ("/jieba", JIEBA.into()),
+        ("/jieba", JIEBA_TEXT.into()),
     ]
 }
 
@@ -108,9 +108,9 @@ async fn downloads_once_and_keeps_what_is_needed() {
     assert_eq!(first.download().await, DataState::Ready);
 
     let read = |name| fs::read_to_string(folder.path().join("language").join(name)).unwrap();
-    assert_eq!(read("cedict.txt"), CEDICT);
+    assert_eq!(read("cedict.txt"), CEDICT_TEXT);
     assert_eq!(read("unihan-readings.txt"), UNIHAN_KEPT);
-    assert_eq!(read("jieba-frequencies.txt"), JIEBA);
+    assert_eq!(read("jieba-frequencies.txt"), JIEBA_TEXT);
 
     let restarted = data(&folder, &server);
     assert_eq!(restarted.state(), DataState::Ready);
@@ -243,4 +243,16 @@ async fn no_connection_is_an_ordinary_failure() {
         panic!("{state:?}");
     };
     assert!(message.contains("internet connection"), "{message}");
+}
+
+#[tokio::test]
+async fn splits_text_once_downloaded() {
+    let (folder, server) = (TempDir::new().unwrap(), MockServer::start().await);
+    serve_all(&server).await;
+    let data = data(&folder, &server);
+    assert!(data.splitter().is_err());
+
+    data.download().await;
+
+    assert_eq!(data.splitter().unwrap().split("猫猫").len(), 2);
 }

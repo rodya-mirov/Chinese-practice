@@ -1,3 +1,4 @@
+mod cedict;
 mod credits;
 mod key;
 mod language_data;
@@ -8,6 +9,7 @@ mod prompts;
 mod provider;
 mod session;
 mod spending;
+mod splitter;
 
 pub use credits::{Credit, Credits, credits};
 #[cfg(target_vendor = "apple")]
@@ -23,3 +25,4 @@ pub use spending::{
     Action, Bar, Context, Expense, Period, Series, SpendingError, SpendingLog, Split, Summary,
     Totals, summarize,
 };
+pub use splitter::{Piece, PieceKind, Splitter};

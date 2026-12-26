@@ -12,6 +12,8 @@ use tempfile::NamedTempFile;
 use tokio::sync::watch;
 use zip::ZipArchive;
 
+use crate::Splitter;
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a download may stand still. A slow one that keeps moving is fine.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -40,24 +42,28 @@ struct Source {
     sha256: Option<String>,
 }
 
+const CEDICT: &str = "cedict.txt";
+const UNIHAN: &str = "unihan-readings.txt";
+const JIEBA: &str = "jieba-frequencies.txt";
+
 fn sources() -> Vec<Source> {
     vec![
         // Replaced with a new version nearly every day, so its checksum can't be known.
         Source {
-            file: "cedict.txt",
+            file: CEDICT,
             url: "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz"
                 .into(),
             format: Format::Gzip,
             sha256: None,
         },
         Source {
-            file: "unihan-readings.txt",
+            file: UNIHAN,
             url: "https://www.unicode.org/Public/18.0.0/ucd/Unihan.zip".into(),
             format: Format::Unihan,
             sha256: Some("4c93ea9c1f636451729a840978f1667a53886af37ba854fdcce109721c63d43e".into()),
         },
         Source {
-            file: "jieba-frequencies.txt",
+            file: JIEBA,
             url: "https://raw.githubusercontent.com/fxsjy/jieba/dafc73425e618c1a0d562f84362b46bedf579bdb/jieba/dict.txt"
                 .into(),
             format: Format::Plain,
@@ -153,6 +159,15 @@ impl LanguageData {
             .await
             .expect("the sender is in self")
             .clone()
+    }
+
+    /// Reads the files, which takes a moment. Fails if they haven't been downloaded.
+    pub fn splitter(&self) -> io::Result<Splitter> {
+        Ok(Splitter::new(&self.read(CEDICT)?, &self.read(JIEBA)?))
+    }
+
+    fn read(&self, file: &str) -> io::Result<String> {
+        std::fs::read_to_string(self.folder.join(file))
     }
 
     async fn download_missing(&self) -> Result<(), Failure> {
