@@ -13,7 +13,7 @@ fn keys() -> Arc<dyn KeyStore> {
 }
 
 fn provider(server: &MockServer) -> OpenRouterProvider {
-    OpenRouterProvider::with(keys(), server.uri(), Duration::from_secs(5))
+    OpenRouterProvider::with(keys(), None, server.uri(), Duration::from_secs(5))
 }
 
 async fn serve(response: ResponseTemplate) -> MockServer {
@@ -125,6 +125,7 @@ async fn missing_key_says_where_to_add_one() {
     let server = serve(answer("unused", "stop")).await;
     let provider = OpenRouterProvider::with(
         Arc::new(MemoryKeyStore::default()),
+        None,
         server.uri(),
         Duration::from_secs(5),
     );
@@ -237,7 +238,7 @@ async fn unusable_stories_are_errors() {
 #[tokio::test]
 async fn a_slow_answer_times_out() {
     let server = serve(answer("late", "stop").set_delay(Duration::from_secs(5))).await;
-    let provider = OpenRouterProvider::with(keys(), server.uri(), Duration::from_millis(50));
+    let provider = OpenRouterProvider::with(keys(), None, server.uri(), Duration::from_millis(50));
     let error = provider.story().await.unwrap_err().0;
     assert_eq!(error, Failure::TimedOut.to_string());
 }
@@ -246,7 +247,7 @@ async fn a_slow_answer_times_out() {
 async fn no_connection_is_explained() {
     // Nothing listens on port 1.
     let url = "http://127.0.0.1:1".into();
-    let provider = OpenRouterProvider::with(keys(), url, Duration::from_secs(5));
+    let provider = OpenRouterProvider::with(keys(), None, url, Duration::from_secs(5));
     let error = provider.story().await.unwrap_err().0;
     assert_eq!(error, Failure::Offline.to_string());
 }
@@ -286,6 +287,123 @@ async fn missing_usage_details_do_not_lose_the_answer() {
     .await;
     let history = [message(Sender::User, "hi")];
     assert_eq!(provider(&server).reply(&history).await.unwrap(), "here");
+}
+
+/// A provider that records its spending, and the record. The folder is deleted when dropped.
+fn recording(url: String) -> (OpenRouterProvider, Arc<SpendingLog>, tempfile::TempDir) {
+    let folder = tempfile::tempdir().unwrap();
+    let log = Arc::new(SpendingLog::new(folder.path().join("spending.sqlite")));
+    let timeout = Duration::from_millis(500);
+    let provider = OpenRouterProvider::with(keys(), Some(log.clone()), url, timeout);
+    (provider, log, folder)
+}
+
+#[tokio::test]
+async fn records_the_cost_of_stories_and_replies() {
+    let server = serve(answer(r#"{"title":"猫","text":"我有猫。"}"#, "stop")).await;
+    let (provider, log, _folder) = recording(server.uri());
+    let before = Utc::now();
+    provider.story().await.unwrap();
+    provider.reply(&[]).await.unwrap();
+
+    let expenses = log.expenses().unwrap();
+    let actions: Vec<_> = expenses.iter().map(|e| e.action.as_str()).collect();
+    assert_eq!(actions, ["initial story", "conversation"]);
+    for expense in expenses {
+        assert_eq!(expense.cost, Some(0.000011));
+        assert_eq!(expense.model, "anthropic/claude-haiku-5.5");
+        assert!(before <= expense.at && expense.at <= Utc::now());
+    }
+}
+
+#[tokio::test]
+async fn records_the_cost_of_unusable_answers() {
+    let charged = Some(0.000011);
+    let failed = json!({ "error": { "code": 502 }, "usage": { "cost": 0.000011 } });
+    let cases = [
+        (answer("not a story", "stop"), charged),
+        (answer("", "stop"), charged),
+        (answer("half an ans", "length"), charged),
+        (answer("", "content_filter"), charged),
+        (
+            ResponseTemplate::new(200).set_body_json(failed.clone()),
+            charged,
+        ),
+        (ResponseTemplate::new(502).set_body_json(failed), charged),
+        (ResponseTemplate::new(200).set_body_string("not json"), None),
+        (
+            ResponseTemplate::new(200).set_body_json(json!({
+                "choices": [{ "message": { "content": "" }, "finish_reason": "stop" }],
+            })),
+            None,
+        ),
+        // Too late: the model may have finished, but its cost never arrives.
+        (
+            answer("late", "stop").set_delay(Duration::from_secs(5)),
+            None,
+        ),
+    ];
+    for (index, (response, cost)) in cases.into_iter().enumerate() {
+        let server = serve(response).await;
+        let (provider, log, _folder) = recording(server.uri());
+        provider.story().await.unwrap_err();
+        let costs: Vec<_> = log.expenses().unwrap().iter().map(|e| e.cost).collect();
+        assert_eq!(costs, [cost], "case {index}");
+    }
+}
+
+#[tokio::test]
+async fn records_nothing_for_requests_that_were_turned_away() {
+    let error = json!({ "error": { "code": 429, "message": "slow down" } });
+    for response in [
+        refusal(401, Value::Null),
+        refusal(503, Value::Null),
+        ResponseTemplate::new(503).set_body_string("<html>"),
+        ResponseTemplate::new(200).set_body_json(error),
+    ] {
+        let server = serve(response).await;
+        let (provider, log, _folder) = recording(server.uri());
+        provider.story().await.unwrap_err();
+        assert_eq!(log.expenses().unwrap(), []);
+    }
+    // Nothing listens on port 1.
+    let (provider, log, _folder) = recording("http://127.0.0.1:1".into());
+    provider.story().await.unwrap_err();
+    assert_eq!(log.expenses().unwrap(), []);
+}
+
+#[tokio::test]
+async fn records_a_reply_dropped_for_a_new_story() {
+    let server = MockServer::start().await;
+    let story = answer(r#"{"title":"猫","text":"我有猫。"}"#, "stop");
+    Mock::given(method("POST"))
+        .and(wiremock::matchers::body_string_contains("json_schema"))
+        .respond_with(story)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(answer("late", "stop").set_delay(Duration::from_millis(200)))
+        .with_priority(10)
+        .mount(&server)
+        .await;
+    let (provider, log, _folder) = recording(server.uri());
+    let session = crate::Session::new(Box::new(provider));
+    session.get_story().await.unwrap();
+    let (reply, story) = tokio::join!(session.send_message("hi".into()), session.get_story());
+    assert!(matches!(reply, Err(crate::SessionError::StoryChanged)));
+    story.unwrap();
+    assert_eq!(log.expenses().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn failing_to_record_does_not_lose_the_answer() {
+    let server = serve(answer("here", "stop")).await;
+    // A folder can't be opened as a database.
+    let folder = tempfile::tempdir().unwrap();
+    let log = Arc::new(SpendingLog::new(folder.path()));
+    let provider =
+        OpenRouterProvider::with(keys(), Some(log), server.uri(), Duration::from_secs(5));
+    assert_eq!(provider.reply(&[]).await.unwrap(), "here");
 }
 
 thread_local! {

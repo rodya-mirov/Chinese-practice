@@ -1,4 +1,5 @@
 //! Prints stories from the real model, for judging the prompts. Uses the app's saved API key.
+//! What it spends isn't added to the app's spending record.
 //!
 //! `cargo run -p chinese-practice-core --example stories -- 10`
 
@@ -17,9 +18,10 @@ async fn main() {
     let count: u32 = std::env::args().nth(1).map_or(3, |arg| {
         arg.parse().expect("the argument is how many stories")
     });
-    let provider = Arc::new(OpenRouterProvider::new(Arc::new(KeychainKeyStore::new(
-        SERVICE,
-    ))));
+    let provider = Arc::new(OpenRouterProvider::new(
+        Arc::new(KeychainKeyStore::new(SERVICE)),
+        None,
+    ));
     let mut stories = JoinSet::new();
     for _ in 0..count {
         let provider = provider.clone();

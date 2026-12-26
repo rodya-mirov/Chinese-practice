@@ -4,11 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::prompts::{STORY_REQUEST, SYSTEM_PROMPT, TEXT_DESCRIPTION, TITLE_DESCRIPTION, premise};
-use crate::{ApiKey, KeyStore, Message, Provider, ProviderError, Sender, Story};
+use crate::{
+    Action, ApiKey, Expense, KeyStore, Message, Provider, ProviderError, Sender, SpendingLog, Story,
+};
 
 const BASE_URL: &str = "https://openrouter.ai/api/v1";
 const MODEL: &str = "anthropic/claude-haiku-5.5";
@@ -23,14 +26,21 @@ pub struct OpenRouterProvider {
     http: reqwest::Client,
     base_url: String,
     keys: Arc<dyn KeyStore>,
+    spending: Option<Arc<SpendingLog>>,
 }
 
 impl OpenRouterProvider {
-    pub fn new(keys: Arc<dyn KeyStore>) -> Self {
-        Self::with(keys, BASE_URL.into(), TIMEOUT)
+    /// Costs are recorded in `spending`, if there is one.
+    pub fn new(keys: Arc<dyn KeyStore>, spending: Option<Arc<SpendingLog>>) -> Self {
+        Self::with(keys, spending, BASE_URL.into(), TIMEOUT)
     }
 
-    fn with(keys: Arc<dyn KeyStore>, base_url: String, timeout: Duration) -> Self {
+    fn with(
+        keys: Arc<dyn KeyStore>,
+        spending: Option<Arc<SpendingLog>>,
+        base_url: String,
+        timeout: Duration,
+    ) -> Self {
         let http = reqwest::Client::builder()
             .timeout(timeout)
             .connect_timeout(CONNECT_TIMEOUT)
@@ -40,6 +50,7 @@ impl OpenRouterProvider {
             http,
             base_url,
             keys,
+            spending,
         }
     }
 
@@ -52,13 +63,32 @@ impl OpenRouterProvider {
             .ok_or(Failure::NoKey)
     }
 
+    /// A failure here is only logged, because the user should still get what they paid for.
+    async fn record(&self, action: Action, cost: Option<f64>) {
+        let Some(spending) = self.spending.clone() else {
+            return;
+        };
+        let expense = Expense {
+            at: Utc::now(),
+            cost,
+            model: MODEL.into(),
+            action: action.name().into(),
+        };
+        match tokio::task::spawn_blocking(move || spending.add(&expense)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => log::error!("The cost of a request wasn’t recorded. {error}"),
+            Err(_) => log::error!("The cost of a request wasn’t recorded."),
+        }
+    }
+
     /// Sends the conversation and returns the model's text.
     async fn complete(
         &self,
+        action: Action,
         messages: Vec<Value>,
         response_format: Option<Value>,
     ) -> Result<String, ProviderError> {
-        let result = self.request(messages, response_format).await;
+        let result = self.request(action, messages, response_format).await;
         // Failures are named, not quoted, because OpenRouter's own text could repeat the request.
         if let Err(failure) = &result {
             log::warn!("{MODEL}: failed: {}", failure.name());
@@ -68,6 +98,7 @@ impl OpenRouterProvider {
 
     async fn request(
         &self,
+        action: Action,
         messages: Vec<Value>,
         response_format: Option<Value>,
     ) -> Result<String, Failure> {
@@ -84,16 +115,43 @@ impl OpenRouterProvider {
             body["provider"] = json!({ "require_parameters": true });
         }
 
-        let response = self
+        let request = self
             .http
             .post(format!("{}/chat/completions", self.base_url))
             .bearer_auth(key.expose())
-            .json(&body)
-            .send()
-            .await?;
-        let status = response.status();
-        let bytes = response.bytes().await?;
+            .json(&body);
+        let answer = async {
+            let response = request.send().await?;
+            Ok((response.status(), response.bytes().await?))
+        };
+        let (status, bytes) = match answer.await {
+            Ok(answer) => answer,
+            Err(error) => {
+                let error: reqwest::Error = error;
+                // Once connected, the model may have done the work without us hearing back.
+                if !error.is_connect() {
+                    self.record(action, None).await;
+                }
+                return Err(error.into());
+            }
+        };
         let parsed = serde_json::from_slice::<Completion>(&bytes);
+
+        // Before looking for errors, because an unusable answer still costs money.
+        let cost = match &parsed {
+            Ok(completion) => completion.usage.as_ref().and_then(|usage| usage.cost),
+            Err(_) => None,
+        };
+        // OpenRouter doesn't charge for a refusal, so one without a cost is nothing to record.
+        let refused = !status.is_success()
+            || parsed.as_ref().is_ok_and(|completion| {
+                completion.error.is_some()
+                    && completion.choices.is_empty()
+                    && completion.usage.is_none()
+            });
+        if cost.is_some() || !refused {
+            self.record(action, cost).await;
+        }
 
         if !status.is_success() {
             let error = parsed.ok().and_then(|completion| completion.error);
@@ -151,6 +209,7 @@ impl Provider for OpenRouterProvider {
     async fn story(&self) -> Result<Story, ProviderError> {
         let text = self
             .complete(
+                Action::InitialStory,
                 opening_messages(&format!("{STORY_REQUEST}\n\n{}", premise())),
                 Some(story_format()),
             )
@@ -170,7 +229,7 @@ impl Provider for OpenRouterProvider {
             };
             json!({ "role": role, "content": message.text })
         }));
-        self.complete(messages, None).await
+        self.complete(Action::Conversation, messages, None).await
     }
 }
 
