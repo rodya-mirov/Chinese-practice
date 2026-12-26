@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, Credits, DataState, Explanation, History, KeyStore, LanguageData,
+    ApiKey, Context, Credits, DataState, Day, Explanation, History, KeyStore, LanguageData,
     MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider, Session,
     SpendingLog, Split, Study, Summary, credits, made_up_expenses, summarize,
 };
@@ -18,6 +18,16 @@ type Keys = Arc<dyn KeyStore>;
 #[tauri::command]
 async fn get_story(session: State<'_, Session>) -> Result<OpenChat, String> {
     session.get_story().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn list_chats(session: State<'_, Session>) -> Result<Vec<Day>, String> {
+    session.chats(&Local).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn open_chat(session: State<'_, Session>, id: Uuid) -> Result<OpenChat, String> {
+    session.open(id).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -257,6 +267,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_story,
+            list_chats,
+            open_chat,
             send_message,
             retry,
             take_back,

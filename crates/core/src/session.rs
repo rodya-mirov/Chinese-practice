@@ -1,18 +1,23 @@
+use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::io;
 use std::sync::{Arc, Mutex};
 
+use chrono::{NaiveDate, TimeZone};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::history::Chat;
-use crate::{History, Model, Provider, ProviderError, Story};
+use crate::{History, Message, Model, Provider, ProviderError, Story};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
     #[error("Type a message first.")]
     BlankMessage,
-    #[error("That chat isn’t open.")]
+    #[error("That chat can’t be found.")]
     UnknownChat,
+    #[error("Couldn’t read the saved chats: {0}")]
+    History(#[from] io::Error),
     #[error("The last message has no reply yet.")]
     Unanswered,
     #[error("There is no message waiting for a reply.")]
@@ -31,14 +36,56 @@ pub struct OpenChat {
     pub id: Uuid,
     #[serde(flatten)]
     pub story: Story,
+    /// Everything after the story.
+    pub messages: Vec<Message>,
+    /// Whether the last message has no reply. It can be retried or taken back.
+    pub unanswered: bool,
 }
 
+impl From<&Chat> for OpenChat {
+    fn from(chat: &Chat) -> Self {
+        Self {
+            id: chat.id,
+            story: Story {
+                title: chat.story.title.clone(),
+                text: chat.story.text.clone(),
+            },
+            messages: chat.messages().collect(),
+            unanswered: chat.unanswered(),
+        }
+    }
+}
+
+/// The chats that started on one day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Day {
+    pub date: NaiveDate,
+    /// The one started last comes first.
+    pub chats: Vec<ListedChat>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ListedChat {
+    pub id: Uuid,
+    pub title: String,
+}
+
+/// A chat that has been started or opened since the app started.
 struct LiveChat {
     /// Held while waiting for a reply, so that a message is never answered twice.
     replying: tokio::sync::Mutex<()>,
     // Never held while waiting on the provider. It is held while saving, which is quick, so that
     // an older version can't be saved over a newer one.
     chat: Mutex<Chat>,
+}
+
+impl LiveChat {
+    fn new(chat: Chat) -> Arc<Self> {
+        Arc::new(Self {
+            replying: tokio::sync::Mutex::default(),
+            chat: Mutex::new(chat),
+        })
+    }
 }
 
 /// The chats in use, the backend that continues them, and the history that keeps them.
@@ -79,15 +126,59 @@ impl Session {
     pub async fn get_story(&self) -> Result<OpenChat, SessionError> {
         let model = self.model();
         let story = self.provider.story(model).await?;
-        let chat = Chat::new(story.clone(), model);
-        let id = chat.id;
+        let chat = Chat::new(story, model);
         self.save(&chat);
-        let live = Arc::new(LiveChat {
-            replying: tokio::sync::Mutex::default(),
-            chat: Mutex::new(chat),
-        });
-        self.chats.lock().unwrap().insert(id, live);
-        Ok(OpenChat { id, story })
+        let open = OpenChat::from(&chat);
+        let mut chats = self.chats.lock().unwrap();
+        chats.insert(chat.id, LiveChat::new(chat));
+        Ok(open)
+    }
+
+    /// Every chat, by the day it started in this time zone. The newest comes first.
+    pub fn chats<Tz: TimeZone>(&self, zone: &Tz) -> Result<Vec<Day>, SessionError> {
+        let listed = |chat: &Chat| {
+            let title = chat.story.title.clone();
+            (chat.story.at, ListedChat { id: chat.id, title })
+        };
+        let saved = self.history.all()?;
+        let mut all: HashMap<_, _> = saved.iter().map(|chat| (chat.id, listed(chat))).collect();
+        // Those that couldn't be saved are still here.
+        for (&id, live) in &*self.chats.lock().unwrap() {
+            all.insert(id, listed(&live.chat.lock().unwrap()));
+        }
+        let mut all: Vec<_> = all.into_values().collect();
+        all.sort_by_key(|(started, chat)| Reverse((*started, chat.id)));
+
+        let mut days: Vec<Day> = Vec::new();
+        for (started, chat) in all {
+            let date = started.with_timezone(zone).date_naive();
+            match days.last_mut() {
+                Some(day) if day.date == date => day.chats.push(chat),
+                _ => days.push(Day {
+                    date,
+                    chats: vec![chat],
+                }),
+            }
+        }
+        Ok(days)
+    }
+
+    /// Gets a chat ready to be continued. This changes nothing about it.
+    pub fn open(&self, id: Uuid) -> Result<OpenChat, SessionError> {
+        let live = match self.live(id) {
+            Ok(live) => live,
+            Err(_) => {
+                let chat = self.history.load(id)?.ok_or(SessionError::UnknownChat)?;
+                let mut chats = self.chats.lock().unwrap();
+                // Keeps the one that is there, if it was opened twice at once.
+                chats
+                    .entry(id)
+                    .or_insert_with(|| LiveChat::new(chat))
+                    .clone()
+            }
+        };
+        let chat = live.chat.lock().unwrap();
+        Ok(OpenChat::from(&*chat))
     }
 
     /// Returns the reply. The message is kept even if there is none, so to try again, call

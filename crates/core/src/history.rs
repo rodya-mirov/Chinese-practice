@@ -5,7 +5,7 @@
 //! chats, without opening any of them. Folders and names are in UTC.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -95,11 +95,15 @@ impl Chat {
             // With the title, so that the model can be asked about it.
             text: format!("{}\n\n{}", self.story.title, self.story.text),
         };
-        let messages = self.messages.iter().map(|message| Message {
+        std::iter::once(story).chain(self.messages()).collect()
+    }
+
+    /// Everything after the story.
+    pub fn messages(&self) -> impl Iterator<Item = Message> {
+        self.messages.iter().map(|message| Message {
             sender: message.sender,
             text: message.text.clone(),
-        });
-        std::iter::once(story).chain(messages).collect()
+        })
     }
 }
 
@@ -123,6 +127,53 @@ impl History {
         files::save(&self.path(chat), &json)
     }
 
+    /// Every chat that can be read, in no particular order. The others are logged and skipped.
+    pub(crate) fn all(&self) -> io::Result<Vec<Chat>> {
+        let read = |path: PathBuf| {
+            self.read(&path)
+                .inspect_err(|error| log::warn!("Skipped the chat in {}: {error}", path.display()))
+                .ok()
+        };
+        Ok(self.files()?.into_iter().filter_map(read).collect())
+    }
+
+    /// `None` if there is no such chat.
+    pub(crate) fn load(&self, id: Uuid) -> io::Result<Option<Chat>> {
+        let end = format!("_{id}.json");
+        let named = |path: &PathBuf| path.to_string_lossy().ends_with(&end);
+        let path = self.files()?.into_iter().find(named);
+        path.map(|path| self.read(&path)).transpose()
+    }
+
+    fn files(&self) -> io::Result<Vec<PathBuf>> {
+        let mut files = Vec::new();
+        for month in entries(&self.folder)? {
+            if month.is_dir() {
+                files.extend(entries(&month)?);
+            }
+        }
+        files.retain(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "json")
+        });
+        Ok(files)
+    }
+
+    fn read(&self, path: &Path) -> io::Result<Chat> {
+        let chat: Chat = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        // Saving it again would lose whatever the newer version added.
+        if chat.format > FORMAT {
+            return Err(io::Error::other(
+                "it was made by a newer version of the app",
+            ));
+        }
+        // Such as a copy, which would be a second chat with the same id.
+        if self.path(&chat) != path {
+            return Err(io::Error::other("its name doesn’t match what is in it"));
+        }
+        Ok(chat)
+    }
+
     fn path(&self, chat: &Chat) -> PathBuf {
         let started = chat.story.at;
         self.folder
@@ -132,6 +183,15 @@ impl History {
                 started.format("%Y-%m-%dT%H-%M-%SZ"),
                 chat.id
             ))
+    }
+}
+
+/// What is in a folder. Nothing, if it doesn't exist.
+fn entries(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    match std::fs::read_dir(folder) {
+        Ok(entries) => entries.map(|entry| Ok(entry?.path())).collect(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
     }
 }
 

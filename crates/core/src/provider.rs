@@ -18,7 +18,7 @@ pub enum Sender {
     App,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Message {
     pub sender: Sender,
     pub text: String,
