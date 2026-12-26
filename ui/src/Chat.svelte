@@ -84,8 +84,10 @@
     try {
       await prepareStudy();
       studyReady = true;
+      // Switching the mode off and on asks again, so an earlier request may have failed meanwhile.
+      studyError = "";
     } catch (error) {
-      studyError = String(error);
+      if (!studyReady) studyError = String(error);
     }
   }
 

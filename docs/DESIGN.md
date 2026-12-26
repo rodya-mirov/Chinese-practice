@@ -138,7 +138,7 @@ To see what a word gives, run `cargo run -p chinese-practice-core --example look
 The chat has two modes, and the **ā** button at its top right switches between them. The button stays lit while study mode is on.
 
 - **Normal mode** is plain text, to select and copy as usual. Every chat starts in it.
-- **Study mode** underlines every Chinese word that the dictionary has. Clicking one shows its pinyin and meanings in a panel. This covers the story and its title, the user's messages and the replies, but not the box for typing.
+- **Study mode** underlines every Chinese word that the dictionary has. Clicking one, or tapping it on an iPhone or iPad, shows its pinyin and meanings in a panel. This covers the story and its title, the user's messages and the replies, but not the box for typing.
 
 How it works:
 

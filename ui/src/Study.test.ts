@@ -195,6 +195,28 @@ test("a dictionary that isn't ready is explained, and can be tried again", async
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+test.each(["before", "after"])("a failure %s another request succeeds isn't shown", async (when) => {
+  const [first, second] = [later(), later()];
+  const answers = [first.promise, second.promise];
+  fakeBackend({ ...study, prepare_study: () => answers.shift() });
+  const user = await openChat();
+  await user.click(mode());
+  await user.click(mode());
+  await user.click(mode());
+
+  if (when === "before") first.reject("No internet.");
+  await settle();
+  second.resolve(null);
+  await settle();
+  if (when === "after") first.reject("No internet.");
+  await settle();
+  await user.click(words("长")[0]);
+  await settle();
+
+  within(panel()).getByText("cháng");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 test("each chat starts in normal mode", async () => {
   fakeBackend(study);
   const user = await openChat();
