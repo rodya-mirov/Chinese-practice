@@ -77,6 +77,7 @@ Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in
 - **Unusable answers count**, such as one that was cut off, because they still cost money.
 - **An unknown cost is stored as unknown, not zero.** This happens when the answer arrives without a cost, or the connection fails or times out after the request was sent.
 - **Requests that OpenRouter turned away aren't recorded**, unless it reports a cost for them.
+- **Quitting while a request is waiting leaves no record of it**, though it may still be charged.
 - **Failing to save a record never loses the answer.** It is only logged.
 
 The mock backend and the `stories` example record nothing.
