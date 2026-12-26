@@ -82,6 +82,8 @@ Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in
 
 The mock backend and the `stories` example record nothing.
 
+**The spending page** charts the last 30 days, 12 weeks or 12 months, optionally split by model or action. `core` does the adding up and the UI draws the result. Days follow the computer's time zone, and weeks start on Monday. A model keeps its color in every view. There are eight colors, and models beyond the first eight are shown together as "Other". With the mock backend the page shows made-up numbers and says so.
+
 ## Architecture
 
 ```
@@ -95,7 +97,7 @@ ui             TypeScript + Svelte: draws screens, holds no rules
 
 A `Session` in `core` holds the current conversation, so the UI only sends new messages. A message and its reply are recorded together once the reply arrives, so retrying after a failure is just sending again.
 
-The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2 adds commands to check for, save and remove the API key. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
+The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2 adds commands to check for, save and remove the API key, and one that adds up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -182,7 +184,7 @@ GitHub issues and milestones are enough. A project board would be one more thing
 GitHub holds the current issues. This is the overview.
 
 1. **Hello world.** The app opens to "Get story" and "Quit". "Get story" opens the chat with one of about 10 hardcoded Chinese stories, chosen at random. You can type, and it answers with more canned text. No AI, no database.
-2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, and add a model switcher we can extend.
+2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
 3. **Word lists.** Decide which lists to draw from, then build the database, the Anki import, and the check that a story sticks to your words.
 4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. This includes the word log.
 

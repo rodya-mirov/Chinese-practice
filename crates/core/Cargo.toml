@@ -6,7 +6,7 @@ publish.workspace = true
 
 [dependencies]
 async-trait = "0.1"
-chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "serde", "std"] }
 fastrand = "2"
 log = "0.4"
 reqwest = { version = "0.13", features = ["json"] }

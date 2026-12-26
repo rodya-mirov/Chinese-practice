@@ -9,8 +9,11 @@ mod spending;
 #[cfg(target_vendor = "apple")]
 pub use key::KeychainKeyStore;
 pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};
-pub use mock::MockProvider;
+pub use mock::{MockProvider, made_up_expenses};
 pub use openrouter::OpenRouterProvider;
 pub use provider::{Message, Provider, ProviderError, Sender, Story};
 pub use session::{Session, SessionError};
-pub use spending::{Action, Expense, SpendingError, SpendingLog};
+pub use spending::{
+    Action, Bar, Expense, Period, Series, SpendingError, SpendingLog, Split, Summary, Totals,
+    summarize,
+};

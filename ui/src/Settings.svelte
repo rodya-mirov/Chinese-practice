@@ -1,5 +1,9 @@
 <script lang="ts">
-  let { onback, onkey }: { onback: () => void; onkey: () => void } = $props();
+  let {
+    onback,
+    onkey,
+    onspending,
+  }: { onback: () => void; onkey: () => void; onspending: () => void } = $props();
 </script>
 
 <main>
@@ -10,6 +14,7 @@
   <div class="column">
     <h1>Settings</h1>
     <button onclick={onkey}>API key</button>
+    <button onclick={onspending}>Spending</button>
   </div>
 </main>
 

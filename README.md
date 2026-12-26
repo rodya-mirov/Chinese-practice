@@ -48,7 +48,7 @@ Stories and replies come from an AI model through [OpenRouter](https://openroute
 
 The key is kept in the macOS Keychain. After the app is rebuilt, macOS may ask for permission to read it again, because it sees a different program.
 
-The terminal shows the model, tokens and cost of each request. The app also keeps a permanent record of costs in `~/Library/Application Support/com.rodya-mirov.chinese-practice/spending.sqlite`.
+The terminal shows the model, tokens and cost of each request. The app also keeps a permanent record of costs in `~/Library/Application Support/com.rodya-mirov.chinese-practice/spending.sqlite`. To see charts of it, choose "Settings", then "Spending".
 
 ### Changing the prompts
 
@@ -60,7 +60,7 @@ cargo run -p chinese-practice-core --example stories -- 10
 
 ### Without a key
 
-`CHINESE_PRACTICE_BACKEND=mock` uses canned stories and replies, with no key or network:
+`CHINESE_PRACTICE_BACKEND=mock` uses canned stories and replies, with no key or network. The spending page shows made-up numbers:
 
 ```bash
 CHINESE_PRACTICE_BACKEND=mock cargo tauri dev

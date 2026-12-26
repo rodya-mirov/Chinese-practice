@@ -3,16 +3,23 @@
   import Chat from "./Chat.svelte";
   import Launch from "./Launch.svelte";
   import Settings from "./Settings.svelte";
+  import Spending from "./Spending.svelte";
 
-  let screen = $state<"launch" | "chat" | "settings" | "key">("launch");
+  let screen = $state<"launch" | "chat" | "settings" | "key" | "spending">("launch");
 </script>
 
 {#if screen === "launch"}
   <Launch onstart={() => (screen = "chat")} onsettings={() => (screen = "settings")} />
 {:else if screen === "settings"}
-  <Settings onback={() => (screen = "launch")} onkey={() => (screen = "key")} />
+  <Settings
+    onback={() => (screen = "launch")}
+    onkey={() => (screen = "key")}
+    onspending={() => (screen = "spending")}
+  />
 {:else if screen === "key"}
   <ApiKey onback={() => (screen = "settings")} />
+{:else if screen === "spending"}
+  <Spending onback={() => (screen = "settings")} />
 {:else}
   <Chat onback={() => (screen = "launch")} />
 {/if}
