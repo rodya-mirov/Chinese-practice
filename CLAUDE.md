@@ -35,7 +35,7 @@ The user wants the agent to handle issue filing and upkeep.
 2. If it is labelled `design`, it needs a discussion, not code. Bring the user the questions with a recommendation for each. Once they decide, record the answers in `docs/DESIGN.md` and file the follow-up issues.
 3. Otherwise, start a branch from an up-to-date `main` and do the work.
 4. Check every "Done when" item by actually trying it. For anything visible, run the app and look.
-5. Open a pull request with `Closes #5` in the description. Say which "Done when" items were checked and how. Leave merging to the user.
+5. Open a pull request with `Closes #5` in the description. Say which "Done when" items were checked and how. Leave merging to the user, unless they run `/handle-pr-and-issue`, which reviews, merges and closes.
 
 **"Are we at milestone 2?"**, or any question about progress
 1. List the issues of that milestone and the ones before it, open and closed.
@@ -52,7 +52,7 @@ The user wants the agent to handle issue filing and upkeep.
 
 ## Rules
 
-- **Nothing personal goes in the repo, issues or pull requests.** That includes vocabulary databases, Anki exports, API keys, and the user's name or email. `.gitignore` covers the usual files, and local databases belong in `data/`.
+- **Nothing personal goes in the repo, issues or pull requests.** That includes vocabulary databases, Anki exports, API keys, and the user's name or email. The one exception is commit history: the user's name and email are fine as the author of a commit. `.gitignore` covers the usual files, and local databases belong in `data/`.
 - **Logic goes in Rust, in `crates/core`.** The interface only draws screens. `core` must not depend on Tauri.
 - **Databases are swappable.** Open whichever file path is given, and never hardcode one.
 - **Test spending goes in the user's real spending record, as test usage.** The spending page should show everything the key has spent. When testing with a real model, start the app with `CHINESE_PRACTICE_CONTEXT=test`. New code that calls a model outside the app records its cost too. If a test has to use a copy of the record, add its entries to the real one afterwards.
