@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
+import App from "./App.svelte";
 import LanguageData from "./LanguageData.svelte";
 import { fakeBackend, later, settle } from "./testing/backend";
 
@@ -43,4 +44,14 @@ test("a failed download is explained, and tried again only when asked", async ()
 
   await screen.findByText("Downloaded.");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("settings shows it", async () => {
+  fakeBackend({ get_language_data: () => ready });
+  render(App);
+
+  await userEvent.setup().click(screen.getByRole("button", { name: "Settings" }));
+
+  await screen.findByRole("heading", { name: "Language data" });
+  await screen.findByText("Downloaded.");
 });

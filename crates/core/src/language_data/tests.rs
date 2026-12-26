@@ -134,35 +134,35 @@ async fn asking_twice_at_once_downloads_once() {
 async fn both_who_asked_hear_of_one_failure() {
     let (folder, server) = (TempDir::new().unwrap(), MockServer::start().await);
     serve(&server, "/cedict", ResponseTemplate::new(500)).await;
+    serve_all(&server).await;
     let data = data(&folder, &server);
 
     let (a, b) = tokio::join!(data.download(), data.download());
 
     assert!(is_failed(&a) && a == b, "{a:?} {b:?}");
-    assert_eq!(requests(&server).await, 1);
+    assert_eq!(requests(&server).await, 3);
 }
 
 #[tokio::test]
-async fn a_retry_fetches_only_what_is_missing() {
+async fn one_failure_leaves_only_that_file_for_the_retry() {
     let (folder, server) = (TempDir::new().unwrap(), MockServer::start().await);
-    let [cedict, ..] = downloads();
-    serve(
-        &server,
-        cedict.0,
-        ResponseTemplate::new(200).set_body_bytes(cedict.1),
-    )
-    .await;
+    Mock::given(path("/cedict"))
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    serve_all(&server).await;
     let data = data(&folder, &server);
 
-    // Nothing is served at the other two addresses yet.
     let failed = data.download().await;
     assert!(is_failed(&failed), "{failed:?}");
     assert_eq!(data.state(), failed);
-    assert_eq!(files(&folder), ["cedict.txt"]);
+    assert_eq!(
+        files(&folder),
+        ["jieba-frequencies.txt", "unihan-readings.txt"]
+    );
 
-    serve_all(&server).await;
     assert_eq!(data.download().await, DataState::Ready);
-    // CC-CEDICT once, Unihan twice, jieba once.
     assert_eq!(requests(&server).await, 4);
 }
 
