@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getStory, sendMessage, type Story } from "./api";
+  import ModelPicker from "./ModelPicker.svelte";
 
   interface Message {
     from: "app" | "user";
@@ -149,6 +150,11 @@
       aria-label="Your message"></textarea>
     <button class="primary" disabled={!canSend}>Send</button>
   </form>
+
+  <footer>
+    <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
+    <ModelPicker focusText={() => composer.focus()} />
+  </footer>
 </main>
 
 <style>
@@ -234,6 +240,11 @@
     display: flex;
     align-items: flex-end;
     gap: 0.75rem;
+  }
+
+  footer {
+    align-self: flex-end;
+    padding: 0 1rem 0.5rem;
   }
 
   textarea {

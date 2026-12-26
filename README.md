@@ -58,6 +58,14 @@ The prompts are in `crates/core/src/prompts.rs`. To read ten new stories without
 cargo run -p chinese-practice-core --example stories -- 10
 ```
 
+### Adding a model
+
+The models in the dropdown are listed in `crates/core/src/model.rs`. After adding one, get a story and a reply from every model on the list, using the app's saved key. This costs a few cents:
+
+```bash
+cargo run -p chinese-practice-core --example models
+```
+
 ### Without a key
 
 `CHINESE_PRACTICE_BACKEND=mock` uses canned stories and replies, with no key or network. The spending page shows made-up numbers:

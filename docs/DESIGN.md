@@ -80,7 +80,7 @@ Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in
 - **Quitting while a request is waiting leaves no record of it**, though it may still be charged.
 - **Failing to save a record never loses the answer.** It is only logged.
 
-The mock backend and the `stories` example record nothing.
+The mock backend and the examples record nothing.
 
 **The spending page** charts the last 30 days, 12 weeks or 12 months, optionally split by model or action. `core` does the adding up and the UI draws the result. Days follow the computer's time zone, and weeks start on Monday. A model keeps its color in every view. There are eight colors, and models beyond the first eight are shown together as "Other". With the mock backend the page shows made-up numbers and says so.
 
@@ -97,7 +97,7 @@ ui             TypeScript + Svelte: draws screens, holds no rules
 
 A `Session` in `core` holds the current conversation, so the UI only sends new messages. A message and its reply are recorded together once the reply arrives, so retrying after a failure is just sending again.
 
-The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2 adds commands to check for, save and remove the API key, and one that adds up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
+The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -114,6 +114,14 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 **Provider: OpenRouter.** It resells models from many companies at their own prices, so switching models only means changing a name. It charges a 5.5% fee on card purchases ($0.80 minimum), and conversations pass through a middleman. Credit is prepaid, and a key can have its own spending limit, so costs are capped. A Claude Pro or ChatGPT subscription doesn't cover API use.
 
 **Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. In the trials for milestone 2 its stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
+
+**The model switcher** is a small dropdown in the lower right of the launch screen and the chat. It is kept quiet because changing the model should be rare.
+
+- **A choice lasts until the app is quit.** The app always starts with the default, so that an expensive model can't stay on unnoticed.
+- **Changing the model mid-conversation keeps the conversation.** The new model gets the whole history and answers from the next message on. A request that is already waiting is finished by the model it was sent to. After a failure, "Try again" uses the model chosen now.
+- **The list is in `crates/core/src/model.rs`**, and adding a model means adding one entry. It holds Claude Haiku 5.5, Claude Sonnet 5.6, Claude Opus 5.6, GPT-6.2 Sol, Gemini 3.8 Flash and Qwen4-Max.
+- **DeepSeek V4 Pro was left out.** Tried on 2026-12-25, 4 of its 7 stories failed. It often reasons for thousands of tokens even at low effort, until the answer is cut off, at up to $0.027 a story.
+- **Qwen4-Max is on the list, but unproven.** It was tried twice on 2026-12-25. One story worked, and the other was cut off after 96 seconds, so it may have the same problem.
 
 **Reasoning: on, at low effort**, for stories and replies. Tried on 2026-12-24 with Haiku 5.5, on 14 stories each with it off and at medium, and 45 at low, while the prompts were being adjusted:
 
@@ -132,6 +140,7 @@ These are OpenRouter's prices on 2026-12-24. The monthly figure assumes one stor
 | Claude Haiku 5.5 (default) | $0.10 / $0.50 | $0.20 |
 | DeepSeek V4 Pro | $1.32 / $3.96 | $2.10 |
 | Qwen4-Max | $1.43 / $4.28 | $2.30 |
+| Gemini 3.8 Flash | $0.83 / $4.13 | $1.80 |
 | Claude Sonnet 5.6 or GPT-6.2 Sol | $2 / $10 | $4.30 |
 | Claude Opus 5.6 | $4 / $20 | $8.60 |
 

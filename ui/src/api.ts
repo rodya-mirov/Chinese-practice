@@ -7,6 +7,17 @@ export interface Story {
 
 export const getStory = () => invoke<Story>("get_story");
 export const sendMessage = (text: string) => invoke<string>("send_message", { text });
+
+export interface Model {
+  id: string;
+  name: string;
+}
+
+/** `chosen` is the id of the model in use. */
+export const getModels = () => invoke<{ all: Model[]; chosen: string }>("get_models");
+/** Lasts until the app is quit. */
+export const chooseModel = (id: string) => invoke("choose_model", { id });
+
 export const quit = () => invoke("quit");
 
 /** Only whether a key is saved. The key itself never comes back to the interface. */
