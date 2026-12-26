@@ -83,7 +83,7 @@ Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in
 
 The mock backend records nothing. `CHINESE_PRACTICE_SPENDING` names a different file to use, for trying out changes to the record itself.
 
-**The spending page** charts the last 30 days, 12 weeks or 12 months, optionally split by model, action or context. It can also show one context on its own. The table below the chart always has a column for each context, even one with nothing in it. `core` does the adding up and the UI draws the result. Days follow the computer's time zone, and weeks start on Monday. A model keeps its color in every view. There are eight colors, and models beyond the first eight are shown together as "Other". With the mock backend the page shows made-up numbers and says so.
+**The spending page** charts the last 30 days, 12 weeks or 12 months, optionally split by model, action or context. It can also show one context on its own. The table below the chart has a column for each context shown, even one with nothing in it. `core` does the adding up and the UI draws the result. Days follow the computer's time zone, and weeks start on Monday. A model keeps its color in every view. There are eight colors, and models beyond the first eight are shown together as "Other". With the mock backend the page shows made-up numbers and says so.
 
 ## Architecture
 
