@@ -181,31 +181,37 @@ impl LanguageData {
             .read_timeout(READ_TIMEOUT)
             .build()
             .expect("the HTTP client's settings are fixed and valid");
+        // One website that fails doesn't keep the others from being tried.
+        let mut result = Ok(());
         for source in &self.sources {
-            let path = self.folder.join(source.file);
-            if path.is_file() {
-                continue;
+            if !self.folder.join(source.file).is_file() {
+                result = result.and(self.download_one(&http, source).await);
             }
-            let response = http
-                .get(&source.url)
-                .send()
-                .await
-                .map_err(Failure::Connection)?;
-            if !response.status().is_success() {
-                return Err(Failure::Refused(response.status().as_u16()));
-            }
-            let bytes = response.bytes().await.map_err(Failure::Connection)?;
-            log::info!("language data: downloaded {}", source.file);
-
-            let source = source.clone();
-            tokio::task::spawn_blocking(move || {
-                let text = unpack(&source, &bytes)?;
-                save(&path, &text).map_err(Failure::Save)
-            })
-            .await
-            .map_err(|_| Failure::Stopped)??;
         }
-        Ok(())
+        result
+    }
+
+    async fn download_one(&self, http: &reqwest::Client, source: &Source) -> Result<(), Failure> {
+        let response = http
+            .get(&source.url)
+            .send()
+            .await
+            .map_err(Failure::Connection)?;
+        if !response.status().is_success() {
+            return Err(Failure::Refused(response.status().as_u16()));
+        }
+        let bytes = response.bytes().await.map_err(Failure::Connection)?;
+
+        let path = self.folder.join(source.file);
+        let source = source.clone();
+        tokio::task::spawn_blocking(move || {
+            let text = unpack(&source, &bytes)?;
+            save(&path, &text).map_err(Failure::Save)?;
+            log::info!("language data: downloaded {}", source.file);
+            Ok(())
+        })
+        .await
+        .map_err(|_| Failure::Stopped)?
     }
 }
 
