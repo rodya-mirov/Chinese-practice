@@ -5,7 +5,13 @@
     onback,
     onkey,
     onspending,
-  }: { onback: () => void; onkey: () => void; onspending: () => void } = $props();
+    oncredits,
+  }: {
+    onback: () => void;
+    onkey: () => void;
+    onspending: () => void;
+    oncredits: () => void;
+  } = $props();
 </script>
 
 <main>
@@ -17,6 +23,7 @@
     <h1>Settings</h1>
     <button onclick={onkey}>API key</button>
     <button onclick={onspending}>Spending</button>
+    <button onclick={oncredits}>Acknowledgements</button>
     <LanguageData />
   </div>
 </main>

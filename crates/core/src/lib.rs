@@ -1,3 +1,4 @@
+mod credits;
 mod key;
 mod language_data;
 mod mock;
@@ -8,6 +9,7 @@ mod provider;
 mod session;
 mod spending;
 
+pub use credits::{Credit, Credits, credits};
 #[cfg(target_vendor = "apple")]
 pub use key::KeychainKeyStore;
 pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};

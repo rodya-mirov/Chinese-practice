@@ -3,12 +3,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, DataState, KeyStore, LanguageData, MockProvider, Model, OpenRouterProvider,
-    Period, Provider, Session, SpendingLog, Split, Story, Summary, made_up_expenses, summarize,
+    ApiKey, Context, Credits, DataState, KeyStore, LanguageData, MockProvider, Model,
+    OpenRouterProvider, Period, Provider, Session, SpendingLog, Split, Story, Summary, credits,
+    made_up_expenses, summarize,
 };
 use chrono::{Local, Utc};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 type Keys = Arc<dyn KeyStore>;
 
@@ -106,6 +108,22 @@ async fn download_language_data(data: State<'_, Arc<LanguageData>>) -> Result<Da
 }
 
 #[tauri::command]
+fn get_credits() -> Credits {
+    credits()
+}
+
+/// Opens one of the links in the credits in the browser.
+#[tauri::command]
+fn open_link(app: AppHandle, url: String) -> Result<(), String> {
+    if !credits().link_to(&url) {
+        return Err("That link isn’t one of the app’s own.".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| format!("Couldn’t open the link: {e}"))
+}
+
+#[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
 }
@@ -168,6 +186,7 @@ pub fn run() {
     let keys = key_store(&context.config().identifier);
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let folder = app.path().app_data_dir()?;
             // SQLite would accept an empty path, and then keep nothing.
@@ -199,6 +218,8 @@ pub fn run() {
             get_spending,
             get_language_data,
             download_language_data,
+            get_credits,
+            open_link,
             quit
         ])
         .run(context)

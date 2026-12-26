@@ -102,6 +102,8 @@ Splitting text into words and looking words up need free data, which the app dow
 
 `CHINESE_PRACTICE_LANGUAGE_DATA` names a different folder to use, for trying out the download.
 
+**Credits** are on the acknowledgements page in Settings, and listed in `crates/core/src/credits.rs`. The language sources come with their license texts. Below them are the libraries the app uses directly, by name and license, and a test checks that none is missing. The libraries that those use in turn aren't listed yet.
+
 ## Architecture
 
 ```
