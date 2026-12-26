@@ -1,23 +1,16 @@
 //! Splits text from standard input into words with the language data the app has downloaded:
 //! `pbpaste | cargo run -p chinese-practice-core --example split`
 
+#[path = "shared/language.rs"]
+mod language;
+
 use std::io::Read;
 
-use chinese_practice_core::{LanguageData, PieceKind};
+use chinese_practice_core::PieceKind;
 
 fn main() {
-    let folder = std::env::var_os("CHINESE_PRACTICE_LANGUAGE_DATA")
-        .filter(|path| !path.is_empty())
-        .map_or_else(
-            || {
-                std::env::home_dir()
-                    .expect("there is a home folder")
-                    .join("Library/Application Support/com.rodya-mirov.chinese-practice/language")
-            },
-            Into::into,
-        );
     let started = std::time::Instant::now();
-    let splitter = LanguageData::new(folder)
+    let splitter = language::data()
         .splitter()
         .expect("the app has downloaded the language data");
     eprintln!("loaded in {:?}", started.elapsed());

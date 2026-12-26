@@ -1,0 +1,101 @@
+//! Turns pinyin with numbers for tones into pinyin with tone marks.
+
+/// Such as `nu:3 er2` into `nǚ ér`. Anything that isn't a syllable with a tone is left alone.
+pub(crate) fn with_marks(numbered: &str) -> String {
+    // Some of CC-CEDICT's definitions have spaces around the colon of `nu:3`.
+    let numbered = numbered.replace("u : ", "u:");
+    let syllables: Vec<_> = numbered.split(' ').map(syllable).collect();
+    syllables.join(" ")
+}
+
+fn syllable(numbered: &str) -> String {
+    let Some(tone @ b'1'..=b'5') = numbered.bytes().last() else {
+        return numbered.into();
+    };
+    let plain = &numbered[..numbered.len() - 1];
+    if plain.is_empty() || !plain.chars().all(|c| c.is_ascii_alphabetic() || c == ':') {
+        return numbered.into();
+    }
+    let mut letters: Vec<char> = plain
+        .replace("u:", "ü")
+        .replace("U:", "Ü")
+        .chars()
+        .collect();
+    if tone == b'5' {
+        return letters.into_iter().collect();
+    }
+    let tone = usize::from(tone - b'1');
+    let marked = marked_letter(&letters);
+    match marked_vowel(letters[marked], tone) {
+        Some(vowel) => letters[marked] = vowel,
+        // The few syllables without a vowel, such as `hm`, need a separate mark.
+        None => letters.insert(
+            marked + 1,
+            ['\u{304}', '\u{301}', '\u{30C}', '\u{300}'][tone],
+        ),
+    }
+    letters.into_iter().collect()
+}
+
+/// Which letter gets the mark: a or e, or else the o of ou, or else the last vowel.
+fn marked_letter(letters: &[char]) -> usize {
+    let lower: Vec<char> = letters.iter().flat_map(|c| c.to_lowercase()).collect();
+    lower
+        .iter()
+        .position(|c| matches!(c, 'a' | 'e'))
+        .or_else(|| lower.windows(2).position(|pair| pair == ['o', 'u']))
+        .or_else(|| lower.iter().rposition(|c| "iouü".contains(*c)))
+        .or_else(|| lower.iter().position(|c| matches!(c, 'm' | 'n')))
+        .unwrap_or(0)
+}
+
+fn marked_vowel(vowel: char, tone: usize) -> Option<char> {
+    let marked = match vowel {
+        'a' => "āáǎà",
+        'e' => "ēéěè",
+        'i' => "īíǐì",
+        'o' => "ōóǒò",
+        'u' => "ūúǔù",
+        'ü' => "ǖǘǚǜ",
+        'A' => "ĀÁǍÀ",
+        'E' => "ĒÉĚÈ",
+        'I' => "ĪÍǏÌ",
+        'O' => "ŌÓǑÒ",
+        'U' => "ŪÚǓÙ",
+        'Ü' => "ǕǗǙǛ",
+        _ => return None,
+    };
+    marked.chars().nth(tone)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn puts_the_mark_on_the_right_letter() {
+        for (numbered, marked) in [
+            ("mao1", "māo"),
+            ("shuo1 hua4", "shuō huà"),
+            ("dui4 jiu3 gou3", "duì jiǔ gǒu"),
+            ("xue2 xi2", "xué xí"),
+            ("nu:3 er2", "nǚ ér"),
+            ("nu : 3 hai2", "nǚ hái"),
+            ("lu:e4", "lüè"),
+            ("Ou1 zhou1", "Ōu zhōu"),
+            ("E2 luo2 si1", "É luó sī"),
+            ("dong1 xi5", "dōng xi"),
+            ("wan2 r5", "wán r"),
+            ("hm5 m2", "hm m\u{301}"),
+        ] {
+            assert_eq!(with_marks(numbered), marked);
+        }
+    }
+
+    #[test]
+    fn leaves_everything_else_alone() {
+        for text in ["A A", ",", "·", "21", "5", "", "PK"] {
+            assert_eq!(with_marks(text), text);
+        }
+    }
+}

@@ -12,7 +12,7 @@ use tempfile::NamedTempFile;
 use tokio::sync::watch;
 use zip::ZipArchive;
 
-use crate::Splitter;
+use crate::{Dictionary, Splitter};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long a download may stand still. A slow one that keeps moving is fine.
@@ -164,6 +164,11 @@ impl LanguageData {
     /// Reads the files, which takes a moment. Fails if they haven't been downloaded.
     pub fn splitter(&self) -> io::Result<Splitter> {
         Ok(Splitter::new(&self.read(CEDICT)?, &self.read(JIEBA)?))
+    }
+
+    /// Like [`Self::splitter`], but for looking up words.
+    pub fn dictionary(&self) -> io::Result<Dictionary> {
+        Ok(Dictionary::new(&self.read(CEDICT)?, &self.read(UNIHAN)?))
     }
 
     fn read(&self, file: &str) -> io::Result<String> {
