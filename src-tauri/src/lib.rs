@@ -1,9 +1,10 @@
 use std::num::NonZeroU32;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, KeyStore, MockProvider, Model, OpenRouterProvider, Period, Provider, Session,
-    SpendingLog, Split, Story, Summary, made_up_expenses, summarize,
+    ApiKey, Context, DataState, KeyStore, LanguageData, MockProvider, Model, OpenRouterProvider,
+    Period, Provider, Session, SpendingLog, Split, Story, Summary, made_up_expenses, summarize,
 };
 use chrono::{Local, Utc};
 use serde::Serialize;
@@ -94,6 +95,17 @@ fn get_spending(
 }
 
 #[tauri::command]
+fn get_language_data(data: State<'_, Arc<LanguageData>>) -> DataState {
+    data.state()
+}
+
+/// Answers once the data is there or couldn't be downloaded. Joins a download already running.
+#[tauri::command]
+async fn download_language_data(data: State<'_, Arc<LanguageData>>) -> Result<DataState, ()> {
+    Ok(data.download().await)
+}
+
+#[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
 }
@@ -139,6 +151,13 @@ fn backend(keys: Keys, spending: Arc<SpendingLog>) -> (Box<dyn Provider>, Spendi
     }
 }
 
+/// The path in an environment variable. An empty one counts as not set.
+fn path_from_env(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Only this app's own messages by default, so that libraries can't log a request.
@@ -150,17 +169,23 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(|app| {
+            let folder = app.path().app_data_dir()?;
             // SQLite would accept an empty path, and then keep nothing.
-            let named = std::env::var_os("CHINESE_PRACTICE_SPENDING").filter(|p| !p.is_empty());
-            let path = match named {
-                Some(path) => path.into(),
-                None => app.path().app_data_dir()?.join("spending.sqlite"),
-            };
+            let path = path_from_env("CHINESE_PRACTICE_SPENDING")
+                .unwrap_or_else(|| folder.join("spending.sqlite"));
             let spending = Arc::new(SpendingLog::new(path));
             let (provider, spending) = backend(keys.clone(), spending);
             app.manage(Session::new(provider));
             app.manage(spending);
             app.manage(keys);
+
+            let data = Arc::new(LanguageData::new(
+                path_from_env("CHINESE_PRACTICE_LANGUAGE_DATA")
+                    .unwrap_or_else(|| folder.join("language")),
+            ));
+            app.manage(data.clone());
+            // In the background, because everything else works without it.
+            tauri::async_runtime::spawn(async move { data.download().await });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -172,6 +197,8 @@ pub fn run() {
             save_api_key,
             remove_api_key,
             get_spending,
+            get_language_data,
+            download_language_data,
             quit
         ])
         .run(context)

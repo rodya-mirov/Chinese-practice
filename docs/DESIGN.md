@@ -85,6 +85,23 @@ The mock backend records nothing. `CHINESE_PRACTICE_SPENDING` names a different 
 
 **The spending page** charts the last 30 days, 12 weeks or 12 months, optionally split by model, action or context. It can also show one context on its own. The table below the chart has a column for each context shown, even one with nothing in it. `core` does the adding up and the UI draws the result. Days follow the computer's time zone, and weeks start on Monday. A model keeps its color in every view. There are eight colors, and models beyond the first eight are shown together as "Other". With the mock backend the page shows made-up numbers and says so.
 
+### Language data
+
+Splitting text into words and looking words up need free data, which the app downloads instead of carrying with it. It is separate from the vocabulary database, so switching databases doesn't change it or download it again.
+
+| Data | Used for | Version |
+|---|---|---|
+| CC-CEDICT, from MDBG | The list of words, pinyin and English meanings | The newest on the day of the download |
+| Unihan, from unicode.org | How common each reading of a character is. Only the fields `kHanyuPinlu` and `kTGHZ2013` are kept | 18.0.0 |
+| jieba's `dict.txt`, from GitHub | Word frequencies, for choosing between possible splits | One fixed commit |
+
+- **It is downloaded in the background when the app starts**, if it isn't there yet. The app works without it, and only features that need the data wait for it.
+- **After a failure**, the app tries again at the next start, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
+- **A file is saved under its real name only once it is complete and checked.** Unihan and jieba's list must match a known checksum. CC-CEDICT changes nearly every day, so it relies on the checksum inside its gzip file.
+- **There are no automatic updates yet.** Deleting the `language` folder in the app's data directory fetches everything again.
+
+`CHINESE_PRACTICE_LANGUAGE_DATA` names a different folder to use, for trying out the download.
+
 ## Architecture
 
 ```
@@ -106,7 +123,7 @@ The UI starts with three commands: `get_story`, `send_message` and `quit`. Miles
 |---|---|---|
 | Database access | `rusqlite`, with SQLite bundled | The official Tauri SQL plugin is built to run queries from the frontend, which is the opposite of what we want |
 | Word splitting | `jieba-rs`, plus your words as a custom dictionary | Runs offline, pure Rust. It will make mistakes, so checks should tolerate them |
-| Dictionary | CC-CEDICT, as a separate read-only file | Pinyin and meanings without asking the model. Free, but needs attribution |
+| Dictionary | CC-CEDICT, [downloaded once](#language-data) | Pinyin and meanings without asking the model. Free, but needs attribution |
 | Model calls | [OpenRouter](https://openrouter.ai), over plain HTTP | One key, one bill and one integration for models from many companies. See [Choosing a model](#choosing-a-model) |
 | API key | macOS Keychain | Never in the database or the repo. The UI can send a new key but never gets the saved one back |
 
@@ -197,7 +214,8 @@ GitHub holds the current issues. This is the overview.
 
 1. **Hello world.** The app opens to "Get story" and "Quit". "Get story" opens the chat with one of about 10 hardcoded Chinese stories, chosen at random. You can type, and it answers with more canned text. No AI, no database.
 2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
+   **2.5. Understanding the text.** Split Chinese text into words, look up each word's pinyin and meanings, and let the reader see them on request. Later milestones build on this.
 3. **Word lists.** Decide which lists to draw from, then build the database, the Anki import, and the check that a story sticks to your words.
 4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. This includes the word log.
 
-**After that, in no fixed order:** looking up words by clicking, pinyin on demand, corrections, listening and speaking, iOS, and sync.
+**After that, in no fixed order:** corrections, listening and speaking, iOS, and sync.
