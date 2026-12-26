@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { getStory, sendMessage, type Story } from "./api";
+  import { onMount, tick } from "svelte";
+  import { getStory, prepareStudy, sendMessage, type Story } from "./api";
+  import ChineseText, { type Picked } from "./ChineseText.svelte";
   import ModelPicker from "./ModelPicker.svelte";
+  import WordPanel from "./WordPanel.svelte";
 
   interface Message {
     from: "app" | "user";
@@ -17,6 +19,12 @@
   let waiting = $state(false);
   let draft = $state("");
   let composer: HTMLTextAreaElement;
+  let scroller: HTMLElement;
+  // In study mode, words can be clicked to look them up.
+  let study = $state(false);
+  let studyReady = $state(false);
+  let studyError = $state("");
+  let picked = $state<Picked>();
   // Set once the screen is left, so that late results are dropped.
   let left = false;
 
@@ -71,6 +79,34 @@
     requestReply();
   }
 
+  async function getStudyReady() {
+    studyError = "";
+    try {
+      await prepareStudy();
+      studyReady = true;
+      // Switching the mode off and on asks again, so an earlier request may have failed meanwhile.
+      studyError = "";
+    } catch (error) {
+      if (!studyReady) studyError = String(error);
+    }
+  }
+
+  async function toggleStudy() {
+    // The panel changes the width of the text, so keep the paragraph being read in place.
+    const top = scroller.getBoundingClientRect().top;
+    const reading = [...scroller.querySelectorAll("h1, p")].find(
+      (paragraph) => paragraph.getBoundingClientRect().bottom > top,
+    );
+    const before = reading?.getBoundingClientRect().top ?? 0;
+
+    study = !study;
+    picked = undefined;
+    if (study && !studyReady) getStudyReady();
+
+    await tick();
+    if (reading) scroller.scrollTop += reading.getBoundingClientRect().top - before;
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== "Enter" || event.shiftKey) return;
     // WebKit fires compositionend before the keydown of the Enter that confirms an input
@@ -86,19 +122,31 @@
   });
 </script>
 
-<main>
+{#snippet chinese(text: string)}
+  <ChineseText {text} study={study && studyReady} {picked} onpick={(word) => (picked = word)} />
+{/snippet}
+
+<main class={{ study }}>
   <header>
     <button onclick={onback}>← Back</button>
+    <!-- Pressing the mouse leaves the focus in the message box. -->
+    <button
+      class={["mode", { primary: study }]}
+      aria-label="Study mode"
+      aria-pressed={study}
+      title="Study mode: click a word to see its pinyin and meaning"
+      onclick={toggleStudy}
+      onmousedown={(event) => event.preventDefault()}>ā</button>
   </header>
 
-  <div class="scroller">
+  <div class="scroller" bind:this={scroller}>
     <div class="column">
       <div class="messages" role="log">
         {#if story}
           <article class="app">
-            <h1 lang="zh-Hans">{story.title}</h1>
+            <h1 lang="zh-Hans">{@render chinese(story.title)}</h1>
             {#each paragraphs(story.text) as paragraph}
-              <p lang="zh-Hans">{paragraph}</p>
+              <p lang="zh-Hans">{@render chinese(paragraph)}</p>
             {/each}
           </article>
         {/if}
@@ -106,7 +154,7 @@
           <article class={message.from} {@attach reveal}>
             <span class="hidden">{message.from === "user" ? "You:" : "Reply:"}</span>
             {#each paragraphs(message.text) as paragraph}
-              <p lang="zh-Hans">{paragraph}</p>
+              <p lang="zh-Hans">{@render chinese(paragraph)}</p>
             {/each}
           </article>
         {/each}
@@ -132,6 +180,17 @@
       {/if}
     </div>
   </div>
+
+  {#if study}
+    <div class="panel">
+      <WordPanel
+        ready={studyReady}
+        error={studyError}
+        word={picked?.word}
+        onretry={getStudyReady}
+      />
+    </div>
+  {/if}
 
   <form
     class="column"
@@ -159,18 +218,50 @@
 
 <style>
   main {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
     height: 100dvh;
   }
 
+  main.study {
+    grid-template-columns: minmax(0, 1fr) clamp(17rem, 30vw, 24rem);
+  }
+
+  .panel {
+    display: grid;
+    grid-area: 2 / 2 / -1 / 3;
+    border-left: 1px solid var(--line);
+  }
+
+  /* Too narrow for the panel to fit beside the text, so it goes below. */
+  @media (max-width: 44rem) {
+    main.study {
+      grid-template: auto minmax(0, 1fr) 35dvh auto auto / minmax(0, 1fr);
+    }
+
+    .panel {
+      grid-area: auto;
+      border-top: 1px solid var(--line);
+      border-left: none;
+    }
+  }
+
   header {
+    display: flex;
+    justify-content: space-between;
+    grid-column: 1 / -1;
     padding: 0.625rem 1rem;
     border-bottom: 1px solid var(--line);
   }
 
+  .mode {
+    min-width: 2.75rem;
+    padding-inline: 0;
+    font-size: 1.25rem;
+    line-height: 1.2;
+  }
+
   .scroller {
-    flex: 1;
     min-height: 0;
     overflow-y: auto;
   }
@@ -181,6 +272,12 @@
     max-width: clamp(44rem, 75vw, 72rem);
     margin: 0 auto;
     padding: 1rem;
+  }
+
+  /* A click that moves a little would otherwise select text instead of looking up the word. */
+  .study .messages {
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .messages {
@@ -243,7 +340,7 @@
   }
 
   footer {
-    align-self: flex-end;
+    justify-self: end;
     padding: 0 1rem 0.5rem;
   }
 

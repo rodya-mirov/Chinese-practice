@@ -1,4 +1,5 @@
 use std::fs;
+use std::sync::Arc;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
@@ -9,6 +10,7 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use super::*;
+use crate::{Study, StudyError};
 
 const CEDICT_TEXT: &str = "# CC-CEDICT\n貓 猫 [mao1] /cat/CL:隻|只[zhi1]/\n";
 const JIEBA_TEXT: &str = "小猫 10 n\n";
@@ -164,6 +166,26 @@ async fn one_failure_leaves_only_that_file_for_the_retry() {
 
     assert_eq!(data.download().await, DataState::Ready);
     assert_eq!(requests(&server).await, 4);
+}
+
+#[tokio::test]
+async fn study_mode_recovers_from_a_failure_and_then_keeps_the_data() {
+    let (folder, server) = (TempDir::new().unwrap(), MockServer::start().await);
+    Mock::given(path("/cedict"))
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    serve_all(&server).await;
+    let study = Study::new(Arc::new(data(&folder, &server)));
+
+    assert!(matches!(study.prepare().await, Err(StudyError::Data(_))));
+    study.prepare().await.unwrap();
+
+    fs::remove_dir_all(folder.path().join("language")).unwrap();
+    assert!(study.split("猫").await.unwrap()[0].word);
+    let explanation = study.explain("猫").await.unwrap();
+    assert_eq!(explanation.entries[0].pinyin, "māo");
 }
 
 #[tokio::test]

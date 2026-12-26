@@ -12,6 +12,7 @@ mod provider;
 mod session;
 mod spending;
 mod splitter;
+mod study;
 
 pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
@@ -29,3 +30,4 @@ pub use spending::{
     Totals, summarize,
 };
 pub use splitter::{Piece, PieceKind, Splitter};
+pub use study::{Character, Explanation, Part, Study, StudyError};

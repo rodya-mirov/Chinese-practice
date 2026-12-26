@@ -3,9 +3,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, Credits, DataState, KeyStore, LanguageData, MockProvider, Model,
-    OpenRouterProvider, Period, Provider, Session, SpendingLog, Split, Story, Summary, credits,
-    made_up_expenses, summarize,
+    ApiKey, Context, Credits, DataState, Explanation, KeyStore, LanguageData, MockProvider, Model,
+    OpenRouterProvider, Part, Period, Provider, Session, SpendingLog, Split, Story, Study, Summary,
+    credits, made_up_expenses, summarize,
 };
 use chrono::{Local, Utc};
 use serde::Serialize;
@@ -107,6 +107,22 @@ async fn download_language_data(data: State<'_, Arc<LanguageData>>) -> Result<Da
     Ok(data.download().await)
 }
 
+/// Answers once words can be looked up, which may take a download the first time.
+#[tauri::command]
+async fn prepare_study(study: State<'_, Study>) -> Result<(), String> {
+    study.prepare().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn split_text(study: State<'_, Study>, text: String) -> Result<Vec<Part>, String> {
+    study.split(&text).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn look_up(study: State<'_, Study>, word: String) -> Result<Explanation, String> {
+    study.explain(&word).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn get_credits() -> Credits {
     credits()
@@ -203,8 +219,12 @@ pub fn run() {
                     .unwrap_or_else(|| folder.join("language")),
             ));
             app.manage(data.clone());
-            // In the background, because everything else works without it.
-            tauri::async_runtime::spawn(async move { data.download().await });
+            app.manage(Study::new(data));
+            // In the background, because everything else works without it. By the time there is a
+            // story to read, study mode is usually ready.
+            let app = app.handle().clone();
+            // A failure is logged by core, and turning study mode on tries again.
+            tauri::async_runtime::spawn(async move { app.state::<Study>().prepare().await });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -218,6 +238,9 @@ pub fn run() {
             get_spending,
             get_language_data,
             download_language_data,
+            prepare_study,
+            split_text,
+            look_up,
             get_credits,
             open_link,
             quit
