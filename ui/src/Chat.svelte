@@ -89,8 +89,6 @@
 <main>
   <header>
     <button onclick={onback}>← Back</button>
-    <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
-    <ModelPicker onchosen={() => composer.focus()} />
   </header>
 
   <div class="scroller">
@@ -152,6 +150,11 @@
       aria-label="Your message"></textarea>
     <button class="primary" disabled={!canSend}>Send</button>
   </form>
+
+  <footer>
+    <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
+    <ModelPicker onchosen={() => composer.focus()} />
+  </footer>
 </main>
 
 <style>
@@ -162,10 +165,6 @@
   }
 
   header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
     padding: 0.625rem 1rem;
     border-bottom: 1px solid var(--line);
   }
@@ -241,6 +240,11 @@
     display: flex;
     align-items: flex-end;
     gap: 0.75rem;
+  }
+
+  footer {
+    align-self: flex-end;
+    padding: 0 1rem 0.5rem;
   }
 
   textarea {

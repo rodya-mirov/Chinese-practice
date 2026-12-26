@@ -46,21 +46,34 @@
 </div>
 
 <style>
+  /* Kept quiet, because changing the model should be rare. */
+  div {
+    font-size: 0.8125rem;
+    text-align: right;
+  }
+
   label {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    justify-content: flex-end;
+    gap: 0.25rem;
     color: var(--muted);
   }
 
   select {
     min-width: 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--control-line);
+    padding: 0.125rem 0.25rem;
+    border: 1px solid transparent;
     border-radius: 0.375rem;
-    background: var(--surface);
-    color: var(--text);
+    background: transparent;
+    color: inherit;
     font: inherit;
+    cursor: pointer;
+  }
+
+  select:hover {
+    border-color: var(--control-line);
+    color: var(--text);
   }
 
   p {

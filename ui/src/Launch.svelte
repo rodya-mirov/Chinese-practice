@@ -35,6 +35,8 @@
   }
 
   .model {
-    margin-top: 0.75rem;
+    position: fixed;
+    right: 1rem;
+    bottom: 0.5rem;
   }
 </style>

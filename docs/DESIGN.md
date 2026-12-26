@@ -115,7 +115,7 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 
 **Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. In the trials for milestone 2 its stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
 
-**The model switcher** is a dropdown on the launch screen and at the top of the chat.
+**The model switcher** is a small dropdown in the lower right of the launch screen and the chat. It is kept quiet because changing the model should be rare.
 
 - **A choice lasts until the app is quit.** The app always starts with the default, so that an expensive model can't stay on unnoticed.
 - **Changing the model mid-conversation keeps the conversation.** The new model gets the whole history and answers from the next message on. A request that is already waiting is finished by the model it was sent to. After a failure, "Try again" uses the model chosen now.
