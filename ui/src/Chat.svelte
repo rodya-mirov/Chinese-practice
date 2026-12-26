@@ -1,115 +1,36 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import {
-    getStory,
-    prepareStudy,
-    retry,
-    sendMessage,
-    takeBack,
-    type Chat as Story,
-  } from "./api";
   import ChineseText, { type Picked } from "./ChineseText.svelte";
   import ModelPicker from "./ModelPicker.svelte";
+  import type { LiveChat, Stories } from "./stories.svelte";
   import WordPanel from "./WordPanel.svelte";
 
-  interface Message {
-    from: "app" | "user";
-    text: string;
-  }
+  let { chat, stories }: { chat: LiveChat; stories: Stories } = $props();
 
-  let { onback }: { onback: () => void } = $props();
-
-  let story = $state<Story>();
-  let storyError = $state("");
-  let messages = $state<Message[]>([]);
-  let replyError = $state("");
-  let waiting = $state(false);
-  let takingBack = false;
-  let draft = $state("");
   let composer: HTMLTextAreaElement;
   let scroller: HTMLElement;
   // In study mode, words can be clicked to look them up.
-  let study = $state(false);
-  let studyReady = $state(false);
-  let studyError = $state("");
+  const study = $derived(stories.study);
   let picked = $state<Picked>();
-  // Set once the screen is left, so that late results are dropped.
-  let left = false;
-
-  const canSend = $derived(!!story && !waiting && !replyError && draft.trim() !== "");
 
   const paragraphs = (text: string) => text.split(/\n{2,}/);
 
   const reveal = (node: Element) => node.scrollIntoView({ block: "nearest" });
 
-  async function loadStory() {
-    storyError = "";
-    try {
-      const result = await getStory();
-      if (left) return;
-      story = result;
-      composer.focus();
-    } catch (error) {
-      if (!left) storyError = String(error);
-    }
-  }
-
-  async function waitFor(request: Promise<string>) {
-    replyError = "";
-    waiting = true;
+  function send() {
+    chat.send();
     composer.focus();
-    try {
-      const reply = await request;
-      if (!left) messages.push({ from: "app", text: reply });
-    } catch (error) {
-      if (!left) replyError = String(error);
-    } finally {
-      waiting = false;
-    }
   }
 
   function tryAgain() {
-    if (story && !takingBack) waitFor(retry(story.id));
+    chat.retry();
+    composer.focus();
   }
 
   // For a message that will keep failing, such as one the model declines to answer.
   async function editFailed() {
-    // A second click would find nothing left to take back.
-    if (!story || takingBack) return;
-    takingBack = true;
-    try {
-      await takeBack(story.id);
-    } catch (error) {
-      replyError = String(error);
-      return;
-    } finally {
-      takingBack = false;
-    }
-    const failed = messages.pop();
-    if (!failed) return;
-    replyError = "";
-    draft = draft.trim() === "" ? failed.text : `${failed.text}\n${draft}`;
-    composer.focus();
-  }
-
-  function send() {
-    if (!canSend || !story) return;
-    const text = draft;
-    messages.push({ from: "user", text });
-    draft = "";
-    waitFor(sendMessage(story.id, text));
-  }
-
-  async function getStudyReady() {
-    studyError = "";
-    try {
-      await prepareStudy();
-      studyReady = true;
-      // Switching the mode off and on asks again, so an earlier request may have failed meanwhile.
-      studyError = "";
-    } catch (error) {
-      if (!studyReady) studyError = String(error);
-    }
+    await chat.edit();
+    composer?.focus();
   }
 
   async function toggleStudy() {
@@ -120,9 +41,9 @@
     );
     const before = reading?.getBoundingClientRect().top ?? 0;
 
-    study = !study;
+    stories.study = !stories.study;
     picked = undefined;
-    if (study && !studyReady) getStudyReady();
+    if (stories.study && !stories.studyReady) stories.prepareStudy();
 
     await tick();
     if (reading) scroller.scrollTop += reading.getBoundingClientRect().top - before;
@@ -137,19 +58,24 @@
     send();
   }
 
+  function onscroll() {
+    // The last of these can come after the chat was closed.
+    if (scroller) chat.scroll = scroller.scrollTop;
+  }
+
   onMount(() => {
-    loadStory();
-    return () => (left = true);
+    composer.focus();
+    // By now the messages have scrolled to the newest one.
+    if (chat.scroll !== undefined) scroller.scrollTop = chat.scroll;
   });
 </script>
 
 {#snippet chinese(text: string)}
-  <ChineseText {text} study={study && studyReady} {picked} onpick={(word) => (picked = word)} />
+  <ChineseText {text} study={study && stories.studyReady} {picked} onpick={(word) => (picked = word)} />
 {/snippet}
 
 <main class={{ study }}>
   <header>
-    <button onclick={onback}>← Back</button>
     <!-- Pressing the mouse leaves the focus in the message box. -->
     <button
       class={["mode", { primary: study }]}
@@ -160,20 +86,22 @@
       onmousedown={(event) => event.preventDefault()}>ā</button>
   </header>
 
-  <div class="scroller" bind:this={scroller}>
+  <div
+    class="scroller"
+    bind:this={scroller}
+    {onscroll}
+  >
     <div class="column">
       <div class="messages" role="log">
-        {#if story}
-          <article class="app">
-            <h1 lang="zh-Hans">{@render chinese(story.title)}</h1>
-            {#each paragraphs(story.text) as paragraph}
-              <p lang="zh-Hans">{@render chinese(paragraph)}</p>
-            {/each}
-          </article>
-        {/if}
-        {#each messages as message}
-          <article class={message.from} {@attach reveal}>
-            <span class="hidden">{message.from === "user" ? "You:" : "Reply:"}</span>
+        <article class="app">
+          <h1 lang="zh-Hans">{@render chinese(chat.title)}</h1>
+          {#each paragraphs(chat.text) as paragraph}
+            <p lang="zh-Hans">{@render chinese(paragraph)}</p>
+          {/each}
+        </article>
+        {#each chat.messages as message}
+          <article class={message.sender} {@attach reveal}>
+            <span class="hidden">{message.sender === "user" ? "You:" : "Reply:"}</span>
             {#each paragraphs(message.text) as paragraph}
               <p lang="zh-Hans">{@render chinese(paragraph)}</p>
             {/each}
@@ -181,20 +109,13 @@
         {/each}
       </div>
 
-      {#if !story && !storyError}
-        <p class="status" role="status">Loading story…</p>
-      {:else if waiting}
+      {#if chat.waiting}
         <p class="status" role="status" {@attach reveal}>Waiting for a reply…</p>
-      {/if}
-
-      {#if storyError}
-        <div class="error" role="alert">
-          <p>Couldn’t load the story: {storyError}</p>
-          <button onclick={loadStory}>Try again</button>
-        </div>
-      {:else if replyError}
+      {:else if chat.unanswered}
         <div class="error" role="alert" {@attach reveal}>
-          <p>Couldn’t get a reply: {replyError}</p>
+          <p>
+            {chat.error ? `Couldn’t get a reply: ${chat.error}` : "This message never got a reply."}
+          </p>
           <button onclick={tryAgain}>Try again</button>
           <button onclick={editFailed}>Edit message</button>
         </div>
@@ -205,10 +126,10 @@
   {#if study}
     <div class="panel">
       <WordPanel
-        ready={studyReady}
-        error={studyError}
+        ready={stories.studyReady}
+        error={stories.studyError}
         word={picked?.word}
-        onretry={getStudyReady}
+        onretry={() => stories.prepareStudy()}
       />
     </div>
   {/if}
@@ -218,17 +139,16 @@
     onsubmit={(event) => {
       event.preventDefault();
       send();
-      composer.focus();
     }}
   >
     <textarea
       bind:this={composer}
-      bind:value={draft}
+      bind:value={chat.draft}
       {onkeydown}
       lang="zh-Hans"
       rows="2"
       aria-label="Your message"></textarea>
-    <button class="primary" disabled={!canSend}>Send</button>
+    <button class="primary" disabled={!chat.canSend}>Send</button>
   </form>
 
   <footer>
@@ -245,7 +165,7 @@
   }
 
   main.study {
-    grid-template-columns: minmax(0, 1fr) clamp(17rem, 30vw, 24rem);
+    grid-template-columns: minmax(0, 1fr) clamp(17rem, 30cqi, 24rem);
   }
 
   .panel {
@@ -255,7 +175,7 @@
   }
 
   /* Too narrow for the panel to fit beside the text, so it goes below. */
-  @media (max-width: 44rem) {
+  @container (max-width: 40rem) {
     main.study {
       grid-template: auto minmax(0, 1fr) 35dvh auto auto / minmax(0, 1fr);
     }
@@ -269,7 +189,7 @@
 
   header {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     grid-column: 1 / -1;
     padding: 0.625rem 1rem;
     border-bottom: 1px solid var(--line);
@@ -285,12 +205,14 @@
   .scroller {
     min-height: 0;
     overflow-y: auto;
+    /* Underlining replaces the text, which makes WebKit lose its place and jump. */
+    overflow-anchor: none;
   }
 
   .column {
     width: 100%;
     /* Grows with the window, up to a line length that is still easy to follow. */
-    max-width: clamp(44rem, 75vw, 72rem);
+    max-width: clamp(44rem, 75cqi, 72rem);
     margin: 0 auto;
     padding: 1rem;
   }

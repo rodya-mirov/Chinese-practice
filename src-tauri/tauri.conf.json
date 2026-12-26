@@ -13,8 +13,8 @@
     "windows": [
       {
         "title": "Chinese Practice",
-        "width": 900,
-        "height": 700,
+        "width": 1100,
+        "height": 750,
         "minWidth": 480,
         "minHeight": 500
       }
