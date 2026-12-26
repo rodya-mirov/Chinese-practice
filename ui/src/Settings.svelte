@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LanguageData from "./LanguageData.svelte";
+
   let {
     onback,
     onkey,
@@ -15,6 +17,7 @@
     <h1>Settings</h1>
     <button onclick={onkey}>API key</button>
     <button onclick={onspending}>Spending</button>
+    <LanguageData />
   </div>
 </main>
 
@@ -40,7 +43,7 @@
     font-weight: 600;
   }
 
-  .column button {
+  .column > button {
     width: 12rem;
   }
 </style>

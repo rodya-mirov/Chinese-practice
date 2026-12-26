@@ -57,3 +57,12 @@ export interface Spending {
 /** Of one context, or of all of them if it is null. */
 export const getSpending = (period: Period, split: Split, context: string | null) =>
   invoke<Spending>("get_spending", { period, split, context });
+
+/** `message` can be shown to the user as it is. */
+export type LanguageData =
+  | { state: "missing" | "downloading" | "ready" }
+  | { state: "failed"; message: string };
+
+export const getLanguageData = () => invoke<LanguageData>("get_language_data");
+/** Answers once the download has ended, whether or not it worked. Joins one already running. */
+export const downloadLanguageData = () => invoke<LanguageData>("download_language_data");

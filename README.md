@@ -56,6 +56,16 @@ When testing with a real model, say so, and the cost is recorded as test usage i
 CHINESE_PRACTICE_CONTEXT=test cargo tauri dev
 ```
 
+### The language data
+
+The first time the app starts, it downloads about 17 MB of free dictionary data in the background. It is kept in `~/Library/Application Support/com.rodya-mirov.chinese-practice/language`, and later starts use that copy. "Settings" shows whether it is there, and offers to try again if the download failed.
+
+To try a fresh installation, name an empty folder to use instead:
+
+```bash
+CHINESE_PRACTICE_LANGUAGE_DATA=/tmp/language cargo tauri dev
+```
+
 ### Changing the prompts
 
 The prompts are in `crates/core/src/prompts.rs`. To read ten new stories without opening the app, using its saved key:
@@ -74,7 +84,7 @@ cargo run -p chinese-practice-core --example models
 
 ### Without a key
 
-`CHINESE_PRACTICE_BACKEND=mock` uses canned stories and replies, with no key or network. The spending page shows made-up numbers:
+`CHINESE_PRACTICE_BACKEND=mock` uses canned stories and replies, with no key or model requests. The spending page shows made-up numbers:
 
 ```bash
 CHINESE_PRACTICE_BACKEND=mock cargo tauri dev

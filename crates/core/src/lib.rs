@@ -1,4 +1,5 @@
 mod key;
+mod language_data;
 mod mock;
 mod model;
 mod openrouter;
@@ -10,6 +11,7 @@ mod spending;
 #[cfg(target_vendor = "apple")]
 pub use key::KeychainKeyStore;
 pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};
+pub use language_data::{DataState, LanguageData};
 pub use mock::{MockProvider, made_up_expenses};
 pub use model::Model;
 pub use openrouter::OpenRouterProvider;
