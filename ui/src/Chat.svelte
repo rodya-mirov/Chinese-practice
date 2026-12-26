@@ -58,6 +58,11 @@
     send();
   }
 
+  function onscroll() {
+    // The last of these can come after the chat was closed.
+    if (scroller) chat.scroll = scroller.scrollTop;
+  }
+
   onMount(() => {
     composer.focus();
     // By now the messages have scrolled to the newest one.
@@ -84,7 +89,7 @@
   <div
     class="scroller"
     bind:this={scroller}
-    onscroll={() => (chat.scroll = scroller.scrollTop)}
+    {onscroll}
   >
     <div class="column">
       <div class="messages" role="log">

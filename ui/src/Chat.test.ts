@@ -107,7 +107,10 @@ test.each(["arrives", "fails"])("a reply that %s after leaving stays with its ch
   const scroller = () => screen.getByRole("log").closest(".scroller")!;
   scroller().scrollTop = 40;
   scroller().dispatchEvent(new Event("scroll"));
+  const old = scroller();
   await newStory(user);
+  // Browsers report scrolling a little late, when the chat may be gone.
+  old.dispatchEvent(new Event("scroll"));
   await screen.findByRole("heading", { name: "第二个" });
 
   if (how === "arrives") reply.resolve("A late reply");
