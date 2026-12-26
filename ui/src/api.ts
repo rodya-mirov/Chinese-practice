@@ -43,13 +43,13 @@ export interface Series {
 }
 
 export interface Spending {
-  /** `start` is a date such as "2026-12-24". `parts` match `series`. */
-  bars: { start: string; total: Totals; parts: Totals[] }[];
+  /** `start` is a date such as "2026-12-24". `parts` match `series`, and `contexts` match `contexts`. */
+  bars: { start: string; total: Totals; parts: Totals[]; contexts: Totals[] }[];
   series: Series[];
   ticks: number[];
   shown: Totals;
   all_time: Totals;
-  /** Every context in the record, whichever is shown. */
+  /** Every context there is, whichever is shown. */
   contexts: string[];
   made_up: boolean;
 }

@@ -3,7 +3,7 @@
 use chrono::{DateTime, Datelike, Days, Months, NaiveDate, TimeZone};
 use serde::{Deserialize, Serialize};
 
-use super::Expense;
+use super::{Context, Expense};
 
 /// How much time each bar covers. Weeks start on Monday.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -88,6 +88,8 @@ pub struct Bar {
     pub total: Totals,
     /// One for each of the summary's series, in the same order.
     pub parts: Vec<Totals>,
+    /// One for each of the summary's contexts, in the same order.
+    pub contexts: Vec<Totals>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -101,7 +103,7 @@ pub struct Summary {
     /// What the bars add up to.
     pub shown: Totals,
     pub all_time: Totals,
-    /// Every context in the record, including those left out of this summary.
+    /// Every context there is, including those left out of this summary or never used.
     pub contexts: Vec<String>,
 }
 
@@ -123,7 +125,9 @@ pub fn summarize<Tz: TimeZone>(
 
     // Every name ever used, in order of appearance, so that later ones don't change its color.
     let mut names: Vec<&str> = Vec::new();
-    let mut contexts: Vec<String> = Vec::new();
+    let mut contexts: Vec<String> = Context::ALL.iter().map(|c| c.name().into()).collect();
+    // For each bar, one total per context.
+    let mut by_context = vec![vec![Totals::default(); contexts.len()]; starts.len()];
     // For each bar, one total per color and a last one for the leftovers.
     let mut slots = vec![vec![Totals::default(); COLORS + 1]; starts.len()];
     let mut bars = vec![Totals::default(); starts.len()];
@@ -140,9 +144,15 @@ pub fn summarize<Tz: TimeZone>(
             names.push(name);
             names.len() - 1
         });
-        if !contexts.contains(&expense.context) {
+        let known = contexts.iter().position(|c| *c == expense.context);
+        // One from a newer version.
+        let context_index = known.unwrap_or_else(|| {
             contexts.push(expense.context.clone());
-        }
+            for bar in &mut by_context {
+                bar.push(Totals::default());
+            }
+            contexts.len() - 1
+        });
         // Only now, so that a name keeps its color whichever context is shown.
         if context.is_some_and(|context| context != expense.context) {
             continue;
@@ -152,6 +162,7 @@ pub fn summarize<Tz: TimeZone>(
         if let Ok(bar) = starts.binary_search(&period.start(date)) {
             slots[bar][slot.min(COLORS)].add(expense);
             bars[bar].add(expense);
+            by_context[bar][context_index].add(expense);
             shown.add(expense);
         }
     }
@@ -171,10 +182,12 @@ pub fn summarize<Tz: TimeZone>(
         .into_iter()
         .zip(bars)
         .zip(slots)
-        .map(|((start, total), slots)| Bar {
+        .zip(by_context)
+        .map(|(((start, total), slots), contexts)| Bar {
             start,
             total,
             parts: used.iter().map(|&slot| slots[slot].clone()).collect(),
+            contexts,
         })
         .collect();
     Summary {
@@ -364,13 +377,33 @@ mod tests {
         );
         assert_eq!(both.bars[28].parts, [totals(1.0, 1, 0), totals(2.0, 1, 0)]);
         assert_eq!(both.all_time, totals(11.0, 3, 0));
+        assert_eq!(both.contexts, ["actual usage", "test usage"]);
+        assert_eq!(
+            both.bars[28].contexts,
+            [totals(2.0, 1, 0), totals(1.0, 1, 0)]
+        );
 
         let actual = summary(Split::Model, Some("actual usage"));
         assert_eq!(actual.series, [series("m2", 1)]);
         assert_eq!(actual.shown, totals(2.0, 1, 0));
         assert_eq!(actual.all_time, totals(2.0, 1, 0));
         assert_eq!(actual.contexts, both.contexts);
-        assert_eq!(actual.contexts, ["test usage", "actual usage"]);
+    }
+
+    #[test]
+    fn lists_contexts_that_are_unused_or_from_a_newer_version() {
+        let newer = Expense {
+            context: "newer".into(),
+            ..spent("2026-12-24T12:00:00Z", Some(1.0), "m", "a")
+        };
+        let summary = summarize(&[newer], &now(), Period::Day, Split::None, None);
+        assert_eq!(summary.contexts, ["actual usage", "test usage", "newer"]);
+        let unused = Totals::default();
+        assert_eq!(
+            summary.bars[28].contexts,
+            [unused.clone(), unused, totals(1.0, 1, 0)]
+        );
+        assert!(summary.bars.iter().all(|bar| bar.contexts.len() == 3));
     }
 
     #[test]

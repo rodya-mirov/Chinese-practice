@@ -35,6 +35,8 @@ pub enum Context {
 }
 
 impl Context {
+    pub const ALL: &[Self] = &[Self::ActualUsage, Self::TestUsage];
+
     /// How it is stored. Changing one would split its history in two.
     pub fn name(self) -> &'static str {
         match self {
