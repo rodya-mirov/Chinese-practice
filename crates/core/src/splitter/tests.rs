@@ -89,6 +89,8 @@ fn splits_numbers_from_what_they_count() {
 fn leaves_those_words_whole_without_a_number() {
     assert_eq!(split("我个人喜欢"), "我|个人|喜欢");
     assert_eq!(split("个人"), "个人");
+    // A number on the line before has nothing to do with it.
+    assert_eq!(split("我3\n个人"), "我|3\n|个人");
     // Made of numerals, but not numbers.
     assert_eq!(split("万一家人高兴"), "万一|家人|高兴");
     assert_eq!(split("多数个人"), "多数|个人");
