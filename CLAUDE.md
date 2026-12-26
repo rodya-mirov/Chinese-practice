@@ -35,7 +35,7 @@ The user wants the agent to handle issue filing and upkeep.
 2. If it is labelled `design`, it needs a discussion, not code. Bring the user the questions with a recommendation for each. Once they decide, record the answers in `docs/DESIGN.md` and file the follow-up issues.
 3. Otherwise, start a branch from an up-to-date `main` and do the work.
 4. Check every "Done when" item by actually trying it. For anything visible, run the app and look.
-5. Open a pull request with `Closes #5` in the description. Say which "Done when" items were checked and how. Leave merging to the user.
+5. Open a pull request with `Closes #5` in the description. Say which "Done when" items were checked and how. Leave merging to the user, unless they run `/handle-pr-and-issue`, which reviews, merges and closes.
 
 **"Are we at milestone 2?"**, or any question about progress
 1. List the issues of that milestone and the ones before it, open and closed.
