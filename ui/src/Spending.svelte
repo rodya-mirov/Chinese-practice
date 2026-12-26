@@ -54,7 +54,9 @@
 
   /** At least cents, and at least two digits that aren't leading zeros. */
   function money(dollars: number) {
-    const digits = dollars > 0 && dollars < 1 ? 1 - Math.floor(Math.log10(dollars)) : 2;
+    // Rounded first, because 0.0999 needs only as many decimals as 0.10.
+    const rounded = Number(dollars.toPrecision(2));
+    const digits = rounded > 0 && rounded < 1 ? 1 - Math.floor(Math.log10(rounded)) : 2;
     return `$${dollars.toFixed(Math.min(Math.max(digits, 2), 8))}`;
   }
 
@@ -65,10 +67,18 @@
     return `$${tick.toFixed(digits === 1 ? 2 : digits)}`;
   }
 
+  /** Doesn't pass off an unknown cost as $0.00. */
+  const amount = (totals: Totals) =>
+    totals.requests > 0 && totals.unknown === totals.requests ? "unknown" : money(totals.cost);
+
   const plural = (count: number) => `${count} ${count === 1 ? "request" : "requests"}`;
 
   const unknown = ({ unknown }: Totals) =>
     unknown === 0 ? "" : `cost of ${unknown} unknown`;
+
+  /** For a part of a bar, where there is no line of details. */
+  const alsoUnknown = ({ requests, unknown }: Totals) =>
+    unknown > 0 && unknown < requests ? ` + ${unknown} unknown` : "";
 
   const details = (totals: Totals) =>
     [plural(totals.requests), unknown(totals)].filter(Boolean).join(", ");
@@ -140,7 +150,10 @@
     <h1>Spending</h1>
 
     {#if error}
-      <p class="error" role="alert">{error}</p>
+      <div class="error" role="alert">
+        <p>{error}</p>
+        <button onclick={() => load(period, split)}>Try again</button>
+      </div>
     {/if}
 
     {#if shown?.data.made_up}
@@ -162,7 +175,7 @@
         {#each [{ label: range, totals: data.shown }, { label: "All time", totals: data.all_time }] as { label, totals }}
           <div>
             <dt>{label}</dt>
-            <dd>{money(totals.cost)}</dd>
+            <dd>{amount(totals)}</dd>
             <dd class="muted">{details(totals)}</dd>
           </div>
         {/each}
@@ -198,7 +211,7 @@
                   type="button"
                   class={["slot", { active: active === index }]}
                   tabindex={index === tabStop ? 0 : -1}
-                  aria-label="{fullName(bar.start, shown.period)}: {money(bar.total.cost)}, {details(
+                  aria-label="{fullName(bar.start, shown.period)}: {amount(bar.total)}, {details(
                     bar.total,
                   )}"
                   onpointerenter={() => (active = index)}
@@ -207,7 +220,13 @@
                   onblur={() => (active = undefined)}
                   onkeydown={(event) => onkeydown(event, index, bars.length)}
                 >
-                  <span class="bar" style:height="{(bar.total.cost / top) * 100}%">
+                  {#if bar.total.unknown > 0}
+                    <span class="mark">?</span>
+                  {/if}
+                  <span
+                    class={["bar", { some: bar.total.cost > 0 }]}
+                    style:height="{(bar.total.cost / top) * 100}%"
+                  >
                     {#each bar.parts as part, i}
                       {#if part.cost > 0}
                         <span
@@ -225,26 +244,25 @@
             {#if active !== undefined && bars[active]}
               {const bar = $derived(bars[active])}
               {const middle = $derived(((active + 0.5) / bars.length) * 100)}
-              <div
-                class="tooltip"
-                aria-hidden="true"
-                style:left={middle <= 50 ? `${middle}%` : "auto"}
-                style:right={middle > 50 ? `${100 - middle}%` : "auto"}
-              >
-                <div class="muted">{fullName(bar.start, shown.period)}</div>
-                <strong>{money(bar.total.cost)}</strong>
-                <div class="muted">{details(bar.total)}</div>
-                {#if shown.split !== "none"}
-                  {#each bar.parts as part, i}
-                    {#if part.requests > 0}
-                      <div class="row">
-                        <span class="key" style:background={color(series[i])}></span>
-                        <strong>{money(part.cost)}</strong>
-                        <span class="muted">{seriesName(series[i])}</span>
-                      </div>
-                    {/if}
-                  {/each}
-                {/if}
+              <div class={["beside", { left: middle > 50 }]} aria-hidden="true">
+                <!-- Reaches from the edge to the bar, and shrinks if the tooltip needs the room. -->
+                <div class="spacer" style:flex-basis="{middle > 50 ? 100 - middle : middle}%"></div>
+                <div class="tooltip">
+                  <div class="muted">{fullName(bar.start, shown.period)}</div>
+                  <strong>{amount(bar.total)}</strong>
+                  <div class="muted">{details(bar.total)}</div>
+                  {#if shown.split !== "none"}
+                    {#each bar.parts as part, i}
+                      {#if part.requests > 0}
+                        <div class="row">
+                          <span class="key" style:background={color(series[i])}></span>
+                          <strong>{amount(part)}{alsoUnknown(part)}</strong>
+                          <span class="muted name">{seriesName(series[i])}</span>
+                        </div>
+                      {/if}
+                    {/each}
+                  {/if}
+                </div>
               </div>
             {/if}
           </div>
@@ -255,6 +273,9 @@
             {/each}
           </div>
         </div>
+        {#if data.shown.unknown > 0}
+          <p class="note muted">? marks requests whose cost is unknown.</p>
+        {/if}
       </section>
 
       <details>
@@ -278,10 +299,10 @@
               {#each [...bars].reverse() as bar (bar.start)}
                 <tr>
                   <th scope="row">{fullName(bar.start, shown.period)}</th>
-                  <td>{money(bar.total.cost)}</td>
+                  <td>{amount(bar.total)}</td>
                   {#if shown.split !== "none"}
                     {#each bar.parts as part}
-                      <td>{money(part.cost)}</td>
+                      <td>{amount(part)}{alsoUnknown(part)}</td>
                     {/each}
                   {/if}
                   <td>{bar.total.requests}</td>
@@ -348,6 +369,11 @@
   .error {
     color: var(--error);
     overflow-wrap: anywhere;
+    margin-bottom: 1rem;
+  }
+
+  .error p {
+    margin: 0 0 0.5rem;
   }
 
   .filters {
@@ -509,8 +535,9 @@
   .slot {
     display: flex;
     flex: 1;
-    align-items: flex-end;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
     min-width: 0;
     height: 100%;
     padding: 0 1px;
@@ -526,17 +553,43 @@
 
   .bar {
     display: flex;
+    flex: none;
     flex-direction: column-reverse;
-    gap: 2px;
     width: 100%;
     max-width: 1.5rem;
     border-radius: 4px 4px 0 0;
     overflow: hidden;
   }
 
+  /* However little it was, it should be visible. */
+  .bar.some {
+    min-height: 2px;
+  }
+
   .part {
+    position: relative;
     flex-basis: 0;
     min-height: 0;
+  }
+
+  /* A gap between parts that takes no height from the bar, and never hides a thin part. */
+  .part + .part::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: min(2px, 30%);
+    background: var(--surface);
+    content: "";
+  }
+
+  .mark {
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1.2;
+  }
+
+  .note {
+    margin: 0.25rem 0 0;
+    font-size: 0.8125rem;
   }
 
   .dates {
@@ -555,16 +608,30 @@
     white-space: nowrap;
   }
 
-  .tooltip {
+  .beside {
     position: absolute;
-    top: 0;
+    inset: 0;
     z-index: 1;
+    display: flex;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+
+  .beside.left {
+    flex-direction: row-reverse;
+  }
+
+  .spacer {
+    min-width: 0;
+  }
+
+  .tooltip {
+    flex: none;
+    max-width: 100%;
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--control-line);
     border-radius: 0.375rem;
     background: var(--surface);
-    white-space: nowrap;
-    pointer-events: none;
   }
 
   .row {
@@ -573,7 +640,17 @@
     gap: 0.4rem;
   }
 
+  .row strong {
+    flex: none;
+  }
+
+  /* Only wraps if it is wider than the whole chart. */
+  .name {
+    overflow-wrap: anywhere;
+  }
+
   .key {
+    flex: none;
     width: 0.75rem;
     height: 3px;
   }
