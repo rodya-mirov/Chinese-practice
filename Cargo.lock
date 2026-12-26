@@ -423,7 +423,9 @@ name = "chinese-practice"
 version = "0.1.0"
 dependencies = [
  "chinese-practice-core",
+ "chrono",
  "env_logger",
+ "serde",
  "tauri",
  "tauri-build",
 ]
@@ -456,6 +458,7 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
+ "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
 ]

@@ -1,6 +1,7 @@
 //! A backend with canned text, for use without a model.
 
 mod canned;
+mod expenses;
 
 use std::num::NonZeroU32;
 use std::sync::Mutex;
@@ -11,6 +12,7 @@ use async_trait::async_trait;
 
 use crate::{Message, Provider, ProviderError, Story};
 use canned::{REPLIES, STORIES};
+pub use expenses::made_up_expenses;
 
 pub struct MockProvider {
     delay: Duration,

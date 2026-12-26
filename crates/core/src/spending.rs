@@ -1,9 +1,13 @@
 //! A permanent record of what model requests cost, in a file separate from any vocabulary.
 
+mod summary;
+
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, TransactionBehavior, params};
+
+pub use summary::{Bar, Period, Series, Split, Summary, Totals, summarize};
 
 /// What a request was for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

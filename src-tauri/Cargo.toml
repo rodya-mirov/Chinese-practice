@@ -14,5 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 chinese-practice-core = { path = "../crates/core" }
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
 env_logger = "0.11"
+serde = { version = "1.0.230", features = ["derive"] }
 tauri = { version = "2", features = [] }

@@ -2,8 +2,11 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, KeyStore, MockProvider, OpenRouterProvider, Provider, Session, SpendingLog, Story,
+    ApiKey, KeyStore, MockProvider, OpenRouterProvider, Period, Provider, Session, SpendingLog,
+    Split, Story, Summary, made_up_expenses, summarize,
 };
+use chrono::{Local, Utc};
+use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 type Keys = Arc<dyn KeyStore>;
@@ -40,6 +43,35 @@ fn remove_api_key(keys: State<'_, Keys>) -> Result<(), String> {
     keys.remove().map_err(|e| e.to_string())
 }
 
+/// Where the spending page gets its numbers.
+enum Spending {
+    Recorded(Arc<SpendingLog>),
+    MadeUp,
+}
+
+#[derive(Serialize)]
+struct SpendingPage {
+    #[serde(flatten)]
+    summary: Summary,
+    made_up: bool,
+}
+
+#[tauri::command(async)]
+fn get_spending(
+    spending: State<'_, Spending>,
+    period: Period,
+    split: Split,
+) -> Result<SpendingPage, String> {
+    let (expenses, made_up) = match spending.inner() {
+        Spending::Recorded(log) => (log.expenses().map_err(|e| e.to_string())?, false),
+        Spending::MadeUp => (made_up_expenses(Utc::now()), true),
+    };
+    Ok(SpendingPage {
+        summary: summarize(&expenses, &Local::now(), period, split),
+        made_up,
+    })
+}
+
 #[tauri::command]
 fn quit(app: AppHandle) {
     app.exit(0);
@@ -56,17 +88,21 @@ fn key_store(_service: &str) -> Keys {
     Arc::new(chinese_practice_core::MemoryKeyStore::default())
 }
 
-/// OpenRouter, unless `CHINESE_PRACTICE_BACKEND=mock` asks for canned text.
-fn provider(keys: Keys, spending: Arc<SpendingLog>) -> Box<dyn Provider> {
+/// OpenRouter, unless `CHINESE_PRACTICE_BACKEND=mock` asks for canned text and made-up spending.
+fn backend(keys: Keys, spending: Arc<SpendingLog>) -> (Box<dyn Provider>, Spending) {
     match std::env::var("CHINESE_PRACTICE_BACKEND").as_deref() {
         Ok("mock") => {
             // For trying out error handling: every nth request fails.
             let fail_every = std::env::var("CHINESE_PRACTICE_MOCK_FAIL_EVERY")
                 .ok()
                 .and_then(|value| value.parse::<NonZeroU32>().ok());
-            Box::new(MockProvider::new(MockProvider::DEFAULT_DELAY, fail_every))
+            let mock = MockProvider::new(MockProvider::DEFAULT_DELAY, fail_every);
+            (Box::new(mock), Spending::MadeUp)
         }
-        Ok("openrouter") | Err(_) => Box::new(OpenRouterProvider::new(keys, Some(spending))),
+        Ok("openrouter") | Err(_) => {
+            let provider = OpenRouterProvider::new(keys, Some(spending.clone()));
+            (Box::new(provider), Spending::Recorded(spending))
+        }
         Ok(other) => {
             panic!("CHINESE_PRACTICE_BACKEND is {other:?}, not \"mock\" or \"openrouter\"")
         }
@@ -86,7 +122,9 @@ pub fn run() {
         .setup(|app| {
             let path = app.path().app_data_dir()?.join("spending.sqlite");
             let spending = Arc::new(SpendingLog::new(path));
-            app.manage(Session::new(provider(keys.clone(), spending)));
+            let (provider, spending) = backend(keys.clone(), spending);
+            app.manage(Session::new(provider));
+            app.manage(spending);
             app.manage(keys);
             Ok(())
         })
@@ -96,6 +134,7 @@ pub fn run() {
             has_api_key,
             save_api_key,
             remove_api_key,
+            get_spending,
             quit
         ])
         .run(context)

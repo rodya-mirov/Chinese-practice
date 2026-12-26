@@ -13,3 +13,33 @@ export const quit = () => invoke("quit");
 export const hasApiKey = () => invoke<boolean>("has_api_key");
 export const saveApiKey = (key: string) => invoke("save_api_key", { key });
 export const removeApiKey = () => invoke("remove_api_key");
+
+export type Period = "day" | "week" | "month";
+export type Split = "none" | "model" | "action";
+
+export interface Totals {
+  /** In US dollars, without the requests whose cost is unknown. */
+  cost: number;
+  requests: number;
+  unknown: number;
+}
+
+export interface Series {
+  /** Null for everything together, or for the leftovers. */
+  name: string | null;
+  /** Counts from 0. Null for the leftovers. */
+  color: number | null;
+}
+
+export interface Spending {
+  /** `start` is a date such as "2026-12-24". `parts` match `series`. */
+  bars: { start: string; total: Totals; parts: Totals[] }[];
+  series: Series[];
+  ticks: number[];
+  shown: Totals;
+  all_time: Totals;
+  made_up: boolean;
+}
+
+export const getSpending = (period: Period, split: Split) =>
+  invoke<Spending>("get_spending", { period, split });
