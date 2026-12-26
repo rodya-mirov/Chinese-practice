@@ -163,7 +163,7 @@ fn is_numeral(c: char) -> bool {
 }
 
 /// Whether this is a Chinese character, not counting punctuation.
-fn is_chinese(c: char) -> bool {
+pub(crate) fn is_chinese(c: char) -> bool {
     matches!(c,
         '〇'
         | '\u{3400}'..='\u{4DBF}'

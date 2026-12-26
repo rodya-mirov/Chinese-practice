@@ -3,13 +3,15 @@
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
+use serde::Serialize;
+
 use crate::cedict::{self, Line};
 use crate::pinyin;
 
 mod first;
 
 /// One reading of a word, or one of several unrelated words that are written and read alike.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Entry {
     pub traditional: String,
     /// With tone marks, and a space between syllables.

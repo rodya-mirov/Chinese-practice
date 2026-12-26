@@ -96,7 +96,7 @@ Splitting text into words and looking words up need free data, which the app dow
 | jieba's `dict.txt`, from GitHub | Word frequencies, for choosing between possible splits | One fixed commit |
 
 - **It is downloaded in the background when the app starts**, if it isn't there yet. The app works without it, and only features that need the data wait for it.
-- **After a failure**, the app tries again at the next start, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
+- **After a failure**, the app tries again at the next start or when [study mode](#study-mode) is turned on, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
 - **A file is saved under its real name only once it is complete and checked.** Unihan and jieba's list must match a known checksum. CC-CEDICT changes nearly every day, so it relies on the checksum inside its gzip file.
 - **There are no automatic updates yet.** Deleting the `language` folder in the app's data directory fetches everything again.
 
@@ -132,6 +132,23 @@ The pieces always add up to the original text, and each is marked as a Chinese w
 **A word that isn't in the dictionary** falls back to its characters, each looked up by itself. The answer says which of the two it is, so that the app never passes off the parts as the word. If none of the characters is there either, the answer is "not found". This should be rare, because the splitter takes its words from the same dictionary.
 
 To see what a word gives, run `cargo run -p chinese-practice-core --example look_up -- 长`.
+
+## Study mode
+
+The chat has two modes, and the **ā** button at its top right switches between them. The button stays lit while study mode is on.
+
+- **Normal mode** is plain text, to select and copy as usual. Every chat starts in it.
+- **Study mode** underlines every Chinese word that the dictionary has. Clicking one shows its pinyin and meanings in a panel. This covers the story and its title, the user's messages and the replies, but not the box for typing.
+
+How it works:
+
+- **All readings of a word are shown**, [likeliest first](#looking-words-up). For a longer word, its characters come below it, each with its own readings. They help with learning, and with words that were split wrongly.
+- **Text can't be selected in study mode**, so that a click that moves a little isn't taken for a selection. This may change if it turns out to be a nuisance.
+- **The panel is there as soon as the mode is on**, so that the text doesn't move at the first click. It is beside the text, or below it in a narrow window.
+- **The underlines don't change the text**, and pinyin only ever appears in the panel.
+- **If the language data isn't there**, turning the mode on waits for the download, or starts it again if it failed.
+
+`Study` in `core` does the splitting and looking up. It loads the dictionary the first time the mode is turned on, and keeps it in memory. Looked-up words aren't recorded, because when logging starts is a milestone 4 decision.
 
 ## Architecture
 
@@ -245,7 +262,7 @@ GitHub holds the current issues. This is the overview.
 
 1. **Hello world.** The app opens to "Get story" and "Quit". "Get story" opens the chat with one of about 10 hardcoded Chinese stories, chosen at random. You can type, and it answers with more canned text. No AI, no database.
 2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
-   **2.5. Understanding the text.** Split Chinese text into words, look up each word's pinyin and meanings, and let the reader see them on request. Later milestones build on this.
+   **2.5. Understanding the text.** Split Chinese text into words, look up each word's pinyin and meanings, and let the reader see them in [study mode](#study-mode). Later milestones build on this.
 3. **Word lists.** Decide which lists to draw from, then build the database, the Anki import, and the check that a story sticks to your words.
 4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. This includes the word log.
 

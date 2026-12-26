@@ -67,6 +67,33 @@ export const getLanguageData = () => invoke<LanguageData>("get_language_data");
 /** Answers once the download has ended, whether or not it worked. Joins one already running. */
 export const downloadLanguageData = () => invoke<LanguageData>("download_language_data");
 
+/** Answers once words can be looked up. Downloads the language data if it isn't there yet. */
+export const prepareStudy = () => invoke("prepare_study");
+
+/** Joining all of a text's parts gives it back exactly. */
+export interface Part {
+  text: string;
+  /** Whether it is a Chinese word that can be looked up. */
+  word: boolean;
+}
+
+export const splitText = (text: string) => invoke<Part[]>("split_text", { text });
+
+export interface Entry {
+  traditional: string;
+  pinyin: string;
+  definitions: string[];
+}
+
+export interface Explanation {
+  /** Likeliest first. Empty if the dictionary only has the word's characters. */
+  entries: Entry[];
+  /** Empty for a word that is a single character. */
+  characters: { character: string; entries: Entry[] }[];
+}
+
+export const lookUp = (word: string) => invoke<Explanation>("look_up", { word });
+
 export interface Credit {
   name: string;
   used_for: string;
