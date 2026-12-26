@@ -47,9 +47,9 @@ Checking means a story can't stream in as it is written, so there will be a wait
 
 ## Data
 
-SQLite, starting in milestone 3. Migrations run when a database is opened.
+SQLite. The [spending record](#spending-record) comes first, in milestone 2, and vocabulary follows in milestone 3. Migrations run when a database is opened.
 
-**Databases are swappable.** A database is one self-contained file, and the app opens whichever path it is given. The default is in the app's data directory. No vocabulary lives anywhere else, so switching files switches everything about your words.
+**Vocabulary databases are swappable.** A database is one self-contained file, and the app opens whichever path it is given. The default is in the app's data directory. No vocabulary lives anywhere else, so switching files switches everything about your words.
 
 **Databases never go in git.** The GitHub repo is public. `.gitignore` covers database files, Anki exports, and a `data/` folder for local copies.
 
@@ -67,6 +67,19 @@ SQLite, starting in milestone 3. Migrations run when a database is opened.
 **Known limitation:** one row per written form means 长 (cháng / zhǎng) counts as one word. This is accepted for now, because telling them apart needs context the word splitter doesn't have.
 
 IDs for events, conversations and messages are UUIDs, so two devices' logs can later be merged by taking the union.
+
+### Spending record
+
+What the app spends is kept in a file of its own, `spending.sqlite` in the app's data directory. Switching vocabulary databases must not change or hide it. It is never in git either.
+
+Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in US dollars as OpenRouter reports it, the model asked for, and the action (`initial story` or `conversation`, with more to come). No keys, prompts or messages are stored.
+
+- **Unusable answers count**, such as one that was cut off, because they still cost money.
+- **An unknown cost is stored as unknown, not zero.** This happens when the answer arrives without a cost, or the connection fails or times out after the request was sent.
+- **Requests that OpenRouter turned away aren't recorded**, unless it reports a cost for them.
+- **Failing to save a record never loses the answer.** It is only logged.
+
+The mock backend and the `stories` example record nothing.
 
 ## Architecture
 

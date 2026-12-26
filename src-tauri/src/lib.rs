@@ -2,9 +2,9 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, KeyStore, MockProvider, OpenRouterProvider, Provider, Session, Story,
+    ApiKey, KeyStore, MockProvider, OpenRouterProvider, Provider, Session, SpendingLog, Story,
 };
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 type Keys = Arc<dyn KeyStore>;
 
@@ -57,7 +57,7 @@ fn key_store(_service: &str) -> Keys {
 }
 
 /// OpenRouter, unless `CHINESE_PRACTICE_BACKEND=mock` asks for canned text.
-fn provider(keys: Keys) -> Box<dyn Provider> {
+fn provider(keys: Keys, spending: Arc<SpendingLog>) -> Box<dyn Provider> {
     match std::env::var("CHINESE_PRACTICE_BACKEND").as_deref() {
         Ok("mock") => {
             // For trying out error handling: every nth request fails.
@@ -66,7 +66,7 @@ fn provider(keys: Keys) -> Box<dyn Provider> {
                 .and_then(|value| value.parse::<NonZeroU32>().ok());
             Box::new(MockProvider::new(MockProvider::DEFAULT_DELAY, fail_every))
         }
-        Ok("openrouter") | Err(_) => Box::new(OpenRouterProvider::new(keys)),
+        Ok("openrouter") | Err(_) => Box::new(OpenRouterProvider::new(keys, Some(spending))),
         Ok(other) => {
             panic!("CHINESE_PRACTICE_BACKEND is {other:?}, not \"mock\" or \"openrouter\"")
         }
@@ -83,8 +83,13 @@ pub fn run() {
     let keys = key_store(&context.config().identifier);
 
     tauri::Builder::default()
-        .manage(Session::new(provider(keys.clone())))
-        .manage(keys)
+        .setup(|app| {
+            let path = app.path().app_data_dir()?.join("spending.sqlite");
+            let spending = Arc::new(SpendingLog::new(path));
+            app.manage(Session::new(provider(keys.clone(), spending)));
+            app.manage(keys);
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_story,
             send_message,

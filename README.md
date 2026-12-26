@@ -48,7 +48,7 @@ Stories and replies come from an AI model through [OpenRouter](https://openroute
 
 The key is kept in the macOS Keychain. After the app is rebuilt, macOS may ask for permission to read it again, because it sees a different program.
 
-The terminal shows the model, tokens and cost of each request.
+The terminal shows the model, tokens and cost of each request. The app also keeps a permanent record of costs in `~/Library/Application Support/com.rodya-mirov.chinese-practice/spending.sqlite`.
 
 ### Changing the prompts
 
