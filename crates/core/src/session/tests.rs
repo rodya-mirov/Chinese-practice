@@ -421,6 +421,46 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
 }
 
 #[tokio::test]
+async fn a_copied_month_changes_nothing() {
+    let Setup {
+        session, folder, ..
+    } = &setup();
+    let folder = folder.path();
+    let id = earlier(folder, "2026-12-24T10:00:00Z", "good");
+    let name = format!("2026-12-24T10-00-00Z_{id}.json");
+    // Several, because folders are read in no particular order.
+    for copy in ["0", "2026-12 2", "2026-12 copy", "backup", "zz"] {
+        std::fs::create_dir(folder.join(copy)).unwrap();
+        let copy = folder.join(copy).join(&name);
+        std::fs::copy(folder.join("2026-12").join(&name), copy).unwrap();
+    }
+    assert_eq!(list(session, &chrono::Utc), [day("2026-12-24", &["good"])]);
+    assert_eq!(session.open(id).unwrap().story.title, "good");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unreadable_month_only_affects_its_own_chats() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let Setup {
+        session, folder, ..
+    } = &setup();
+    let folder = folder.path();
+    earlier(folder, "2026-11-30T12:00:00Z", "november");
+    let good = earlier(folder, "2026-12-24T10:00:00Z", "good");
+    let allow = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(folder.join("2026-11"), mode).unwrap();
+    };
+    allow(0o000);
+    let listed = list(session, &chrono::Utc);
+    let opened = session.open(good);
+    allow(0o700);
+    assert_eq!(listed, [day("2026-12-24", &["good"])]);
+    opened.unwrap();
+}
+
+#[tokio::test]
 async fn a_chat_that_was_not_saved_is_still_listed() {
     let folder = tempfile::tempdir().unwrap();
     let session = open_in(folder.path(), &Arc::default());

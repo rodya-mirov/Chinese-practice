@@ -141,15 +141,25 @@ impl History {
     pub(crate) fn load(&self, id: Uuid) -> io::Result<Option<Chat>> {
         let end = format!("_{id}.json");
         let named = |path: &PathBuf| path.to_string_lossy().ends_with(&end);
-        let path = self.files()?.into_iter().find(named);
-        path.map(|path| self.read(&path)).transpose()
+        let mut problem = None;
+        // There can be several, such as when a whole month was copied. Only one is in its place.
+        for path in self.files()?.into_iter().filter(named) {
+            match self.read(&path) {
+                Ok(chat) => return Ok(Some(chat)),
+                Err(error) => problem = Some(error),
+            }
+        }
+        problem.map_or(Ok(None), Err)
     }
 
     fn files(&self) -> io::Result<Vec<PathBuf>> {
         let mut files = Vec::new();
         for month in entries(&self.folder)? {
             if month.is_dir() {
-                files.extend(entries(&month)?);
+                match entries(&month) {
+                    Ok(chats) => files.extend(chats),
+                    Err(error) => log::warn!("Skipped the chats in {}: {error}", month.display()),
+                }
             }
         }
         files.retain(|path| {
