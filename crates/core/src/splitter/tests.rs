@@ -30,6 +30,10 @@ const WORDS: &[(&str, Option<usize>)] = &[
     ("他", Some(230000)),
     ("长", Some(9000)),
     ("AA制", None),
+    ("万一", Some(900)),
+    ("多数", Some(1500)),
+    ("家", Some(50000)),
+    ("家人", Some(908)),
 ];
 
 fn splitter() -> Splitter {
@@ -68,8 +72,10 @@ fn splits_numbers_from_what_they_count() {
         ("几个人", "几个|人"),
         ("十年前", "十|年|前"),
         ("10年前", "10|年|前"),
+        ("10 年前", "10 |年|前"),
         ("第一个", "第一|个"),
         ("第一个人", "第一|个|人"),
+        ("第一家人", "第一|家|人"),
         ("第十个", "第|十|个"),
         ("十分钟", "十|分钟"),
         ("二十分钟", "二十|分钟"),
@@ -83,6 +89,9 @@ fn splits_numbers_from_what_they_count() {
 fn leaves_those_words_whole_without_a_number() {
     assert_eq!(split("我个人喜欢"), "我|个人|喜欢");
     assert_eq!(split("个人"), "个人");
+    // Made of numerals, but not numbers.
+    assert_eq!(split("万一家人高兴"), "万一|家人|高兴");
+    assert_eq!(split("多数个人"), "多数|个人");
     assert_eq!(split("我十分高兴"), "我|十分|高兴");
 }
 

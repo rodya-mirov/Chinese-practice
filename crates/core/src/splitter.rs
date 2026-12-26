@@ -34,6 +34,9 @@ const NOT_AFTER_NUMBER: &[&str] = &[
     "日内", "日来", "日间",
 ];
 
+/// Words made of numerals that nothing is counted with, such as 万一, "in case".
+const NOT_NUMBERS: &[&str] = &["万一", "多数", "半数", "多半", "一半"];
+
 impl Splitter {
     /// Takes the text of CC-CEDICT and of jieba's dictionary.
     pub fn new(cedict: &str, jieba: &str) -> Self {
@@ -83,9 +86,25 @@ impl Splitter {
     fn fix_numbers<'a>(&self, text: &'a str, words: Vec<&'a str>) -> Vec<&'a str> {
         let mut fixed: Vec<&str> = Vec::with_capacity(words.len());
         let mut end = 0;
-        for word in words {
-            let start = end;
+        for mut word in words {
+            let mut start = end;
             end += word.len();
+
+            if fixed.last() == Some(&"第") {
+                // 第|一个 is 第一|个.
+                let rest = word.trim_start_matches(is_numeral);
+                let ordinal = &text[start - "第".len()..end - rest.len()];
+                if ordinal != "第" && self.jieba.has_word(ordinal) {
+                    fixed.pop();
+                    fixed.push(ordinal);
+                    if rest.is_empty() {
+                        continue;
+                    }
+                    word = rest;
+                    start = end - rest.len();
+                }
+            }
+
             let previous = fixed.last().copied().unwrap_or("");
             // Joins the first `length` bytes of `word` to the previous one, if that is a word.
             let joined = |length: usize| {
@@ -93,23 +112,12 @@ impl Splitter {
                 self.jieba.has_word(joined).then_some(joined)
             };
 
-            if previous == "第" {
-                // 第|一个 is 第一|个.
-                let rest = word.trim_start_matches(is_numeral);
-                let number = word.len() - rest.len();
-                if number > 0
-                    && let Some(joined) = joined(number)
-                {
-                    fixed.pop();
-                    fixed.push(joined);
-                    if !rest.is_empty() {
-                        fixed.push(rest);
-                    }
-                    continue;
-                }
-            } else if NOT_AFTER_NUMBER.contains(&word)
-                && is_number(previous.trim_start_matches('第'))
-            {
+            // People often put spaces around digits, as in "10 年前".
+            let before_spaces = fixed.iter().rev().find(|word| !word.trim().is_empty());
+            let after_number =
+                before_spaces.is_some_and(|word| is_number(word.trim_start_matches('第')));
+
+            if NOT_AFTER_NUMBER.contains(&word) && after_number {
                 // 两|个人 is 两|个|人, and 几|个人 is 几个|人.
                 let measure = word.chars().next().map_or(0, char::len_utf8);
                 if let Some(joined) = joined(measure) {
@@ -142,7 +150,7 @@ impl Splitter {
 }
 
 fn is_number(text: &str) -> bool {
-    !text.is_empty() && text.chars().all(is_numeral)
+    !text.is_empty() && text.chars().all(is_numeral) && !NOT_NUMBERS.contains(&text)
 }
 
 fn is_numeral(c: char) -> bool {
