@@ -44,7 +44,10 @@ pub(super) const FIRST: &[(&str, &str, &str)] = &[
     ("赵", "趙", "Zhao4"),
     ("魏", "魏", "Wei4"),
     // Longer words, which Unihan doesn't cover.
+    ("地方", "地方", "di4 fang5"),
     ("东西", "東西", "dong1 xi5"),
+    ("周日", "週日", "Zhou1 ri4"),
+    ("中式", "中式", "Zhong1 shi4"),
     ("告诉", "告訴", "gao4 su5"),
     ("结果", "結果", "jie2 guo3"),
     ("重点", "重點", "zhong4 dian3"),

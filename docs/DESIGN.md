@@ -125,7 +125,7 @@ The pieces always add up to the original text, and each is marked as a Chinese w
 
 **The likeliest entry comes first**, because CC-CEDICT's own order isn't by use. In order of priority:
 
-1. A list of corrections made by hand, in `crates/core/src/dictionary/first.rs`. It was made by reading through the 330 commonest single characters and 230 commonest longer words that have several entries. It covers what the rules below get wrong, such as 长, 东西 and 佛.
+1. A list of corrections made by hand, in `crates/core/src/dictionary/first.rs`. It was made by reading through the 330 commonest single characters and 230 commonest longer words that have several entries. It covers mistakes of the rules below, such as 长, 东西 and 佛.
 2. Names (CC-CEDICT writes them with a capital letter), entries that only say "variant of", and readings of single characters that Unihan's `kTGHZ2013` doesn't list as standard come after all others.
 3. For single characters, how often each reading occurs, from Unihan's `kHanyuPinlu`.
 

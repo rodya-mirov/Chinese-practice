@@ -8,6 +8,8 @@ const CEDICT: &str = "\
 作 作 [zuo4] /to do/to make/
 告訴 告诉 [gao4 su4] /to press charges/
 告訴 告诉 [gao4 su5] /to tell/to let know/
+地方 地方 [di4 fang1] /region/
+地方 地方 [di4 fang5] /place/
 大學 大学 [Da4 xue2] /the Great Learning/
 大學 大学 [da4 xue2] /university/
 女孩 女孩 [nu:3 hai2] /girl/
@@ -114,6 +116,7 @@ fn commoner_readings_come_first() {
 fn corrections_by_hand_come_before_counts() {
     assert_eq!(readings("长"), ["cháng", "zhǎng"]);
     assert_eq!(readings("东西"), ["dōng xi", "dōng xī"]);
+    assert_eq!(readings("地方"), ["dì fang", "dì fāng"]);
     assert_eq!(readings("告诉"), ["gào su", "gào sù"]);
 }
 

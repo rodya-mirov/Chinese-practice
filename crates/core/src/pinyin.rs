@@ -3,9 +3,26 @@
 /// Such as `nu:3 er2` into `nǚ ér`. Anything that isn't a syllable with a tone is left alone.
 pub(crate) fn with_marks(numbered: &str) -> String {
     // Some of CC-CEDICT's definitions have spaces around the colon of `nu:3`.
-    let numbered = numbered.replace("u : ", "u:");
+    let numbered = spaced(&numbered.replace("u : ", "u:"));
     let syllables: Vec<_> = numbered.split(' ').map(syllable).collect();
     syllables.join(" ")
+}
+
+/// Some of CC-CEDICT's pinyin has no spaces, such as `qi3lai2`. This adds them after each tone.
+fn spaced(numbered: &str) -> String {
+    let mut spaced = String::with_capacity(numbered.len());
+    let mut before = [' '; 2];
+    for c in numbered.chars() {
+        if c.is_ascii_alphabetic()
+            && ('1'..='5').contains(&before[1])
+            && (before[0].is_ascii_lowercase() || before[0] == ':')
+        {
+            spaced.push(' ');
+        }
+        spaced.push(c);
+        before = [before[1], c];
+    }
+    spaced
 }
 
 fn syllable(numbered: &str) -> String {
@@ -81,6 +98,8 @@ mod tests {
             ("xue2 xi2", "xué xí"),
             ("nu:3 er2", "nǚ ér"),
             ("nu : 3 hai2", "nǚ hái"),
+            ("qi3lai2", "qǐ lái"),
+            ("nu:3ren2", "nǚ rén"),
             ("lu:e4", "lüè"),
             ("Ou1 zhou1", "Ōu zhōu"),
             ("E2 luo2 si1", "É luó sī"),
@@ -94,7 +113,7 @@ mod tests {
 
     #[test]
     fn leaves_everything_else_alone() {
-        for text in ["A A", ",", "·", "21", "5", "", "PK"] {
+        for text in ["A A", ",", "·", "21", "5", "", "PK", "3C", "B2B"] {
             assert_eq!(with_marks(text), text);
         }
     }
