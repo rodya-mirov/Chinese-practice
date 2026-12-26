@@ -10,11 +10,11 @@ use serde_json::{Value, json};
 
 use crate::prompts::{STORY_REQUEST, SYSTEM_PROMPT, TEXT_DESCRIPTION, TITLE_DESCRIPTION, premise};
 use crate::{
-    Action, ApiKey, Expense, KeyStore, Message, Provider, ProviderError, Sender, SpendingLog, Story,
+    Action, ApiKey, Expense, KeyStore, Message, Model, Provider, ProviderError, Sender,
+    SpendingLog, Story,
 };
 
 const BASE_URL: &str = "https://openrouter.ai/api/v1";
-const MODEL: &str = "anthropic/claude-haiku-5.5";
 const TIMEOUT: Duration = Duration::from_secs(120);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Includes reasoning, which is why it is far above the length of a story.
@@ -64,14 +64,14 @@ impl OpenRouterProvider {
     }
 
     /// A failure here is only logged, because the user should still get what they paid for.
-    async fn record(&self, action: Action, cost: Option<f64>) {
+    async fn record(&self, model: Model, action: Action, cost: Option<f64>) {
         let Some(spending) = self.spending.clone() else {
             return;
         };
         let expense = Expense {
             at: Utc::now(),
             cost,
-            model: MODEL.into(),
+            model: model.id.into(),
             action: action.name().into(),
         };
         match tokio::task::spawn_blocking(move || spending.add(&expense)).await {
@@ -84,27 +84,29 @@ impl OpenRouterProvider {
     /// Sends the conversation and returns the model's text.
     async fn complete(
         &self,
+        model: Model,
         action: Action,
         messages: Vec<Value>,
         response_format: Option<Value>,
     ) -> Result<String, ProviderError> {
-        let result = self.request(action, messages, response_format).await;
+        let result = self.request(model, action, messages, response_format).await;
         // Failures are named, not quoted, because OpenRouter's own text could repeat the request.
         if let Err(failure) = &result {
-            log::warn!("{MODEL}: failed: {}", failure.name());
+            log::warn!("{}: failed: {}", model.id, failure.name());
         }
         result.map_err(|failure| ProviderError(failure.to_string()))
     }
 
     async fn request(
         &self,
+        model: Model,
         action: Action,
         messages: Vec<Value>,
         response_format: Option<Value>,
     ) -> Result<String, Failure> {
         let key = self.key().await?;
         let mut body = json!({
-            "model": MODEL,
+            "model": model.id,
             "messages": messages,
             "max_tokens": MAX_TOKENS,
             "reasoning": { "effort": REASONING_EFFORT },
@@ -130,7 +132,7 @@ impl OpenRouterProvider {
                 let error: reqwest::Error = error;
                 // Once connected, the model may have done the work without us hearing back.
                 if !error.is_connect() {
-                    self.record(action, None).await;
+                    self.record(model, action, None).await;
                 }
                 return Err(error.into());
             }
@@ -150,7 +152,7 @@ impl OpenRouterProvider {
                     && completion.usage.is_none()
             });
         if cost.is_some() || !refused {
-            self.record(action, cost).await;
+            self.record(model, action, cost).await;
         }
 
         if !status.is_success() {
@@ -166,7 +168,7 @@ impl OpenRouterProvider {
                 .and_then(|details| details.reasoning_tokens);
             log::info!(
                 "{}: {} tokens in, {} out ({} reasoning), {}",
-                completion.model.as_deref().unwrap_or(MODEL),
+                completion.model.as_deref().unwrap_or(model.id),
                 count(usage.prompt_tokens),
                 count(usage.completion_tokens),
                 count(reasoning),
@@ -206,21 +208,22 @@ impl OpenRouterProvider {
 
 #[async_trait]
 impl Provider for OpenRouterProvider {
-    async fn story(&self) -> Result<Story, ProviderError> {
+    async fn story(&self, model: Model) -> Result<Story, ProviderError> {
         let text = self
             .complete(
+                model,
                 Action::InitialStory,
                 opening_messages(&format!("{STORY_REQUEST}\n\n{}", premise())),
                 Some(story_format()),
             )
             .await?;
         parse_story(&text).ok_or_else(|| {
-            log::warn!("{MODEL}: failed: {}", Failure::Malformed.name());
+            log::warn!("{}: failed: {}", model.id, Failure::Malformed.name());
             ProviderError(Failure::Malformed.to_string())
         })
     }
 
-    async fn reply(&self, history: &[Message]) -> Result<String, ProviderError> {
+    async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError> {
         let mut messages = opening_messages(STORY_REQUEST);
         messages.extend(history.iter().map(|message| {
             let role = match message.sender {
@@ -229,7 +232,8 @@ impl Provider for OpenRouterProvider {
             };
             json!({ "role": role, "content": message.text })
         }));
-        self.complete(Action::Conversation, messages, None).await
+        self.complete(model, Action::Conversation, messages, None)
+            .await
     }
 }
 

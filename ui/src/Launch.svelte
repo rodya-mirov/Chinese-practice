@@ -1,5 +1,6 @@
 <script lang="ts">
   import { quit } from "./api";
+  import ModelPicker from "./ModelPicker.svelte";
 
   let { onstart, onsettings }: { onstart: () => void; onsettings: () => void } = $props();
 </script>
@@ -9,6 +10,7 @@
   <button class="primary" onclick={onstart}>Get story</button>
   <button onclick={onsettings}>Settings</button>
   <button onclick={() => quit()}>Quit</button>
+  <div class="model"><ModelPicker /></div>
 </main>
 
 <style>
@@ -30,5 +32,9 @@
 
   button {
     width: 12rem;
+  }
+
+  .model {
+    margin-top: 0.75rem;
   }
 </style>

@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-use crate::{Message, Provider, ProviderError, Story};
+use crate::{Message, Model, Provider, ProviderError, Story};
 use canned::{REPLIES, STORIES};
 pub use expenses::made_up_expenses;
 
@@ -49,7 +49,7 @@ impl MockProvider {
 
 #[async_trait]
 impl Provider for MockProvider {
-    async fn story(&self) -> Result<Story, ProviderError> {
+    async fn story(&self, _model: Model) -> Result<Story, ProviderError> {
         self.respond().await?;
         // Chosen after the wait, so "last" means the last story actually returned.
         let mut last = self.last_story.lock().unwrap();
@@ -67,7 +67,7 @@ impl Provider for MockProvider {
         })
     }
 
-    async fn reply(&self, _history: &[Message]) -> Result<String, ProviderError> {
+    async fn reply(&self, _model: Model, _history: &[Message]) -> Result<String, ProviderError> {
         self.respond().await?;
         Ok(REPLIES[fastrand::usize(..REPLIES.len())].into())
     }
@@ -99,9 +99,9 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn never_repeats_a_story_immediately() {
         let mock = instant();
-        let mut previous = mock.story().await.unwrap();
+        let mut previous = mock.story(Model::DEFAULT).await.unwrap();
         for _ in 0..500 {
-            let story = mock.story().await.unwrap();
+            let story = mock.story(Model::DEFAULT).await.unwrap();
             assert_ne!(story, previous);
             previous = story;
         }
@@ -111,7 +111,7 @@ mod tests {
     async fn replies_from_the_canned_list() {
         let mock = instant();
         for _ in 0..50 {
-            let reply = mock.reply(&[]).await.unwrap();
+            let reply = mock.reply(Model::DEFAULT, &[]).await.unwrap();
             assert!(REPLIES.contains(&reply.as_str()));
         }
     }
@@ -121,11 +121,11 @@ mod tests {
         let mock = MockProvider::new(MockProvider::DEFAULT_DELAY, None);
 
         let start = Instant::now();
-        mock.story().await.unwrap();
+        mock.story(Model::DEFAULT).await.unwrap();
         assert!(start.elapsed() >= MockProvider::DEFAULT_DELAY);
 
         let start = Instant::now();
-        mock.reply(&[]).await.unwrap();
+        mock.reply(Model::DEFAULT, &[]).await.unwrap();
         assert!(start.elapsed() >= MockProvider::DEFAULT_DELAY);
     }
 
@@ -133,11 +133,15 @@ mod tests {
     async fn fails_every_nth_call() {
         let mock = MockProvider::new(Duration::ZERO, NonZeroU32::new(3));
         for call in 1..=9 {
-            assert_eq!(mock.reply(&[]).await.is_err(), call % 3 == 0, "call {call}");
+            assert_eq!(
+                mock.reply(Model::DEFAULT, &[]).await.is_err(),
+                call % 3 == 0,
+                "call {call}"
+            );
         }
 
         let mock = MockProvider::new(Duration::ZERO, NonZeroU32::new(1));
-        assert!(mock.story().await.is_err());
-        assert!(mock.reply(&[]).await.is_err());
+        assert!(mock.story(Model::DEFAULT).await.is_err());
+        assert!(mock.reply(Model::DEFAULT, &[]).await.is_err());
     }
 }

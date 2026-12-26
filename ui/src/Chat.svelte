@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getStory, sendMessage, type Story } from "./api";
+  import ModelPicker from "./ModelPicker.svelte";
 
   interface Message {
     from: "app" | "user";
@@ -88,6 +89,8 @@
 <main>
   <header>
     <button onclick={onback}>← Back</button>
+    <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
+    <ModelPicker onchosen={() => composer.focus()} />
   </header>
 
   <div class="scroller">
@@ -159,6 +162,10 @@
   }
 
   header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     padding: 0.625rem 1rem;
     border-bottom: 1px solid var(--line);
   }

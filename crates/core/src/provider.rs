@@ -1,6 +1,8 @@
 use async_trait::async_trait;
 use serde::Serialize;
 
+use crate::Model;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Story {
     pub title: String,
@@ -27,8 +29,8 @@ pub struct ProviderError(pub String);
 /// Whatever writes the stories and replies.
 #[async_trait]
 pub trait Provider: Send + Sync {
-    async fn story(&self) -> Result<Story, ProviderError>;
+    async fn story(&self, model: Model) -> Result<Story, ProviderError>;
 
     /// `history` ends with the user's newest message.
-    async fn reply(&self, history: &[Message]) -> Result<String, ProviderError>;
+    async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError>;
 }

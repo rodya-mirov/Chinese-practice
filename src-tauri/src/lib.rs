@@ -2,8 +2,8 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, KeyStore, MockProvider, OpenRouterProvider, Period, Provider, Session, SpendingLog,
-    Split, Story, Summary, made_up_expenses, summarize,
+    ApiKey, KeyStore, MockProvider, Model, OpenRouterProvider, Period, Provider, Session,
+    SpendingLog, Split, Story, Summary, made_up_expenses, summarize,
 };
 use chrono::{Local, Utc};
 use serde::Serialize;
@@ -19,6 +19,26 @@ async fn get_story(session: State<'_, Session>) -> Result<Story, String> {
 #[tauri::command]
 async fn send_message(session: State<'_, Session>, text: String) -> Result<String, String> {
     session.send_message(text).await.map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct Models {
+    all: &'static [Model],
+    /// The id of the one in use.
+    chosen: &'static str,
+}
+
+#[tauri::command]
+fn get_models(session: State<'_, Session>) -> Models {
+    Models {
+        all: Model::ALL,
+        chosen: session.model().id,
+    }
+}
+
+#[tauri::command]
+fn choose_model(session: State<'_, Session>, id: String) -> Result<(), String> {
+    session.choose_model(&id).map_err(|e| e.to_string())
 }
 
 // The key commands are marked async to run off the main thread: the Keychain can stop to ask
@@ -131,6 +151,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_story,
             send_message,
+            get_models,
+            choose_model,
             has_api_key,
             save_api_key,
             remove_api_key,

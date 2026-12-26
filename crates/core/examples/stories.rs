@@ -1,4 +1,4 @@
-//! Prints stories from the real model, for judging the prompts. Uses the app's saved API key.
+//! Prints stories from the default model, for judging the prompts. Uses the app's saved API key.
 //! What it spends isn't added to the app's spending record.
 //!
 //! `cargo run -p chinese-practice-core --example stories -- 10`
@@ -9,7 +9,7 @@ async fn main() {
     use std::sync::Arc;
     use std::time::Instant;
 
-    use chinese_practice_core::{KeychainKeyStore, OpenRouterProvider, Provider};
+    use chinese_practice_core::{KeychainKeyStore, Model, OpenRouterProvider, Provider};
     use tokio::task::JoinSet;
 
     /// The app's identifier, from `tauri.conf.json`.
@@ -27,7 +27,10 @@ async fn main() {
         let provider = provider.clone();
         stories.spawn(async move {
             let start = Instant::now();
-            (provider.story().await, start.elapsed().as_secs_f32())
+            (
+                provider.story(Model::DEFAULT).await,
+                start.elapsed().as_secs_f32(),
+            )
         });
     }
     let mut number = 0;

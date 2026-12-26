@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::{Message, Provider, ProviderError, Sender, Story};
+use crate::{Message, Model, Provider, ProviderError, Sender, Story};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
@@ -11,6 +11,8 @@ pub enum SessionError {
     NoStory,
     #[error("Another story was requested in the meantime.")]
     StoryChanged,
+    #[error("That model isn’t in the list.")]
+    UnknownModel,
     #[error(transparent)]
     Provider(#[from] ProviderError),
 }
@@ -25,6 +27,8 @@ struct Conversation {
 /// The current conversation and the backend that continues it.
 pub struct Session {
     provider: Box<dyn Provider>,
+    /// Never saved, so that the app always starts with the default.
+    model: Mutex<Model>,
     // Never held while waiting on the provider.
     conversation: Mutex<Conversation>,
     /// Counts story requests, so that a slow one can't replace the story of a later one.
@@ -35,15 +39,28 @@ impl Session {
     pub fn new(provider: Box<dyn Provider>) -> Self {
         Self {
             provider,
+            model: Mutex::new(Model::DEFAULT),
             conversation: Mutex::default(),
             story_requests: AtomicU64::new(0),
         }
     }
 
+    pub fn model(&self) -> Model {
+        *self.model.lock().unwrap()
+    }
+
+    /// Takes effect from the next request, and the conversation carries on. A request that is
+    /// already waiting is finished by the model it was sent to.
+    pub fn choose_model(&self, id: &str) -> Result<(), SessionError> {
+        let model = Model::find(id).ok_or(SessionError::UnknownModel)?;
+        *self.model.lock().unwrap() = model;
+        Ok(())
+    }
+
     /// Starts a new conversation with a story. On failure the old one is kept.
     pub async fn get_story(&self) -> Result<Story, SessionError> {
         let request = self.story_requests.fetch_add(1, Ordering::Relaxed) + 1;
-        let story = self.provider.story().await?;
+        let story = self.provider.story(self.model()).await?;
         let mut conversation = self.conversation.lock().unwrap();
         if self.story_requests.load(Ordering::Relaxed) != request {
             return Err(SessionError::StoryChanged);
@@ -75,7 +92,7 @@ impl Session {
         }
         history.push(message.clone());
 
-        let reply = self.provider.reply(&history).await?;
+        let reply = self.provider.reply(self.model(), &history).await?;
 
         let mut conversation = self.conversation.lock().unwrap();
         if conversation.number != number {
@@ -108,6 +125,8 @@ mod tests {
         hold_replies: AtomicBool,
         reply_started: Notify,
         release_reply: Notify,
+        /// The model of each request.
+        models: Mutex<Vec<Model>>,
     }
 
     struct Scripted(Arc<Script>);
@@ -123,7 +142,8 @@ mod tests {
 
     #[async_trait]
     impl Provider for Scripted {
-        async fn story(&self) -> Result<Story, ProviderError> {
+        async fn story(&self, model: Model) -> Result<Story, ProviderError> {
+            self.0.models.lock().unwrap().push(model);
             self.check()?;
             let n = self.0.stories.fetch_add(1, Ordering::Relaxed) + 1;
             Ok(Story {
@@ -132,7 +152,8 @@ mod tests {
             })
         }
 
-        async fn reply(&self, history: &[Message]) -> Result<String, ProviderError> {
+        async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError> {
+            self.0.models.lock().unwrap().push(model);
             if self.0.hold_replies.load(Ordering::Relaxed) {
                 self.0.reply_started.notify_one();
                 self.0.release_reply.notified().await;
@@ -231,13 +252,66 @@ mod tests {
         assert!(matches!(result, Err(SessionError::NoStory)));
     }
 
+    #[tokio::test]
+    async fn a_new_model_continues_the_same_conversation() {
+        let (session, script) = session();
+        let [first, second, third] = [Model::DEFAULT, Model::ALL[1], Model::ALL[2]];
+        assert_eq!(session.model(), first);
+        session.get_story().await.unwrap();
+        session.choose_model(second.id).unwrap();
+        script.hold_replies.store(true, Ordering::Relaxed);
+
+        // Changing it again during the wait doesn't lose the reply.
+        let (reply, ()) = tokio::join!(session.send_message("你好".into()), async {
+            script.reply_started.notified().await;
+            session.choose_model(third.id).unwrap();
+            script.release_reply.notify_one();
+        });
+        reply.unwrap();
+        script.hold_replies.store(false, Ordering::Relaxed);
+        session.send_message("再见".into()).await.unwrap();
+
+        assert_eq!(*script.models.lock().unwrap(), [first, second, third]);
+        assert_eq!(
+            texts(&session),
+            [
+                app("title 1\n\nstory 1"),
+                user("你好"),
+                app("re: 你好"),
+                user("再见"),
+                app("re: 再见"),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_message_can_be_retried_with_another_model() {
+        let (session, script) = session();
+        session.get_story().await.unwrap();
+        script.failing.store(true, Ordering::Relaxed);
+        session.send_message("你好".into()).await.unwrap_err();
+
+        script.failing.store(false, Ordering::Relaxed);
+        session.choose_model(Model::ALL[1].id).unwrap();
+        session.send_message("你好".into()).await.unwrap();
+        assert_eq!(script.models.lock().unwrap().last(), Some(&Model::ALL[1]));
+    }
+
+    #[test]
+    fn rejects_a_model_that_is_not_listed() {
+        let (session, _) = session();
+        let result = session.choose_model("someone/else");
+        assert!(matches!(result, Err(SessionError::UnknownModel)));
+        assert_eq!(session.model(), Model::DEFAULT);
+    }
+
     /// The first story takes longer than the second.
     #[derive(Default)]
     struct SlowFirst(AtomicU32);
 
     #[async_trait]
     impl Provider for SlowFirst {
-        async fn story(&self) -> Result<Story, ProviderError> {
+        async fn story(&self, _model: Model) -> Result<Story, ProviderError> {
             let n = self.0.fetch_add(1, Ordering::Relaxed) + 1;
             tokio::time::sleep(Duration::from_secs(if n == 1 { 2 } else { 1 })).await;
             Ok(Story {
@@ -246,7 +320,11 @@ mod tests {
             })
         }
 
-        async fn reply(&self, _history: &[Message]) -> Result<String, ProviderError> {
+        async fn reply(
+            &self,
+            _model: Model,
+            _history: &[Message],
+        ) -> Result<String, ProviderError> {
             unreachable!()
         }
     }

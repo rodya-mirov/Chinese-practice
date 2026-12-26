@@ -1,5 +1,6 @@
 mod key;
 mod mock;
+mod model;
 mod openrouter;
 mod prompts;
 mod provider;
@@ -10,6 +11,7 @@ mod spending;
 pub use key::KeychainKeyStore;
 pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};
 pub use mock::{MockProvider, made_up_expenses};
+pub use model::Model;
 pub use openrouter::OpenRouterProvider;
 pub use provider::{Message, Provider, ProviderError, Sender, Story};
 pub use session::{Session, SessionError};
