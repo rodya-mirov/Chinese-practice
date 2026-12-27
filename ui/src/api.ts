@@ -140,6 +140,10 @@ export interface Explanation {
 
 export const lookUp = (word: string) => invoke<Explanation>("look_up", { word });
 
+/** Records that a word was looked up. `message` counts from 0 after the story, which is null. */
+export const logLookup = (word: string, chat: string, message: number | null) =>
+  invoke("log_lookup", { word, chat, message });
+
 export interface Credit {
   name: string;
   used_for: string;

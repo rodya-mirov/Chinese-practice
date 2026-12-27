@@ -184,6 +184,18 @@ async fn look_up(study: State<'_, Study>, word: String) -> Result<Explanation, S
     study.explain(&word).await.map_err(|e| e.to_string())
 }
 
+/// Records that a word was looked up. `message` is its place after the story, or null for the story.
+#[tauri::command(async)]
+fn log_lookup(
+    session: State<'_, Session>,
+    vocabulary: State<'_, Vocabulary>,
+    word: String,
+    chat: Uuid,
+    message: Option<usize>,
+) {
+    vocabulary.log_lookup(word, session.message_id(chat, message));
+}
+
 #[tauri::command]
 fn get_credits() -> Credits {
     credits()
@@ -341,6 +353,7 @@ pub fn run() {
             prepare_study,
             split_text,
             look_up,
+            log_lookup,
             get_credits,
             open_link,
             quit

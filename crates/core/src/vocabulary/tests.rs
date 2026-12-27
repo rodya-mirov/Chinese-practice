@@ -162,6 +162,31 @@ fn only_known_words_can_be_reviewed_but_any_word_has_events() {
 }
 
 #[test]
+fn logs_each_lookup_with_its_time_and_message() {
+    let (_folder, vocabulary) = temporary();
+    let message = Uuid::new_v4();
+    let before = Utc::now();
+    vocabulary.log_lookup("瞅".into(), Some(message));
+    vocabulary.log_lookup("瞅".into(), None);
+    let events = vocabulary.events("瞅").unwrap();
+    assert_eq!(events.len(), 2);
+    for event in &events {
+        assert_eq!(event.kind, EventKind::LookedUp);
+        assert!((before..=Utc::now()).contains(&event.at));
+    }
+    let mut messages: Vec<_> = events.iter().map(|event| event.message).collect();
+    messages.sort();
+    assert_eq!(messages, [None, Some(message)]);
+}
+
+#[test]
+fn a_lookup_that_cannot_be_logged_is_let_go() {
+    let folder = tempfile::tempdir().unwrap();
+    // A folder can't be opened as a file.
+    Vocabulary::new(folder.path()).log_lookup("做".into(), None);
+}
+
+#[test]
 fn leaves_a_newer_file_alone() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("words.sqlite");

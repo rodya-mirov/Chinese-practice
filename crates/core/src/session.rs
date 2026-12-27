@@ -246,6 +246,16 @@ impl Session {
         Ok(reply)
     }
 
+    /// The id of a message in a chat, by its place after the story, or of the story itself.
+    pub fn message_id(&self, chat: Uuid, place: Option<usize>) -> Option<Uuid> {
+        let live = self.live(chat).ok()?;
+        let chat = live.chat.lock().unwrap();
+        match place {
+            None => Some(chat.story.id),
+            Some(place) => chat.messages.get(place).map(|message| message.id),
+        }
+    }
+
     fn live(&self, id: Uuid) -> Result<Arc<LiveChat>, SessionError> {
         let chats = self.chats.lock().unwrap();
         chats.get(&id).cloned().ok_or(SessionError::UnknownChat)

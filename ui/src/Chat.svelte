@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { logLookup } from "./api";
   import ChineseText, { type Picked } from "./ChineseText.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import type { LiveChat, Stories } from "./stories.svelte";
@@ -49,6 +50,13 @@
     if (reading) scroller.scrollTop += reading.getBoundingClientRect().top - before;
   }
 
+  function pick(word: Picked, message: number | null) {
+    // Clicking the same place again doesn't look anything up.
+    if (word.place === picked?.place) return;
+    picked = word;
+    logLookup(word.word, chat.id, message).catch((error) => console.error(error));
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== "Enter" || event.shiftKey) return;
     // WebKit fires compositionend before the keydown of the Enter that confirms an input
@@ -70,8 +78,8 @@
   });
 </script>
 
-{#snippet chinese(text: string)}
-  <ChineseText {text} study={study && stories.studyReady} {picked} onpick={(word) => (picked = word)} />
+{#snippet chinese(text: string, message: number | null)}
+  <ChineseText {text} study={study && stories.studyReady} {picked} onpick={(word) => pick(word, message)} />
 {/snippet}
 
 <main class={{ study }}>
@@ -94,19 +102,19 @@
     <div class="column">
       <div class="messages" role="log">
         <article class="app">
-          <h1 lang="zh-Hans">{@render chinese(chat.title)}</h1>
+          <h1 lang="zh-Hans">{@render chinese(chat.title, null)}</h1>
           {#if chat.dialect}
             <div class="dialect">{chat.dialect}</div>
           {/if}
           {#each paragraphs(chat.text) as paragraph}
-            <p lang="zh-Hans">{@render chinese(paragraph)}</p>
+            <p lang="zh-Hans">{@render chinese(paragraph, null)}</p>
           {/each}
         </article>
-        {#each chat.messages as message}
+        {#each chat.messages as message, place}
           <article class={message.sender} {@attach reveal}>
             <span class="hidden">{message.sender === "user" ? "You:" : "Reply:"}</span>
             {#each paragraphs(message.text) as paragraph}
-              <p lang="zh-Hans">{@render chinese(paragraph)}</p>
+              <p lang="zh-Hans">{@render chinese(paragraph, place)}</p>
             {/each}
           </article>
         {/each}

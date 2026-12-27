@@ -291,6 +291,21 @@ impl Vocabulary {
         Ok(())
     }
 
+    /// Records that the user looked a word up just now, in this story or message. A failure is only
+    /// logged, because it shouldn't get in the way of reading.
+    pub fn log_lookup(&self, word: String, message: Option<Uuid>) {
+        let event = WordEvent {
+            id: Uuid::new_v4(),
+            word,
+            at: Utc::now(),
+            message,
+            kind: EventKind::LookedUp,
+        };
+        if let Err(error) = self.add_event(&event) {
+            log::warn!("A lookup wasn’t recorded. {error}");
+        }
+    }
+
     /// What happened to a word, oldest first.
     pub fn events(&self, word: &str) -> Result<Vec<WordEvent>, VocabularyError> {
         let db = self.open()?;
