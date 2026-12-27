@@ -298,6 +298,13 @@ A story can be in standard Mandarin or in 东北话, the dialect of the Northeas
 
 One story each is little to go on. But the dialect is no longer the main problem, and the logic of the plot is. The request was then extended with advice on that. With it, Sol, Sonnet and Haiku wrote five stories each with random premises, and all 15 were complete. No fluent speaker has judged those.
 
+**Haiku's stories still have little dialect.** With the final request, the developer's coding agent, which isn't a fluent speaker, read 10 stories from Haiku and 12 from Sonnet:
+
+- **Sonnet:** all 12 use dialect throughout, in the narration and the speech, and are simple enough to follow.
+- **Haiku:** the language is simple, but only about 2 of the 10 have dialect throughout. Most are standard Mandarin with an occasional 瞅 or 寻思, and at least two have plots that contradict themselves.
+
+So Haiku is a poor choice for 东北话. It stays in the switcher because it is by far the cheapest.
+
 **Having the model edit its own story didn't help.** It mostly put in more dialect words.
 
 **Putting everything into Chinese didn't help.** The instructions, the premise and the notes on what to return are in English, and so is the whole request for a standard story. Some stories seemed translated, so all of it was tried in Chinese. The speaker compared six pairs of stories blind. Each pair had the same premise and the same model, Sonnet or Sol.
