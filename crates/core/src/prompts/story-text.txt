@@ -1,1 +1,1 @@
-The story, in 3 to 5 paragraphs of several sentences each, with a blank line between them
+故事的正文，分3到5段，每段几句话，段与段之间空一行

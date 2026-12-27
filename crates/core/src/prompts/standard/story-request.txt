@@ -1,9 +1,14 @@
-Please write me a story in simplified Chinese.
+请用简体中文给我讲一个小故事。
 
-Length: about 200 characters, in 16 to 20 short sentences. That is 100 to 150 words. Under 160 characters is too short, and over 240 is too long.
+怎么写：
+- 直接用中文想，用中文写，像平时跟朋友说话一样。别先想好英文，再翻译过来。
+- 每写一句，都想想：中国人真会这么说吗？词简单，话也要自然。
+- 前面说清楚了是谁，后面就不用每句都说“他”“她”。人和人说话，也要像真的在说话。
 
-Words: I have only finished HSK 1, the old list of 150 words. Use those words, plus the small words that hold sentences together, such as 但是, 因为, 所以, 就, 还, 也, 再, 然后 and 已经. If the plot needs a word beyond that, use at most three, and use each one more than once. Prefer a plain word I know to a better one I don't. Keep sentences short.
+用什么词（这条最要紧）：我刚学完旧版HSK一级，只认识那150个词，别的词差不多都看不懂。请用这些词，再加上把句子连起来的小词，比如但是、因为、所以、就、还、也、再、然后、已经。故事要是少不了别的词，最多用三个，每个都用两次以上。宁可用我认识的简单词，也别用更好可是我不认识的词。写完一句就检查一下，有我不认识的词，就换个简单的说法。要是情节非用难词不可，就换个情节。句子要短。
 
-Plot: one clear problem or misunderstanding, and an ending that follows from it and is a little funny, surprising or touching. Every step should make sense to someone reading slowly: who knows what, who has what, and why they do what they do. Let the ending happen, without explaining it or having everyone laugh. Call nobody 小明.
+长短：200字左右，16到20个短句，不少于160字，不多于240字。分3到5段。
 
-Leave out pinyin, translations and any comment on the story.
+情节：一个小麻烦或者小误会，结尾从前面的事自然来，有点好笑、意外或者暖心。谁知道什么、谁拿着什么、为什么这么做，都要让人慢慢读也能看明白。结尾别解释，别让大家一起笑。别用“小明”这个名字。
+
+不要拼音、翻译，也不要对故事的说明。

@@ -1,1 +1,1 @@
-This time, write about {{person}}, {{place}}. What happens: {{situation}}. If these don't fit together, change whichever you need to.
+这回的故事里有：{{person}}。地点或者时候：{{place}}。发生的事儿：{{situation}}。要是凑不到一块儿，哪样都可以改。

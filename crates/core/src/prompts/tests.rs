@@ -6,7 +6,7 @@ fn options(dialect: Dialect) -> StoryOptions {
     StoryOptions { dialect }
 }
 
-/// The system prompt and the story request, without a premise.
+/// The conversation's system prompt and the story request, without a premise.
 fn opening_in(dialect: Dialect) -> [String; 2] {
     let messages = for_reply(&options(dialect), &[]);
     let texts: Vec<_> = messages.into_iter().map(|m| m.content).collect();
@@ -38,12 +38,11 @@ fn every_prompt_is_filled_in() {
 #[test]
 fn a_story_request_ends_with_a_premise_from_the_lists() {
     let messages = for_story(&options(Dialect::Dongbei));
-    let [first, asked] = opening_in(Dialect::Dongbei);
+    let [_, asked] = opening_in(Dialect::Dongbei);
     let [system, request] = messages.as_slice() else {
         panic!("there are {} messages", messages.len());
     };
     assert_eq!((system.role, request.role), ("system", "user"));
-    assert_eq!(system.content, first);
     let premise = request
         .content
         .strip_prefix(asked.as_str())
@@ -51,6 +50,19 @@ fn a_story_request_ends_with_a_premise_from_the_lists() {
         .unwrap();
     for list in [PEOPLE, PLACES, SITUATIONS] {
         assert!(list.lines().any(|option| premise.contains(option)));
+    }
+}
+
+#[test]
+fn everything_sent_for_a_story_is_in_chinese() {
+    let mut texts = vec![title_description(), text_description()];
+    for &dialect in Dialect::ALL {
+        texts.extend(for_story(&options(dialect)).into_iter().map(|m| m.content));
+    }
+    texts.extend([PEOPLE, PLACES, SITUATIONS].map(String::from));
+    for text in texts {
+        let text = text.replace("HSK", "");
+        assert!(!text.contains(|c: char| c.is_ascii_alphabetic()), "{text}");
     }
 }
 
@@ -123,7 +135,7 @@ fn an_unfinished_placeholder_is_caught() {
 #[test]
 fn each_dialect_has_its_own_wording() {
     let [system, request] = opening_in(Dialect::Standard);
-    assert!(request.starts_with("Please write me a story"));
+    assert!(request.starts_with("请用简体中文"));
     assert!(system.contains("beginner's words.\n- Write plain text"));
 
     let [system, request] = opening_in(Dialect::Dongbei);
