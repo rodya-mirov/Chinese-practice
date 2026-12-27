@@ -177,9 +177,17 @@ export const ignoreWords = (words: string[], ignored: boolean) =>
 /** When a word was looked up, newest first. */
 export const getLookups = (word: string) => invoke<string[]>("get_lookups", { word });
 
-/** `cards` are the words of a chat that are up for review, each once. */
+/** A word that isn't in the vocabulary, as it would be added. */
+export type OtherWord = Pick<SavedWord, "simplified" | "traditional" | "pinyin" | "meaning">;
+
+/**
+ * `cards` are the words of a chat that are up for review, each once. `others` are those that aren't
+ * in the vocabulary.
+ */
 export const getPractice = (chat: string) =>
-  invoke<{ cards: SavedWord[] }>("get_practice", { chat });
+  invoke<{ cards: SavedWord[]; others: OtherWord[] }>("get_practice", { chat });
+/** Adds a word to the vocabulary as a new one. */
+export const addWord = (word: string) => invoke("add_word", { word });
 
 export type Grade = "again" | "hard" | "good" | "easy";
 

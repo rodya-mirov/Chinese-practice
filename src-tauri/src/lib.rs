@@ -228,6 +228,12 @@ async fn get_practice(
     practice.map_err(|e| e.to_string())
 }
 
+/// Adds a word from the dictionary to the vocabulary, as a new one.
+#[tauri::command]
+async fn add_word(study: State<'_, Study>, word: String) -> Result<(), String> {
+    study.add(&word).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command(async)]
 fn grade_word(
     vocabulary: State<'_, Arc<Vocabulary>>,
@@ -434,6 +440,7 @@ pub fn run() {
             log_lookup,
             get_practice,
             grade_word,
+            add_word,
             search_words,
             get_up_for_review,
             ignore_words,
