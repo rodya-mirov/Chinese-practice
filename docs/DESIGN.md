@@ -247,7 +247,9 @@ Once the checker exists in milestone 3, compare several models on the same reque
 
 ### What the model is asked for in milestone 2
 
-The first message is a story using HSK 1 words plus conversational glue (the small words that hold sentences together). After that it is an ordinary conversation, probably in English, and the model knows its first message was a story. The prompts are in `crates/core/src/prompts.rs`.
+The first message is a story using HSK 1 words plus conversational glue (the small words that hold sentences together). After that it is an ordinary conversation, probably in English, and the model knows its first message was a story.
+
+**The prompts are plain text files** in `crates/core/src/prompts/`, one for each piece, and they are built into the app. `prompts.rs` beside that folder puts the pieces together, and the code that calls the model only sends the result. A piece can have named placeholders, such as `{{place}}`, and the tests fail if one is misspelled, missing or left unfilled. To read everything a model is told, run `cargo run -p chinese-practice-core --example prompts`. It needs no key and costs nothing.
 
 Rust adds a random premise (who, where and what happens) to each story request. The request is otherwise the same every time, and without a premise nearly every story was about a grandparent or a pet, even when the prompt asked for variety. This is a small early piece of step 3 in [How a story gets made](#how-a-story-gets-made). It doesn't remember earlier stories.
 
@@ -293,6 +295,7 @@ GitHub holds the current issues. This is the overview.
 2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
    **2.5. Understanding the text.** Split Chinese text into words, look up each word's pinyin and meanings, and let the reader see them in [study mode](#study-mode). Later milestones build on this.
    **2.6. Story history.** Keep [every story and its conversation](#history). A sidebar lists past chats by day, and any of them can be reopened and continued.
+   **2.7. Story creation options.** Choose what kind of story to get, starting with standard Mandarin or 东北 dialect. The [prompts](#what-the-model-is-asked-for-in-milestone-2) move into template files first.
 3. **Word lists.** Decide which lists to draw from, then build the database, the Anki import, and the check that a story sticks to your words.
 4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. This includes the word log.
 

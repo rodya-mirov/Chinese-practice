@@ -72,7 +72,13 @@ Every story and its conversation is kept in `~/Library/Application Support/com.r
 
 ### Changing the prompts
 
-The prompts are in `crates/core/src/prompts.rs`. To read ten new stories without opening the app, using its saved key:
+The prompts are plain text files in `crates/core/src/prompts/`. Names in double braces, such as `{{place}}`, are filled in by `prompts.rs` beside that folder. To see everything a model is told, put together, without a key or any cost:
+
+```bash
+cargo run -p chinese-practice-core --example prompts
+```
+
+To read ten new stories without opening the app, using its saved key:
 
 ```bash
 cargo run -p chinese-practice-core --example stories -- 10
