@@ -2,7 +2,7 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 use super::*;
-use crate::MemoryKeyStore;
+use crate::{MemoryKeyStore, Sender};
 
 const KEY: &str = "sk-or-secret";
 
@@ -85,9 +85,13 @@ async fn story_asks_for_and_reads_structured_output() {
     assert_eq!(body["response_format"]["type"], "json_schema");
     assert_eq!(body["provider"]["require_parameters"], true);
     assert_eq!(body["reasoning"]["effort"], "low");
-    let request = body["messages"][1]["content"].as_str().unwrap();
-    let premise = request.strip_prefix(STORY_REQUEST).unwrap();
-    assert!(premise.contains("This time, write about"));
+    let format = &body["response_format"]["json_schema"]["schema"]["properties"];
+    assert_eq!(format["title"]["description"], prompts::title_description());
+    assert_eq!(format["text"]["description"], prompts::text_description());
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["role"], "system");
+    assert_eq!(messages[1]["role"], "user");
 }
 
 #[tokio::test]
@@ -106,23 +110,7 @@ async fn reply_sends_the_whole_conversation() {
     assert_eq!(reply, "It means cat.");
 
     let body = sent(&server).await;
-    let messages: Vec<_> = body["messages"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|m| (m["role"].as_str().unwrap(), m["content"].as_str().unwrap()))
-        .collect();
-    assert_eq!(
-        messages,
-        [
-            ("system", SYSTEM_PROMPT),
-            ("user", STORY_REQUEST),
-            ("assistant", "猫\n\n我有猫。"),
-            ("user", "first"),
-            ("assistant", "second"),
-            ("user", "third"),
-        ]
-    );
+    assert_eq!(body["messages"], json!(prompts::for_reply(&history)));
     assert!(body.get("response_format").is_none());
     assert_eq!(body["reasoning"]["effort"], "low");
 }

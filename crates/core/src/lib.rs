@@ -9,7 +9,7 @@ mod mock;
 mod model;
 mod openrouter;
 mod pinyin;
-mod prompts;
+pub mod prompts;
 mod provider;
 mod session;
 mod spending;

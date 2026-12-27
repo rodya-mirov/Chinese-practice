@@ -8,10 +8,9 @@ use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::prompts::{STORY_REQUEST, SYSTEM_PROMPT, TEXT_DESCRIPTION, TITLE_DESCRIPTION, premise};
 use crate::{
-    Action, ApiKey, Context, Expense, KeyStore, Message, Model, Provider, ProviderError, Sender,
-    SpendingLog, Story,
+    Action, ApiKey, Context, Expense, KeyStore, Message, Model, Provider, ProviderError,
+    SpendingLog, Story, prompts,
 };
 
 const BASE_URL: &str = "https://openrouter.ai/api/v1";
@@ -92,7 +91,7 @@ impl OpenRouterProvider {
         &self,
         model: Model,
         action: Action,
-        messages: Vec<Value>,
+        messages: Vec<prompts::Message>,
         response_format: Option<Value>,
     ) -> Result<String, ProviderError> {
         let result = self.request(model, action, messages, response_format).await;
@@ -107,7 +106,7 @@ impl OpenRouterProvider {
         &self,
         model: Model,
         action: Action,
-        messages: Vec<Value>,
+        messages: Vec<prompts::Message>,
         response_format: Option<Value>,
     ) -> Result<String, Failure> {
         let key = self.key().await?;
@@ -219,7 +218,7 @@ impl Provider for OpenRouterProvider {
             .complete(
                 model,
                 Action::InitialStory,
-                opening_messages(&format!("{STORY_REQUEST}\n\n{}", premise())),
+                prompts::for_story(),
                 Some(story_format()),
             )
             .await?;
@@ -230,25 +229,10 @@ impl Provider for OpenRouterProvider {
     }
 
     async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError> {
-        let mut messages = opening_messages(STORY_REQUEST);
-        messages.extend(history.iter().map(|message| {
-            let role = match message.sender {
-                Sender::User => "user",
-                Sender::App => "assistant",
-            };
-            json!({ "role": role, "content": message.text })
-        }));
+        let messages = prompts::for_reply(history);
         self.complete(model, Action::Conversation, messages, None)
             .await
     }
-}
-
-/// What comes before the story, both when asking for it and when replaying the conversation.
-fn opening_messages(story_request: &str) -> Vec<Value> {
-    vec![
-        json!({ "role": "system", "content": SYSTEM_PROMPT }),
-        json!({ "role": "user", "content": story_request }),
-    ]
 }
 
 fn story_format() -> Value {
@@ -260,10 +244,10 @@ fn story_format() -> Value {
             "schema": {
                 "type": "object",
                 "properties": {
-                    "title": { "type": "string", "description": TITLE_DESCRIPTION },
+                    "title": { "type": "string", "description": prompts::title_description() },
                     "text": {
                         "type": "string",
-                        "description": TEXT_DESCRIPTION,
+                        "description": prompts::text_description(),
                     },
                 },
                 "required": ["title", "text"],
