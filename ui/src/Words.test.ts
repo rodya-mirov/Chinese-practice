@@ -163,6 +163,49 @@ test("only words that are in the list can be selected", async () => {
   expect(ignored()).toEqual(["狗", "鸟"]);
 });
 
+test("words that leave the list are no longer selected", async () => {
+  const slow = later();
+  fakeBackend({
+    ...vocabulary,
+    search_words: (args) => (args.query === "dog" ? slow.promise : vocabulary.search_words(args)),
+  });
+  const user = await openPage();
+  await user.type(screen.getByRole("searchbox"), "dog");
+  await settle();
+  // The list from before is still there.
+  await user.click(box("Select all"));
+  slow.resolve([saved[1]]);
+  await settle();
+  screen.getByText("1 word selected");
+  await user.click(button("Ignore selected"));
+  await settle();
+  expect(ignored()).toEqual(["狗", "鸟"]);
+
+  await user.clear(screen.getByRole("searchbox"));
+  await user.click(box("Only ignored words"));
+  await user.click(box("Select 鸟"));
+  await user.click(button("鸟"));
+  await user.click(panel().getByRole("button", { name: "Stop ignoring" }));
+  await settle();
+  expect(listed()).toEqual(["狗"]);
+  expect(screen.queryByText("1 word selected")).toBeNull();
+});
+
+test("an action that changes nothing leaves the change before it to undo", async () => {
+  fakeBackend(vocabulary);
+  const user = await openPage();
+  await user.click(box("Select 猫"));
+  await user.click(button("Ignore selected"));
+  await settle();
+  await user.click(box("Select 鸟"));
+  await user.click(button("Ignore selected"));
+  await settle();
+
+  await user.click(button("Undo"));
+  await settle();
+  expect(ignored()).toEqual(["鸟"]);
+});
+
 test("ignored words can be listed by themselves", async () => {
   fakeBackend(vocabulary);
   const user = await openPage();
