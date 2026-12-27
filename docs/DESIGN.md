@@ -237,7 +237,7 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 | Low | Plots mostly make sense. None failed | 5–15 s | $0.001 |
 | Medium | No clear gain over low. One of 14 was unreadable | 10–17 s | $0.0015 |
 
-At low effort the model skips reasoning for most replies, so they still take 1–3 seconds. Replies were also fine with it off, but one setting is simpler, and some models the switcher might offer don't allow turning it off.
+At low effort the model skips reasoning for most replies, so they still take 1–3 seconds. Replies were also fine with it off, but using a model's setting for both stories and replies is simpler, and some models the switcher might offer don't allow turning it off.
 
 <a id="qwen4-max-without-reasoning"></a>**Qwen4-Max without reasoning.** At low effort its stories were often cut off. Tried on 2026-12-27, with the same premises for each setting:
 
