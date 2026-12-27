@@ -192,16 +192,28 @@ The app opens to a sidebar of past chats beside the new-story screen. Starting t
 - **A chat keeps the options its story was written with.** One in a dialect says so under its title.
 - **If a story fails**, the error is shown here, and the options can be changed before trying again.
 
-**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. Settings and Quit are at the bottom.
+**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. [Words](#the-words-page), Settings and Quit are at the bottom.
 
 - **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place says so and leads back to the new-story screen.
-- **Hiding the sidebar leaves a thin strip of icons**, for showing it again, New story, Settings and Quit. In a narrow window it is always the strip, and the full sidebar opens over the text.
+- **Hiding the sidebar leaves a thin strip of icons**, for showing it again, New story, Words, Settings and Quit. In a narrow window it is always the strip, and the full sidebar opens over the text.
 - **Leaving a chat interrupts nothing.** Its reply still arrives, and unsent text stays with it until the app is quit. This also goes for leaving for Settings, and coming back shows the chat that was open.
 - **A chat opens at its newest message**, or where it was left if it has been open before.
 - **A message that never got a reply** can be sent again or edited, even after a restart.
 - **Nothing else about the screen is saved.** After a restart no chat is open, every day is expanded and the sidebar is shown.
 
 Times aren't shown. Deleting, renaming and searching chats aren't built.
+
+## The words page
+
+It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added. It opens from the sidebar.
+
+- **One search box** finds characters, pinyin and English. Pinyin can have tone marks or not, and spaces or not. It is matched from the start of a syllable, and English from the start of a word, so "cat" doesn't find "education". Exact matches come first.
+- **Choosing a word** shows when it was looked up. When it is due is added with the scheduler, in milestone 4.
+- **Words can be ignored**, one by one or all the selected ones at once, which will leave them out of practice. "Undo" takes back the last change, and only for the words that it changed. Ignored words stay in the list with a label, and can be listed by themselves to stop ignoring them later. They still count as being in the vocabulary in study mode.
+- **Changing the search clears the selection**, so that words out of sight are never ignored by accident.
+- **A long list is drawn in parts** while scrolling, so that thousands of words stay quick. "Select all" still covers all of them.
+
+Adding, editing and deleting words isn't built.
 
 ## Architecture
 

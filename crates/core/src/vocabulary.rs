@@ -1,5 +1,6 @@
 //! The user's words, and a log of how each has been practised. One self-contained file.
 
+mod search;
 #[cfg(test)]
 mod tests;
 
@@ -8,12 +9,13 @@ use std::path::PathBuf;
 use chrono::{DateTime, Utc};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::database::{self, OpenError};
 
 /// A written word. One with several readings, such as 长, is still one word.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Word {
     /// What identifies the word.
     pub simplified: String,
@@ -222,6 +224,35 @@ impl Vocabulary {
         Ok(words.collect::<Result<_, _>>()?)
     }
 
+    /// The words that match by their characters, pinyin (with or without tones) or meaning. Exact
+    /// matches come first. A blank query finds every word.
+    pub fn search(&self, query: &str) -> Result<Vec<Word>, VocabularyError> {
+        Ok(search::search(self.words()?, query))
+    }
+
+    /// Sets whether the user wants to leave these words out of practice. Returns the ones that this
+    /// changed. If anything fails, nothing is changed.
+    pub fn set_ignored(
+        &self,
+        words: &[String],
+        ignored: bool,
+    ) -> Result<Vec<String>, VocabularyError> {
+        let mut db = self.open()?;
+        let update = db.transaction()?;
+        let mut changed = Vec::new();
+        for word in words {
+            let rows = update.execute(
+                "UPDATE words SET ignored = ?2 WHERE simplified = ?1 AND ignored <> ?2",
+                params![word, ignored],
+            )?;
+            if rows > 0 {
+                changed.push(word.clone());
+            }
+        }
+        update.commit()?;
+        Ok(changed)
+    }
+
     pub fn word(&self, simplified: &str) -> Result<Option<Word>, VocabularyError> {
         let sql = format!("SELECT {WORD} FROM words WHERE simplified = ?1");
         let word = self.open()?.query_row(&sql, [simplified], read_word);
@@ -304,6 +335,13 @@ impl Vocabulary {
         if let Err(error) = self.add_event(&event) {
             log::warn!("A lookup wasn’t recorded. {error}");
         }
+    }
+
+    /// When a word was looked up, newest first.
+    pub fn lookups(&self, word: &str) -> Result<Vec<DateTime<Utc>>, VocabularyError> {
+        let events = self.events(word)?.into_iter().rev();
+        let lookups = events.filter(|event| event.kind == EventKind::LookedUp);
+        Ok(lookups.map(|event| event.at).collect())
     }
 
     /// What happened to a word, oldest first.

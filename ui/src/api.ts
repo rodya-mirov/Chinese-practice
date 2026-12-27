@@ -148,6 +148,24 @@ export const lookUp = (word: string) => invoke<Explanation>("look_up", { word })
 export const logLookup = (word: string, chat: string, message: number | null) =>
   invoke("log_lookup", { word, chat, message });
 
+/** A word in the user's vocabulary. */
+export interface SavedWord {
+  simplified: string;
+  traditional: string;
+  pinyin: string;
+  meaning: string;
+  /** Whether it is left out of practice. */
+  ignored: boolean;
+}
+
+/** Finds words by characters, pinyin or English. Every word, if the query is blank. */
+export const searchWords = (query: string) => invoke<SavedWord[]>("search_words", { query });
+/** Gives the words that this changed. */
+export const ignoreWords = (words: string[], ignored: boolean) =>
+  invoke<string[]>("ignore_words", { words, ignored });
+/** When a word was looked up, newest first. */
+export const getLookups = (word: string) => invoke<string[]>("get_lookups", { word });
+
 export interface Credit {
   name: string;
   used_for: string;
