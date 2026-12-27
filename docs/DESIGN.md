@@ -238,9 +238,9 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 - **Changing the model mid-conversation keeps the conversation.** The new model gets the whole history and answers from the next message on. A request that is already waiting is finished by the model it was sent to. After a failure, "Try again" uses the model chosen now.
 - **The list is in `crates/core/src/model.rs`**, and adding a model means adding one entry. It holds Claude Haiku 5.5, Claude Sonnet 5.6, Claude Opus 5.6, GPT-6.2 Sol, Gemini 3.8 Flash and Qwen4-Max.
 - **DeepSeek V4 Pro was left out.** Tried on 2026-12-25, 4 of its 7 stories failed. It often reasons for thousands of tokens even at low effort, until the answer is cut off, at up to $0.027 a story.
-- **Qwen4-Max is on the list, but unproven.** It was tried twice on 2026-12-25. One story worked, and the other was cut off after 96 seconds, so it may have the same problem.
+- **Qwen4-Max runs with reasoning off**, unlike the others, because it could use up the whole answer reasoning. See [below](#qwen4-max-without-reasoning).
 
-**Reasoning: on, at low effort**, for stories and replies. Tried on 2026-12-24 with Haiku 5.5, on 14 stories each with it off and at medium, and 45 at low, while the prompts were being adjusted:
+**Reasoning: on, at low effort**, for stories and replies, except with Qwen4-Max. Each model's reasoning and token limit are kept with its entry in `model.rs`. Tried on 2026-12-24 with Haiku 5.5, on 14 stories each with it off and at medium, and 45 at low, while the prompts were being adjusted:
 
 | Reasoning | Stories | Time per story | Cost per story |
 |---|---|---|---|
@@ -248,7 +248,26 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 | Low | Plots mostly make sense. None failed | 5–15 s | $0.001 |
 | Medium | No clear gain over low. One of 14 was unreadable | 10–17 s | $0.0015 |
 
-At low effort the model skips reasoning for most replies, so they still take 1–3 seconds. Replies were also fine with it off, but one setting is simpler, and some models the switcher might offer don't allow turning it off.
+At low effort the model skips reasoning for most replies, so they still take 1–3 seconds. Replies were also fine with it off, but using a model's setting for both stories and replies is simpler, and some models the switcher might offer don't allow turning it off.
+
+<a id="qwen4-max-without-reasoning"></a>**Qwen4-Max without reasoning.** At low effort its stories were often cut off. Tried on 2026-12-27, with the same premises for each setting:
+
+| Reasoning | Limit | Stories | Finished | Time | Reasoning tokens | Cost per story |
+|---|---|---|---|---|---|---|
+| Low, as before | 8,000 | Standard | 7 of 10 | 60–108 s | 4,266–8,000 | $0.028 |
+| Low, as before | 8,000 | 东北话 | 8 of 8 | 24–48 s | 1,431–3,090 | $0.012 |
+| Capped at 2,000 | 8,000 | Standard | 4 of 5 | 68–100 s | 5,100–8,000 | $0.028 |
+| Capped at 2,000 | 8,000 | 东北话 | 10 of 10 | 19–57 s | 1,170–3,631 | $0.011 |
+| Low | 32,000 | Standard | 6 of 6 | 52–128 s | 3,851–9,306 | $0.026 |
+| Low | 32,000 | 东北话 | 8 of 8 | 23–67 s | 1,404–5,565 | $0.013 |
+| Off (now) | 8,000 | Standard | 10 of 10 | 2–4 s | 0 | $0.001 |
+| Off (now) | 8,000 | 东北话 | 10 of 10 | 3–6 s | 0 | $0.002 |
+
+- **Every failure had spent all 8,000 tokens on reasoning**, before writing a word of the story. The log shows this, as "8000 out (8000 reasoning)".
+- **It counts.** In the reasoning that was read, it drafts the story, counts the characters or checks each word against HSK 1, changes something and starts again. The standard request has more rules of that kind than the 东北话 one, and takes about two and a half times the reasoning.
+- **A cap on reasoning isn't kept.** With a cap of 2,000 tokens it used up to 8,000.
+- **A higher limit works, but slowly.** Every story finished, but a standard one took a minute or two. One needed 128 seconds, and the app gives up after 120.
+- **Without reasoning the plots are weaker.** Some standard stories have endings that don't follow. That is the price of getting a story every time, in seconds.
 
 These are OpenRouter's prices on 2026-12-24. The monthly figure assumes one story and 10 replies a day, averaging 2,500 input and 800 output tokens per call, including reasoning.
 

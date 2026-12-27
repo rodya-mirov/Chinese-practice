@@ -16,10 +16,6 @@ use crate::{
 const BASE_URL: &str = "https://openrouter.ai/api/v1";
 const TIMEOUT: Duration = Duration::from_secs(120);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// Includes reasoning, which is why it is far above the length of a story.
-const MAX_TOKENS: u32 = 8000;
-/// The least that is still on. The model decides whether to use it. See `docs/DESIGN.md`.
-const REASONING_EFFORT: &str = "low";
 
 pub struct OpenRouterProvider {
     http: reqwest::Client,
@@ -113,8 +109,8 @@ impl OpenRouterProvider {
         let mut body = json!({
             "model": model.id,
             "messages": messages,
-            "max_tokens": MAX_TOKENS,
-            "reasoning": { "effort": REASONING_EFFORT },
+            "max_tokens": model.max_tokens,
+            "reasoning": { "effort": model.reasoning },
         });
         if let Some(format) = response_format {
             body["response_format"] = format;
