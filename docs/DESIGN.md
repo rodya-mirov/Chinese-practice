@@ -47,33 +47,35 @@ SQLite, except for the [history](#history) of chats. The [spending record](#spen
 
 | Table | Holds |
 |---|---|
-| `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and what the user has said about it (`known`, `ignored` or nothing) |
+| `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and whether the user has chosen to ignore it |
 | `lists`, `list_words` | Where words come from, such as an HSK level or an Anki deck. A word can be in several |
-| `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease, time taken, and where it happened (Anki or this app). Ones from Anki keep its review and card IDs |
-| `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`, `marked_known`, `marked_unknown`) |
+| `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
+| `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
 | `settings` | What the scheduler needs: its parameters, the recall rate to aim for, and the hour a new day starts |
 
 **Strength is calculated, not stored.** It comes from the logs, so a better rule can be applied to the full history later. "Recently used" is a query over the log too, not a separate counter that could drift.
 
 **The review log is enough to imitate Anki.** Anki has two schedulers. The older one, SM-2, keeps an interval and an ease for each card. The newer one, [FSRS](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm), estimates how long a memory lasts (its *stability*, the days until the chance of recall falls to 90%) and how difficult the card is, and gets the chance of recall today from those. FSRS can be replayed from each review's time, grade and kind. The `fsrs` crate does that, and Anki uses it too. Anki's own code is AGPL, so none of it is copied.
 
-**A word is `known`** when its stability is 21 days or more, or when the user says so. Any other word with a review is `learning`. Both count as familiar. A word in a list that has neither is `new`.
+**No word is ever finished.** There is no `known` status that takes a word out of practice, because even a well-known word is forgotten if it is never used. A strong word only comes up less often, and still every six months or so. What matters is when a word is due next.
 
 **Looking a word up is logged as soon as the database exists**, because it can't be recovered later. Words seen can be filled in from the [history](#history). What either one does to a word's strength is a milestone 4 decision.
-
-### Filling the database
-
-**The first words come from the user's Anki decks, in a one-time import.** It is done by hand, by the user and a coding agent, with a throwaway script. The app has no import feature and nothing to maintain. The decks name their fields differently and need cleaning up: HTML, definitions that hold several fields in one, the same word in two decks, and the odd typo.
-
-- **Words missing from CC-CEDICT** are added by hand, with their pinyin and meaning. The splitter gets the database's words too, so that it finds them in a story.
-- **Later words** come from the parts of HSK that the decks leave out, imported in the same way.
-- **Sounds, pictures and example sentences are left out** for now.
 
 **Seeing a word is not evidence that you know it.** The log separates `seen`, `used` and `looked_up` for that reason. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
 
 **Known limitation:** one row per written form means 长 (cháng / zhǎng) counts as one word. This is accepted for now, because telling them apart needs context the word splitter doesn't have.
 
 IDs for events, chats and messages are UUIDs, so two devices' logs can later be merged by taking the union. An event names its message by that ID.
+
+### Filling the database
+
+**The first words come from the user's Anki decks, in a one-time import.** It is done by hand, by the user and a coding agent, with a throwaway script. The app has no import feature and nothing to maintain. The decks name their fields differently and need cleaning up: HTML, definitions that hold several fields in one, the same word in two decks, and the odd typo.
+
+**Only the words are imported, not the Anki history.** The review log starts empty, and reviews done in Anki stay there. How words that were already studied get their first place in the schedule is a milestone 4 decision.
+
+- **Words missing from CC-CEDICT** are added by hand, with their pinyin and meaning. The splitter gets the database's words too, so that it finds them in a story.
+- **Later words** come from the parts of HSK that the decks leave out, imported in the same way.
+- **Sounds, pictures and example sentences are left out** for now.
 
 ### History
 
@@ -338,7 +340,7 @@ Six pairs is a small test, but nothing in it favoured the change, so it was undo
 | Does the conversation move into Chinese? | None yet | Milestone 4 |
 | How many review words does a story get? | None yet | Milestone 4 |
 | How do words get refreshed, and what do reading, using and looking up a word do to its strength? | Choose the words closest to being forgotten. Reading isn't a graded review, because nothing was tested | Milestone 4 |
-| How do reviews done in Anki after the import get in? | None yet | Milestone 4 |
+| Where do imported words start in the schedule, since many were already studied in Anki? | None yet | Milestone 4 |
 | How should it correct you? | The reply stays in character, with corrections shown separately beneath your message | Later |
 
 ## Project workflow
@@ -362,6 +364,6 @@ GitHub holds the current issues. This is the overview.
    **2.6. Story history.** Keep [every story and its conversation](#history). A sidebar lists past chats by day, and any of them can be reopened and continued.
    **2.7. Story creation options.** Choose what kind of story to get, starting with standard Mandarin or 东北 dialect. The [prompts](#what-the-model-is-asked-for-in-milestone-2) move into template files first.
 3. **Word lists.** Build the [vocabulary database](#data), fill it [once](#filling-the-database) from Anki decks, and add a page for looking through the words. Show which words of a story are in it.
-4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. Stories get review words, and reading and using words counts as practice.
+4. **Word scheduling.** Decide how words are chosen and kept fresh, then build it. Stories get review words, and reading and using words counts as practice.
 
 **After that, in no fixed order:** corrections, listening and speaking, iOS, and sync.
