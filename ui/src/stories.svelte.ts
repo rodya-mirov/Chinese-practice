@@ -108,6 +108,8 @@ export class Stories {
   /** The id of the chat on screen, or "new" for the screen where a new story is asked for. */
   showing = $state("new");
   openError = $state("");
+  /** The id of the chat whose words are being practised in place of its text. */
+  practising = $state<string>();
   /** Whether a story is being written. There is only ever one at a time. */
   writing = $state(false);
   storyError = $state("");
@@ -145,6 +147,7 @@ export class Stories {
 
   async open(id: string) {
     this.showing = id;
+    this.practising = undefined;
     this.openError = "";
     if (this.#chats.has(id)) return;
     try {

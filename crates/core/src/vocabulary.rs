@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use chrono::{DateTime, TimeZone, Utc};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::StoryOptions;
@@ -50,7 +50,8 @@ pub struct UpForReview {
 }
 
 /// How well a word was remembered, on Anki's scale.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Grade {
     Again = 1,
     Hard = 2,
@@ -344,6 +345,42 @@ impl Vocabulary {
         let sql = format!("SELECT {WORD} FROM words WHERE simplified = ?1");
         let word = self.open()?.query_row(&sql, [simplified], read_word);
         Ok(word.optional()?)
+    }
+
+    /// Records how well the user remembered a word just now, after thinking for this long.
+    pub fn grade<Tz: TimeZone>(
+        &self,
+        word: &str,
+        grade: Grade,
+        took_ms: u32,
+        now: &DateTime<Tz>,
+    ) -> Result<(), VocabularyError> {
+        let scheduler = Scheduler::new(read_settings(&self.open()?)?, now.timezone());
+        let now = now.to_utc();
+        let reviews = self.reviews(word)?.into_iter();
+        let mut reviews: Vec<_> = reviews
+            .filter_map(|review| Some((review.at, review.grade?)))
+            .collect();
+        reviews.sort_by_key(|(at, _)| *at);
+        let before = scheduler.schedule(reviews.iter().copied(), now);
+        reviews.push((now, grade));
+        let after = scheduler.schedule(reviews, now);
+        self.add_review(&Review {
+            id: Uuid::new_v4(),
+            word: word.into(),
+            at: now,
+            grade: Some(grade),
+            kind: match before.state {
+                State::New | State::Learning => ReviewKind::Learning,
+                State::Review => ReviewKind::Review,
+                State::Relearning => ReviewKind::Relearning,
+            },
+            interval_before: before.interval,
+            interval_after: after.interval,
+            ease: None,
+            // Longer than this, and the user was doing something else. Anki does the same.
+            took_ms: Some(took_ms.min(60_000)),
+        })
     }
 
     /// Does nothing if a review with this id is there already.

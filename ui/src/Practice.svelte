@@ -1,0 +1,240 @@
+<script lang="ts">
+  import { getPractice, gradeWord, type Grade, type SavedWord } from "./api";
+  import type { LiveChat } from "./stories.svelte";
+
+  let { chat, onclose }: { chat: LiveChat; onclose: () => void } = $props();
+
+  const grades: { grade: Grade; name: string }[] = [
+    { grade: "again", name: "Again" },
+    { grade: "hard", name: "Hard" },
+    { grade: "good", name: "Good" },
+    { grade: "easy", name: "Easy" },
+  ];
+
+  /** Undefined until they have been found. */
+  let cards = $state.raw<SavedWord[]>();
+  let error = $state("");
+
+  /** How many cards have been graded. */
+  let done = $state(0);
+  const card = $derived(cards?.[done]);
+  let answer = $state(false);
+  let shownAt = 0;
+  let saving = $state(false);
+  let gradeError = $state("");
+
+  async function load() {
+    error = "";
+    try {
+      ({ cards } = await getPractice(chat.id));
+      shownAt = performance.now();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+  load();
+
+  async function choose(grade: Grade) {
+    if (!card || !answer || saving) return;
+    saving = true;
+    try {
+      await gradeWord(card.simplified, grade, Math.round(performance.now() - shownAt));
+      done += 1;
+      answer = false;
+      gradeError = "";
+      shownAt = performance.now();
+    } catch (e) {
+      gradeError = String(e);
+    } finally {
+      saving = false;
+    }
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    // Holding a key down would otherwise go through one card after another.
+    if (event.repeat) {
+      if (event.key === "Enter" || event.key === " ") event.preventDefault();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const chosen = grades[Number(event.key) - 1];
+    if (chosen) choose(chosen.grade);
+  }
+
+  const focus = (node: HTMLElement) => node.focus();
+</script>
+
+<svelte:window {onkeydown} />
+
+<main>
+  <header>
+    <button onclick={onclose}>← Back to the story</button>
+    <h1 lang="zh-Hans">{chat.title}</h1>
+    {#if cards && card}
+      <span class="progress">{done + 1} of {cards.length}</span>
+    {/if}
+  </header>
+
+  <div class="middle">
+    {#if error}
+      <div class="error" role="alert">
+        <p>Couldn’t find the words to practise: {error}</p>
+        <button onclick={load}>Try again</button>
+      </div>
+    {:else if !cards}
+      <p class="muted" role="status">Finding the words to practise…</p>
+    {:else if card}
+      {#key done}
+        <section class="card" aria-label="Flashcard">
+          <h2 lang="zh-Hans">{card.simplified}</h2>
+          {#if answer}
+            <div class="answer" aria-live="polite">
+              <p class="pinyin" lang="zh-Latn-pinyin">{card.pinyin}</p>
+              <p>{card.meaning}</p>
+            </div>
+            <div class="grades" role="group" aria-label="How well did you remember it?">
+              {#each grades as { grade, name }, place (grade)}
+                <button
+                  aria-disabled={saving}
+                  title="{name} ({place + 1})"
+                  onclick={() => choose(grade)}
+                  {@attach (node) => {
+                    if (grade === "good") focus(node);
+                  }}>{name}</button>
+              {/each}
+            </div>
+            {#if gradeError}
+              <p class="error" role="alert">Couldn’t save the answer: {gradeError}</p>
+            {/if}
+          {:else}
+            <button class="primary" onclick={() => (answer = true)} {@attach focus}>
+              Show pinyin and meaning
+            </button>
+          {/if}
+        </section>
+      {/key}
+    {:else}
+      <div class="end" role="status">
+        {#if cards.length === 0}
+          <p>None of this chat’s words are up for review.</p>
+        {:else}
+          <p>Done. You practised {cards.length} {cards.length === 1 ? "word" : "words"}.</p>
+        {/if}
+      </div>
+    {/if}
+  </div>
+</main>
+
+<style>
+  main {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  header button {
+    flex: none;
+  }
+
+  h1 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: 1.125rem;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .progress,
+  .muted {
+    color: var(--muted);
+  }
+
+  .progress {
+    flex: none;
+  }
+
+  .middle {
+    display: grid;
+    padding: 1.5rem;
+    overflow-y: auto;
+  }
+
+  /* Centered by margins, so that a small window can scroll to all of it. */
+  .middle > * {
+    margin: auto;
+  }
+
+  /* The word stays in its place when the answer appears below it. */
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: min(32rem, 100%);
+    min-height: 22rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  h2 {
+    margin: 0 0 1.5rem;
+    font-size: clamp(3.5rem, 16cqi, 6rem);
+    font-weight: 500;
+    line-height: 1.2;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .answer {
+    margin-bottom: 1.5rem;
+  }
+
+  .pinyin {
+    margin-bottom: 0.25rem;
+    color: var(--accent);
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+
+  .grades {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .grades button {
+    padding-inline: 0.25rem;
+  }
+
+  .end {
+    text-align: center;
+  }
+
+  .error {
+    margin-top: 1rem;
+    color: var(--error);
+  }
+
+  div.error {
+    margin: auto;
+    max-width: 34rem;
+    overflow-wrap: anywhere;
+  }
+
+  div.error p {
+    margin-bottom: 0.5rem;
+  }
+</style>

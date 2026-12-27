@@ -60,6 +60,17 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 - **Grades may run high**, because the word was just read in context. That is accepted.
 - **Rare words may pile up**, because they mostly appear only when they are chosen. Whether that needs an answer will show once the app has been used for a while.
 
+### The flashcards
+
+"Mark practice", below the box for typing, replaces the chat with its flashcards until they are done or the user goes back to the story.
+
+- **Due words come before new ones**, and otherwise they are in the order of the chat, so that stopping early skips the least.
+- **An answer is saved as soon as it is given.** Stopping partway loses nothing, and practising the same chat again shows only what is up for review by then.
+- **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
+- **It needs the language data**, for splitting the text, and waits for the download if it isn't there yet.
+
+`Study` in `core` finds the words, and `Vocabulary` records the grades, with the time taken up to a minute.
+
 ### When a word is due
 
 `Scheduler` in `core` replays a word's graded reviews and says what state it is in, how well it is remembered and when it is due. Nothing of this is stored, so a changed setting applies to the whole history at once.

@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, Credits, DataState, Day, Dialect, Explanation, History, KeyStore,
-    LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider,
-    SavedOptions, ScheduledWord, Session, SpendingLog, Split, StoryOptions, StoryRequest, Study,
-    Summary, UpForReview, Vocabulary, credits, made_up_expenses, summarize,
+    ApiKey, Context, Credits, DataState, Day, Dialect, Explanation, Grade, History, KeyStore,
+    LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Practice,
+    Provider, SavedOptions, ScheduledWord, Session, SpendingLog, Split, StoryOptions, StoryRequest,
+    Study, Summary, UpForReview, Vocabulary, credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -217,6 +217,28 @@ fn log_lookup(
     vocabulary.log_lookup(word, session.message_id(chat, message));
 }
 
+#[tauri::command]
+async fn get_practice(
+    session: State<'_, Session>,
+    study: State<'_, Study>,
+    chat: Uuid,
+) -> Result<Practice, String> {
+    let texts = session.texts(chat).map_err(|e| e.to_string())?;
+    let practice = study.practice(&texts, Local::now()).await;
+    practice.map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn grade_word(
+    vocabulary: State<'_, Arc<Vocabulary>>,
+    word: String,
+    grade: Grade,
+    took_ms: u32,
+) -> Result<(), String> {
+    let graded = vocabulary.grade(&word, grade, took_ms, &Local::now());
+    graded.map_err(|e| e.to_string())
+}
+
 /// Blank for every word.
 #[tauri::command(async)]
 fn search_words(
@@ -410,6 +432,8 @@ pub fn run() {
             split_text,
             look_up,
             log_lookup,
+            get_practice,
+            grade_word,
             search_words,
             get_up_for_review,
             ignore_words,

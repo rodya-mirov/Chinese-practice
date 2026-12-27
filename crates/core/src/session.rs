@@ -250,6 +250,15 @@ impl Session {
         Ok(reply)
     }
 
+    /// Everything in a chat: the title, the story and every message.
+    pub fn texts(&self, chat: Uuid) -> Result<Vec<String>, SessionError> {
+        let live = self.live(chat)?;
+        let chat = live.chat.lock().unwrap();
+        let messages = chat.messages.iter().map(|message| message.text.clone());
+        let story = [chat.story.title.clone(), chat.story.text.clone()];
+        Ok(story.into_iter().chain(messages).collect())
+    }
+
     /// The id of a message in a chat, by its place after the story, or of the story itself.
     pub fn message_id(&self, chat: Uuid, place: Option<usize>) -> Option<Uuid> {
         let live = self.live(chat).ok()?;
