@@ -361,7 +361,7 @@ async fn records_the_cost_of_stories_and_replies() {
 async fn asks_for_and_records_the_given_model() {
     let server = serve(answer("here", "stop")).await;
     let (provider, log, _folder) = recording(server.uri());
-    let model = Model::ALL[1];
+    let model = Model::OTHERS[0];
     provider.reply(model, &standard(), &[]).await.unwrap();
     assert_eq!(sent(&server).await["model"], model.id);
     assert_eq!(log.expenses().unwrap()[0].model, model.id);

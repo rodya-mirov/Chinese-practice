@@ -6,7 +6,7 @@ Status: draft for review, 2026-12-24
 
 A desktop app that writes you a short Chinese story each day out of words you already know, then talks with you about it. It adds what flashcards lack: words in context, and a different context each time. An iPhone/iPad app follows later.
 
-**The basic loop:** you press "New story", read a 100–150 word story, and talk about it with the app. For now that conversation is mostly in English.
+**The basic loop:** you choose what kind of story you want, press "Write story", read a 100–150 word story, and talk about it with the app. For now that conversation is mostly in English.
 
 We build that loop with canned text first, then connect a real model, then make it use your vocabulary. The [milestones](#milestones) give the order. This document describes where those milestones lead, so much of it isn't built in the first one.
 
@@ -203,7 +203,7 @@ The UI has a small set of tests that run its screens against a fake backend. The
 
 A `Session` in `core` holds the chats in use, so the UI only sends new messages. It lists all the saved ones by the day they started, in the computer's time zone, and reads one from disk when it is opened. Opening a chat changes nothing about it, and continuing one doesn't move it in the list. Every request names its chat, so a late reply is always saved to the one it belongs to. A message that got no reply stays last in its chat until it is retried or taken back, and nothing else can be sent there meanwhile. Retrying while a reply is on its way waits for that one instead of asking twice.
 
-The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2.6 adds commands to retry a message, take one back, and list and open chats. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
+The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2.6 adds commands to retry a message, take one back, and list and open chats. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. Milestone 2.7 adds commands to read and save the story options. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -344,7 +344,7 @@ GitHub issues and milestones are enough. A project board would be one more thing
 GitHub holds the current issues. This is the overview.
 
 1. **Hello world.** The app opens to "Get story" and "Quit". "Get story" opens the chat with one of about 10 hardcoded Chinese stories, chosen at random. You can type, and it answers with more canned text. No AI, no database.
-2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
+2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default (Sonnet 5.6 since milestone 2.7). Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
    **2.5. Understanding the text.** Split Chinese text into words, look up each word's pinyin and meanings, and let the reader see them in [study mode](#study-mode). Later milestones build on this.
    **2.6. Story history.** Keep [every story and its conversation](#history). A sidebar lists past chats by day, and any of them can be reopened and continued.
    **2.7. Story creation options.** Choose what kind of story to get, starting with standard Mandarin or 东北 dialect. The [prompts](#what-the-model-is-asked-for-in-milestone-2) move into template files first.

@@ -131,7 +131,7 @@ async fn saves_the_story_and_each_exchange() {
         .await
         .unwrap();
     assert_eq!(chat.story.title, "title 1");
-    let second = Model::ALL[1];
+    let second = Model::OTHERS[0];
     setup.session.choose_model(second.id).unwrap();
     let reply = setup.session.send_message(chat.id, "你好".into()).await;
     assert_eq!(reply.unwrap(), "re: 你好");
@@ -200,7 +200,7 @@ async fn a_model_chosen_during_the_wait_is_not_credited() {
     let Setup {
         session, script, ..
     } = &setup;
-    let [first, second] = [Model::ALL[0], Model::ALL[1]];
+    let [first, second] = Model::OTHERS;
     script.hold_stories.store(true, Ordering::Relaxed);
     script.hold_replies.store(true, Ordering::Relaxed);
 
@@ -242,10 +242,13 @@ async fn retrying_adds_no_duplicate_and_uses_the_model_chosen_now() {
     assert!(matches!(another, Err(SessionError::Unanswered)));
 
     script.failing.store(false, Ordering::Relaxed);
-    session.choose_model(Model::ALL[1].id).unwrap();
+    session.choose_model(Model::OTHERS[0].id).unwrap();
     assert_eq!(session.retry(chat).await.unwrap(), "re: 你好");
     assert_eq!(setup.saved_messages(chat), [user("你好"), app("re: 你好")]);
-    assert_eq!(script.models.lock().unwrap().last(), Some(&Model::ALL[1]));
+    assert_eq!(
+        script.models.lock().unwrap().last(),
+        Some(&Model::OTHERS[0])
+    );
 }
 
 #[tokio::test]

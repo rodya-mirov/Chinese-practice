@@ -27,6 +27,11 @@ impl Model {
     /// The one in use whenever the app starts.
     pub const DEFAULT: Self = Self::ALL[1];
 
+    /// Two that aren't the default, so that a test notices when the default is used instead of the
+    /// model that was chosen.
+    #[cfg(test)]
+    pub(crate) const OTHERS: [Self; 2] = [Self::ALL[0], Self::ALL[2]];
+
     const fn new(id: &'static str, name: &'static str) -> Self {
         Self { id, name }
     }
@@ -45,6 +50,12 @@ mod tests {
     #[test]
     fn the_default_is_sonnet() {
         assert_eq!(Model::DEFAULT.id, "anthropic/claude-sonnet-5.6");
+    }
+
+    #[test]
+    fn the_others_are_not_the_default() {
+        assert!(!Model::OTHERS.contains(&Model::DEFAULT));
+        assert_ne!(Model::OTHERS[0], Model::OTHERS[1]);
     }
 
     #[test]
