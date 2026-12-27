@@ -5,16 +5,21 @@
 //!
 //! For a story in dialect, name it: `-- dongbei`
 
-use chinese_practice_core::{Dialect, Message, Sender, StoryOptions, prompts};
+use chinese_practice_core::{Dialect, Message, Sender, StoryOptions, StoryRequest, prompts};
 
 fn main() {
     let dialect = std::env::args().nth(1).map_or(Dialect::Standard, |id| {
         Dialect::find(&id).expect("the argument is a dialect")
     });
-    let options = StoryOptions { dialect };
+    let options = StoryOptions {
+        dialect,
+        ..StoryOptions::default()
+    };
+    let words = ["(a word to practise)", "(another)"].map(String::from);
+    let request = StoryRequest::new(options.clone(), words.into());
 
     println!("# A new story");
-    print(&prompts::for_story(&options));
+    print(&prompts::for_story(&request));
     section(
         "description of the answer’s title",
         &prompts::title_description(),

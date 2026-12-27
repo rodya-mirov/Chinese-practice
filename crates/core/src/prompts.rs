@@ -9,7 +9,7 @@
 
 use serde::Serialize;
 
-use crate::{Dialect, Sender, StoryOptions};
+use crate::{Dialect, Sender, StoryOptions, StoryRequest};
 
 const SYSTEM: &str = include_str!("prompts/system.txt");
 const PREMISE: &str = include_str!("prompts/premise.txt");
@@ -26,6 +26,8 @@ struct Wording {
     /// Written for each dialect by itself. When 东北话 was only a paragraph added to the standard
     /// request, the stories read like standard Mandarin with some words replaced.
     story_request: &'static str,
+    /// Asks for the words to practise, if there are any.
+    review_words: &'static str,
     /// How to write Chinese in the conversation, as an item of the system prompt's list.
     conversation: &'static str,
 }
@@ -34,10 +36,12 @@ fn wording(dialect: Dialect) -> Wording {
     match dialect {
         Dialect::Standard => Wording {
             story_request: include_str!("prompts/standard/story-request.txt"),
+            review_words: include_str!("prompts/standard/review-words.txt"),
             conversation: include_str!("prompts/standard/conversation.txt"),
         },
         Dialect::Dongbei => Wording {
             story_request: include_str!("prompts/dongbei/story-request.txt"),
+            review_words: include_str!("prompts/dongbei/review-words.txt"),
             conversation: include_str!("prompts/dongbei/conversation.txt"),
         },
     }
@@ -57,26 +61,52 @@ impl Message {
     }
 }
 
-/// Asks for a new story, with a random premise. Without one, nearly every story is about a
-/// grandparent or a pet.
-pub fn for_story(options: &StoryOptions) -> Vec<Message> {
-    let premise = fill(
-        PREMISE,
-        &[
-            ("person", pick(PEOPLE)),
-            ("place", pick(PLACES)),
-            ("situation", pick(SITUATIONS)),
-        ],
-    );
-    let mut messages = opening(options);
-    let request = &mut messages[1].content;
-    *request = format!("{request}\n\n{premise}");
+/// What a story is about. Without one, nearly every story is about a grandparent or a pet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Premise {
+    person: &'static str,
+    place: &'static str,
+    situation: &'static str,
+}
+
+impl Premise {
+    pub fn random() -> Self {
+        Self {
+            person: pick(PEOPLE),
+            place: pick(PLACES),
+            situation: pick(SITUATIONS),
+        }
+    }
+}
+
+/// Asks for a new story.
+pub fn for_story(request: &StoryRequest) -> Vec<Message> {
+    let mut messages = opening(&request.options);
+    let text = &mut messages[1].content;
+    if !request.words.is_empty() {
+        let words = request.words.join("、");
+        let template = wording(request.options.dialect).review_words;
+        text.push_str("\n\n");
+        text.push_str(&fill(template, &[("words", &words)]));
+    }
+    let Premise {
+        person,
+        place,
+        situation,
+    } = request.premise;
+    let values = [
+        ("person", person),
+        ("place", place),
+        ("situation", situation),
+    ];
+    text.push_str("\n\n");
+    text.push_str(&fill(PREMISE, &values));
     messages
 }
 
 /// Asks for the next reply. `history` starts with the story and ends with the user's newest
-/// message. The request for the story is replayed in front of it, without the premise, so `options`
-/// have to be those that the story was written with.
+/// message. The request for the story is replayed in front of it, without the premise and the words
+/// to practise, so `options` have to be those that the story was written with.
 pub fn for_reply(options: &StoryOptions, history: &[crate::Message]) -> Vec<Message> {
     let mut messages = opening(options);
     messages.extend(history.iter().map(|message| {

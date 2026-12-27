@@ -39,10 +39,10 @@ async fn main() {
     for model in models {
         for _ in 0..count {
             let provider = provider.clone();
-            let options = options.clone();
+            let request = options.clone().into();
             stories.spawn(async move {
                 let start = Instant::now();
-                let story = provider.story(model, &options).await;
+                let story = provider.story(model, &request).await;
                 (model.name, story, start.elapsed().as_secs_f32())
             });
         }

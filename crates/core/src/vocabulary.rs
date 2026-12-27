@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::StoryOptions;
 use crate::database::{self, OpenError};
 use crate::schedule::{Schedule, ScheduleSettings, Scheduler, State};
 
@@ -269,6 +270,35 @@ impl Vocabulary {
         now: &DateTime<Tz>,
     ) -> Result<Vec<ScheduledWord>, VocabularyError> {
         Ok(search::search(self.schedule(now)?, query))
+    }
+
+    /// Words for a new story to practise, at most this many: first those last graded "again", then
+    /// other due ones, starting with the one closest to being forgotten, then new ones.
+    ///
+    /// A failure is only logged, because a story without them is better than none.
+    pub fn for_story<Tz: TimeZone>(&self, count: usize, now: &DateTime<Tz>) -> Vec<String> {
+        let count = count.min(StoryOptions::MOST_REVIEW_WORDS);
+        if count == 0 {
+            return Vec::new();
+        }
+        let mut words = self.schedule(now).unwrap_or_else(|error| {
+            log::warn!("The story has no words to practise. {error}");
+            Vec::new()
+        });
+        words.retain(|word| word.up);
+        // The new ones stay in the order they were added.
+        words.sort_by(|a, b| {
+            let rank = |word: &ScheduledWord| match word.schedule.last_grade {
+                Some(Grade::Again) => 0,
+                Some(_) => 1,
+                None => 2,
+            };
+            let recall = |word: &ScheduledWord| word.schedule.recall.unwrap_or(1.0);
+            let closest = || recall(a).total_cmp(&recall(b));
+            rank(a).cmp(&rank(b)).then_with(closest)
+        });
+        let chosen = words.into_iter().take(count);
+        chosen.map(|word| word.word.simplified).collect()
     }
 
     /// How much there is to practise.

@@ -3,7 +3,10 @@ use std::collections::HashSet;
 use super::*;
 
 fn options(dialect: Dialect) -> StoryOptions {
-    StoryOptions { dialect }
+    StoryOptions {
+        dialect,
+        ..StoryOptions::default()
+    }
 }
 
 /// The system prompt and the story request, without a premise.
@@ -24,7 +27,8 @@ fn assert_finished(text: &str) {
 fn every_prompt_is_filled_in() {
     for &dialect in Dialect::ALL {
         let options = options(dialect);
-        let all = for_story(&options)
+        let request = StoryRequest::new(options.clone(), vec!["猫".into()]);
+        let all = for_story(&request)
             .into_iter()
             .chain(for_reply(&options, &[]));
         for message in all {
@@ -37,7 +41,7 @@ fn every_prompt_is_filled_in() {
 
 #[test]
 fn a_story_request_ends_with_a_premise_from_the_lists() {
-    let messages = for_story(&options(Dialect::Dongbei));
+    let messages = for_story(&options(Dialect::Dongbei).into());
     let [first, asked] = opening_in(Dialect::Dongbei);
     let [system, request] = messages.as_slice() else {
         panic!("there are {} messages", messages.len());
@@ -51,6 +55,24 @@ fn a_story_request_ends_with_a_premise_from_the_lists() {
         .unwrap();
     for list in [PEOPLE, PLACES, SITUATIONS] {
         assert!(list.lines().any(|option| premise.contains(option)));
+    }
+}
+
+#[test]
+fn words_to_practise_come_between_the_request_and_the_premise() {
+    for &dialect in Dialect::ALL {
+        let without = StoryRequest::from(options(dialect));
+        let with = StoryRequest {
+            words: vec!["猫".into(), "打电话".into()],
+            ..without.clone()
+        };
+        let [without, with] = [without, with].map(|request| for_story(&request));
+        assert_eq!(with[0], without[0]);
+        let [_, asked] = opening_in(dialect);
+        let premise = without[1].content.strip_prefix(asked.as_str()).unwrap();
+        let words = with[1].content.strip_prefix(asked.as_str()).unwrap();
+        let words = words.strip_suffix(premise).unwrap();
+        assert!(words.contains("猫、打电话"), "{words}");
     }
 }
 

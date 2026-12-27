@@ -86,6 +86,28 @@ impl Study {
         Ok(tools.split(text, &saved.unwrap_or_default()))
     }
 
+    /// How often each of these words is in a text, in the same order.
+    pub async fn count(&self, words: &[String], text: &str) -> Result<Vec<usize>, StudyError> {
+        let parts = self.split(text).await?;
+        let uses = |word: &String| parts.iter().filter(|part| part.text == *word).count();
+        Ok(words.iter().map(uses).collect())
+    }
+
+    /// Writes to the log how often a story uses the words it was asked for.
+    pub async fn log_uses(&self, words: &[String], text: &str) {
+        if words.is_empty() {
+            return;
+        }
+        match self.count(words, text).await {
+            Ok(uses) => {
+                let uses = words.iter().zip(uses);
+                let uses: Vec<_> = uses.map(|(word, n)| format!("{word} {n}×")).collect();
+                log::info!("words to practise in the story: {}", uses.join(", "));
+            }
+            Err(error) => log::warn!("The words to practise weren’t counted: {error}"),
+        }
+    }
+
     /// Takes a simplified word.
     pub async fn explain(&self, word: &str) -> Result<Explanation, StudyError> {
         let tools = self.tools().await?;
@@ -345,6 +367,11 @@ T恤 T恤 [T xu4] /T-shirt/
         );
         assert_eq!(study.explain("谢谢").await.unwrap().saved, Some(true));
         assert_eq!(study.explain("电脑").await.unwrap().saved, Some(false));
+
+        let asked = ["谢谢", "脑", "长电", "长"].map(String::from);
+        let uses = study.count(&asked, "谢谢，电脑，长电，长，谢谢！").await;
+        // 电脑 isn't a use of 脑.
+        assert_eq!(uses.unwrap(), [2, 0, 1, 1]);
 
         // Added while the app is open, one of them only known to the vocabulary.
         vocabulary.add_words(&[word("电脑"), word("脑长")]).unwrap();

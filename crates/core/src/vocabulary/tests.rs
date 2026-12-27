@@ -463,3 +463,50 @@ fn a_word_that_is_found_says_when_it_is_due() {
     assert_eq!(json["state"], "review");
     assert_eq!(json["due"], "2027-01-09T04:00:00Z");
 }
+
+#[test]
+fn a_story_practises_the_most_urgent_words_first() {
+    let (_folder, vocabulary) = temporary();
+    let mut words = ["新", "又新", "等", "早", "忘", "久"].map(word);
+    vocabulary.add_words(&words).unwrap();
+    words[0].simplified = "不".into();
+    words[0].ignored = true;
+    vocabulary.add_words(&words[..1]).unwrap();
+    for (word, at, grade) in [
+        // Both due, and the second one for much longer.
+        ("早", "2027-02-20T12:00:00Z", Grade::Easy),
+        ("久", "2027-01-01T12:00:00Z", Grade::Easy),
+        ("忘", "2027-03-01T11:00:00Z", Grade::Again),
+        ("等", "2027-03-01T11:00:00Z", Grade::Easy),
+    ] {
+        vocabulary
+            .add_review(&graded(word, at, Some(grade)))
+            .unwrap();
+    }
+    let now: DateTime<Utc> = "2027-03-01T12:00:00Z".parse().unwrap();
+    assert_eq!(
+        vocabulary.for_story(10, &now),
+        ["忘", "久", "早", "新", "又新"]
+    );
+    assert_eq!(vocabulary.for_story(2, &now), ["忘", "久"]);
+    assert!(vocabulary.for_story(0, &now).is_empty());
+}
+
+#[test]
+fn a_story_never_gets_more_than_the_most_words() {
+    let (_folder, vocabulary) = temporary();
+    let words: Vec<_> = (0..30).map(|n| word(&n.to_string())).collect();
+    vocabulary.add_words(&words).unwrap();
+    assert_eq!(vocabulary.for_story(99, &Utc::now()).len(), 10);
+}
+
+#[test]
+fn a_story_has_no_words_if_the_vocabulary_cannot_be_read() {
+    let folder = tempfile::tempdir().unwrap();
+    // A folder can't be opened as a file.
+    assert!(
+        Vocabulary::new(folder.path())
+            .for_story(5, &Utc::now())
+            .is_empty()
+    );
+}

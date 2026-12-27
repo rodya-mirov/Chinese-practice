@@ -44,7 +44,7 @@ async fn main() {
             let start = Instant::now();
             let options = StoryOptions::default();
             let result = async {
-                let story = provider.story(model, &options).await?;
+                let story = provider.story(model, &options.clone().into()).await?;
                 let message = |sender, text| Message { sender, text };
                 let history = [
                     message(Sender::App, format!("{}\n\n{}", story.title, story.text)),

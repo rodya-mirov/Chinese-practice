@@ -33,6 +33,8 @@ export const getStory = (options: StoryOptions) => invoke<Chat>("get_story", { o
 export interface StoryOptions {
   /** The id of one of the dialects. */
   dialect: string;
+  /** How many words to practise the story is asked to use. */
+  review_words: number;
 }
 
 export interface Dialect {
@@ -42,7 +44,9 @@ export interface Dialect {
 
 /** `chosen` is what was saved last. */
 export const getStoryOptions = () =>
-  invoke<{ dialects: Dialect[]; chosen: StoryOptions }>("get_story_options");
+  invoke<{ dialects: Dialect[]; most_review_words: number; chosen: StoryOptions }>(
+    "get_story_options",
+  );
 /** Remembers them, also after the app is quit. */
 export const saveStoryOptions = (options: StoryOptions) =>
   invoke("save_story_options", { options });

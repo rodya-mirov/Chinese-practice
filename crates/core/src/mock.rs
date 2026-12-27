@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-use crate::{Dialect, Message, Model, Provider, ProviderError, Story, StoryOptions};
+use crate::{Dialect, Message, Model, Provider, ProviderError, Story, StoryOptions, StoryRequest};
 use canned::{DONGBEI_STORIES, REPLIES, STORIES};
 pub use expenses::made_up_expenses;
 
@@ -49,11 +49,11 @@ impl MockProvider {
 
 #[async_trait]
 impl Provider for MockProvider {
-    async fn story(&self, _model: Model, options: &StoryOptions) -> Result<Story, ProviderError> {
+    async fn story(&self, _model: Model, request: &StoryRequest) -> Result<Story, ProviderError> {
         self.respond().await?;
         // Chosen after the wait, so "last" means the last story actually returned.
         let mut last = self.last_story.lock().unwrap();
-        let stories = match options.dialect {
+        let stories = match request.options.dialect {
             Dialect::Standard => STORIES,
             Dialect::Dongbei => DONGBEI_STORIES,
         };
@@ -107,12 +107,12 @@ mod tests {
     async fn never_repeats_a_story_immediately() {
         let mock = instant();
         let mut previous = mock
-            .story(Model::DEFAULT, &StoryOptions::default())
+            .story(Model::DEFAULT, &StoryOptions::default().into())
             .await
             .unwrap();
         for _ in 0..500 {
             let story = mock
-                .story(Model::DEFAULT, &StoryOptions::default())
+                .story(Model::DEFAULT, &StoryOptions::default().into())
                 .await
                 .unwrap();
             assert_ne!(story, previous);
@@ -125,7 +125,9 @@ mod tests {
         let mock = instant();
         let dongbei = StoryOptions {
             dialect: Dialect::Dongbei,
-        };
+            ..StoryOptions::default()
+        }
+        .into();
         let mut previous = None;
         for _ in 0..50 {
             let story = mock.story(Model::DEFAULT, &dongbei).await.unwrap();
@@ -152,7 +154,7 @@ mod tests {
         let mock = MockProvider::new(MockProvider::DEFAULT_DELAY, None);
 
         let start = Instant::now();
-        mock.story(Model::DEFAULT, &StoryOptions::default())
+        mock.story(Model::DEFAULT, &StoryOptions::default().into())
             .await
             .unwrap();
         assert!(start.elapsed() >= MockProvider::DEFAULT_DELAY);
@@ -179,7 +181,7 @@ mod tests {
 
         let mock = MockProvider::new(Duration::ZERO, NonZeroU32::new(1));
         assert!(
-            mock.story(Model::DEFAULT, &StoryOptions::default())
+            mock.story(Model::DEFAULT, &StoryOptions::default().into())
                 .await
                 .is_err()
         );
