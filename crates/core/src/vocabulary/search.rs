@@ -6,6 +6,9 @@ use crate::pinyin::without_tones;
 /// The words that match, with exact matches first. Otherwise they stay in the order they were in.
 /// A blank query matches everything.
 pub(super) fn search(words: Vec<Word>, query: &str) -> Vec<Word> {
+    if query.trim().is_empty() {
+        return words;
+    }
     let query = Query::new(query);
     let mut found: Vec<_> = words
         .into_iter()
@@ -163,6 +166,12 @@ mod tests {
     fn a_blank_query_finds_everything_in_order() {
         assert_eq!(find(" \u{3000}").len(), 9);
         assert_eq!(find("")[..2], ["教育", "孩子"]);
+    }
+
+    #[test]
+    fn a_blank_query_keeps_the_order_of_incomplete_words_too() {
+        let words = vec![word("一", "一", "yī", "one"), word("二", "", "", "")];
+        assert_eq!(search(words.clone(), " "), words);
     }
 
     #[test]

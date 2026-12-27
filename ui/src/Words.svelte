@@ -18,8 +18,12 @@
   const words = $derived(onlyIgnored ? found?.filter((word) => word.ignored) : found);
   let drawn = $state(STEP);
 
-  let selected = $state.raw(new Set<string>());
-  const allSelected = $derived(!!words?.length && words.every((w) => selected.has(w.simplified)));
+  let ticked = $state.raw(new Set<string>());
+  // Only what is in the list, which can change after something was ticked.
+  const selected = $derived(
+    new Set(words?.map((word) => word.simplified).filter((word) => ticked.has(word))),
+  );
+  const allSelected = $derived(!!words?.length && selected.size === words.length);
 
   let picked = $state<string>();
   const shown = $derived(found?.find((word) => word.simplified === picked));
@@ -48,9 +52,9 @@
     search(query);
   });
 
-  /** Back to the top. Nothing stays selected, or words that aren't in the list could be ignored. */
+  /** Back to the top, with nothing selected. */
   function restart() {
-    selected = new Set();
+    ticked = new Set();
     drawn = STEP;
     list?.scrollTo?.({ top: 0 });
   }
@@ -63,11 +67,11 @@
   function toggle(word: string) {
     const next = new Set(selected);
     if (!next.delete(word)) next.add(word);
-    selected = next;
+    ticked = next;
   }
 
   const toggleAll = () =>
-    (selected = new Set(allSelected ? [] : words?.map((word) => word.simplified)));
+    (ticked = new Set(allSelected ? [] : words?.map((word) => word.simplified)));
 
   /** Returns whether it worked. */
   async function ignore(which: string[], ignored: boolean) {
@@ -78,7 +82,8 @@
       const changed = await ignoreWords(which, ignored);
       const now = new Set(changed);
       found = found?.map((word) => (now.has(word.simplified) ? { ...word, ignored } : word));
-      change = { words: changed, ignored };
+      // Otherwise the change before can still be taken back.
+      if (changed.length > 0) change = { words: changed, ignored };
       changeError = "";
       // A search that was already on its way may have missed the change.
       search(query);
@@ -92,7 +97,7 @@
   }
 
   async function ignoreSelected(ignored: boolean) {
-    if (await ignore([...selected], ignored)) selected = new Set();
+    if (await ignore([...selected], ignored)) ticked = new Set();
   }
 
   async function undo() {
@@ -163,7 +168,7 @@
             {change.ignored ? "Ignored" : "Stopped ignoring"} {count(change.words.length)}.
           {/if}
         </span>
-        {#if change && change.words.length > 0}
+        {#if change}
           <button disabled={changing} onclick={undo}>Undo</button>
         {/if}
       </div>
