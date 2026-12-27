@@ -1,0 +1,206 @@
+use super::*;
+
+use tempfile::TempDir;
+
+fn temporary() -> (TempDir, Vocabulary) {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("not made yet").join("words.sqlite");
+    (folder, Vocabulary::new(path))
+}
+
+fn word(simplified: &str) -> Word {
+    Word {
+        simplified: simplified.into(),
+        traditional: simplified.into(),
+        pinyin: "pīnyīn".into(),
+        meaning: "meaning".into(),
+        ignored: false,
+    }
+}
+
+fn review(word: &str, at: &str) -> Review {
+    Review {
+        id: Uuid::new_v4(),
+        word: word.into(),
+        at: at.parse().unwrap(),
+        grade: Some(Grade::Good),
+        kind: ReviewKind::Review,
+        interval_before: Some(86_400),
+        interval_after: Some(3 * 86_400),
+        ease: Some(2.5),
+        took_ms: Some(4_200),
+    }
+}
+
+fn event(word: &str, at: &str, kind: EventKind) -> WordEvent {
+    WordEvent {
+        id: Uuid::new_v4(),
+        word: word.into(),
+        at: at.parse().unwrap(),
+        message: Some(Uuid::new_v4()),
+        kind,
+    }
+}
+
+#[test]
+fn starts_empty_and_creates_the_file() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary.prepare();
+    assert!(vocabulary.path.exists());
+    assert_eq!(vocabulary.words().unwrap(), []);
+    assert_eq!(vocabulary.word("做").unwrap(), None);
+}
+
+#[test]
+fn keeps_words_in_order_after_reopening() {
+    let (_folder, vocabulary) = temporary();
+    let ignored = Word {
+        traditional: "愛".into(),
+        ignored: true,
+        ..word("爱")
+    };
+    let words = [word("做"), ignored, word("八")];
+    assert_eq!(vocabulary.add_words("HSK 1", &words).unwrap(), 3);
+    let again = Vocabulary::new(&vocabulary.path);
+    let kept: Vec<Word> = again.words().unwrap().into_iter().map(|w| w.word).collect();
+    assert_eq!(kept, words);
+    assert_eq!(again.word("爱").unwrap().as_ref(), Some(&words[1]));
+}
+
+#[test]
+fn a_word_in_two_lists_is_one_word_and_keeps_its_details() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary
+        .add_words("HSK 1", &[word("猫"), word("做")])
+        .unwrap();
+    let other = Word {
+        meaning: "something else".into(),
+        ..word("猫")
+    };
+    let animals = [other, word("马")];
+    assert_eq!(vocabulary.add_words("Animals", &animals).unwrap(), 1);
+    assert_eq!(vocabulary.add_words("Animals", &animals).unwrap(), 0);
+    let listed = |word, lists: &[&str]| ListedWord {
+        word,
+        lists: lists.iter().map(|&list| list.into()).collect(),
+    };
+    assert_eq!(
+        vocabulary.words().unwrap(),
+        [
+            listed(word("猫"), &["HSK 1", "Animals"]),
+            listed(word("做"), &["HSK 1"]),
+            listed(word("马"), &["Animals"]),
+        ]
+    );
+}
+
+#[test]
+fn adds_all_of_the_words_or_none() {
+    let (_folder, vocabulary) = temporary();
+    assert!(
+        vocabulary
+            .add_words("HSK 1", &[word("做"), word("")])
+            .is_err()
+    );
+    assert_eq!(vocabulary.words().unwrap(), []);
+}
+
+#[test]
+fn keeps_reviews_by_word_in_order_of_time() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary
+        .add_words("HSK 1", &[word("做"), word("八")])
+        .unwrap();
+    let later = review("做", "2026-12-27T10:00:00.250Z");
+    let earlier = Review {
+        grade: None,
+        kind: ReviewKind::Manual,
+        interval_before: None,
+        interval_after: None,
+        ease: None,
+        took_ms: None,
+        ..review("做", "2026-12-27T10:00:00Z")
+    };
+    for review in [&later, &earlier, &review("八", "2026-12-27T10:00:00Z")] {
+        vocabulary.add_review(review).unwrap();
+    }
+    assert_eq!(vocabulary.reviews("做").unwrap(), [earlier, later]);
+}
+
+#[test]
+fn every_grade_and_kind_comes_back() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary.add_words("HSK 1", &[word("做")]).unwrap();
+    let mut reviews = Vec::new();
+    for (minute, (&grade, &kind)) in Grade::ALL.iter().zip(ReviewKind::ALL).enumerate() {
+        reviews.push(Review {
+            grade: Some(grade),
+            kind,
+            ..review("做", &format!("2026-12-27T10:0{minute}:00Z"))
+        });
+        vocabulary.add_review(&reviews[minute]).unwrap();
+    }
+    assert_eq!(reviews.len(), 4);
+    assert_eq!(vocabulary.reviews("做").unwrap(), reviews);
+}
+
+#[test]
+fn the_same_review_or_event_counts_once() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary.add_words("HSK 1", &[word("做")]).unwrap();
+    let review = review("做", "2026-12-27T10:00:00Z");
+    let event = event("做", "2026-12-27T10:00:00Z", EventKind::Seen);
+    for _ in 0..2 {
+        vocabulary.add_review(&review).unwrap();
+        vocabulary.add_event(&event).unwrap();
+    }
+    assert_eq!(vocabulary.reviews("做").unwrap(), [review]);
+    assert_eq!(vocabulary.events("做").unwrap(), [event]);
+}
+
+#[test]
+fn only_known_words_can_be_reviewed_but_any_word_has_events() {
+    let (_folder, vocabulary) = temporary();
+    let at = "2026-12-27T10:00:00Z";
+    assert!(vocabulary.add_review(&review("瞅", at)).is_err());
+    let events = [
+        event("瞅", at, EventKind::Seen),
+        event("瞅", "2026-12-27T10:01:00Z", EventKind::LookedUp),
+        WordEvent {
+            message: None,
+            ..event("瞅", "2026-12-27T10:02:00Z", EventKind::Used)
+        },
+    ];
+    for event in events.iter().rev() {
+        vocabulary.add_event(event).unwrap();
+    }
+    assert_eq!(vocabulary.events("瞅").unwrap(), events);
+}
+
+#[test]
+fn leaves_a_newer_file_alone() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("words.sqlite");
+    let db = Connection::open(&path).unwrap();
+    db.pragma_update(None, "user_version", MIGRATIONS.len() as u32 + 1)
+        .unwrap();
+    drop(db);
+    let before = std::fs::read(&path).unwrap();
+    let vocabulary = Vocabulary::new(&path);
+    vocabulary.prepare();
+    let added = vocabulary.add_words("HSK 1", &[word("做")]);
+    assert!(matches!(added, Err(VocabularyError::TooNew)));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
+fn two_windows_can_create_it_at_once() {
+    let (_folder, vocabulary) = temporary();
+    std::thread::scope(|scope| {
+        for name in ["一", "二", "三", "四", "五", "六", "七", "八"] {
+            let vocabulary = &vocabulary;
+            scope.spawn(move || vocabulary.add_words("HSK 1", &[word(name)]).unwrap());
+        }
+    });
+    assert_eq!(vocabulary.words().unwrap().len(), 8);
+}

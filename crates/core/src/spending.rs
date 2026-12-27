@@ -5,7 +5,9 @@ mod summary;
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, params};
+
+use crate::database::{self, OpenError};
 
 pub use summary::{Bar, Period, Series, Split, Summary, Totals, summarize};
 
@@ -62,14 +64,24 @@ pub struct Expense {
 #[derive(Debug, thiserror::Error)]
 pub enum SpendingError {
     #[error("Couldn’t open the spending record: {0}")]
-    Folder(#[from] std::io::Error),
+    Folder(std::io::Error),
     #[error("Couldn’t use the spending record: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("The spending record was made by a newer version of this app.")]
     TooNew,
 }
 
-/// Each one takes the database from the version before it to the next. Only ever add to the end.
+impl From<OpenError> for SpendingError {
+    fn from(error: OpenError) -> Self {
+        match error {
+            OpenError::Folder(error) => Self::Folder(error),
+            OpenError::Database(error) => Self::Database(error),
+            OpenError::TooNew => Self::TooNew,
+        }
+    }
+}
+
+/// Only ever add to the end.
 const MIGRATIONS: &[&str] = &[
     "CREATE TABLE expenses (
         id INTEGER PRIMARY KEY,
@@ -119,22 +131,7 @@ impl SpendingLog {
     }
 
     fn open(&self) -> Result<Connection, SpendingError> {
-        if let Some(folder) = self.path.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        let mut db = Connection::open(&self.path)?;
-        // Takes the write lock first, so that two windows can't both create the table.
-        let update = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let version: u32 = update.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        let missing = MIGRATIONS
-            .get(version as usize..)
-            .ok_or(SpendingError::TooNew)?;
-        for (migration, number) in missing.iter().zip(version + 1..) {
-            update.execute_batch(migration)?;
-            update.pragma_update(None, "user_version", number)?;
-        }
-        update.commit()?;
-        Ok(db)
+        Ok(database::open(&self.path, MIGRATIONS)?)
     }
 }
 

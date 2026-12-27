@@ -43,6 +43,8 @@ SQLite, except for the [history](#history) of chats. The [spending record](#spen
 
 **Vocabulary databases are swappable.** A database is one self-contained file, and the app opens whichever path it is given. The default is in the app's data directory. No vocabulary lives anywhere else, so switching files switches everything about your words. Stories and conversations are kept apart from it, so switching doesn't hide them.
 
+The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a different file to use. With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, it is `vocabulary-test.sqlite` instead, so tests can't touch the real words.
+
 **Databases never go in git.** The GitHub repo is public. `.gitignore` covers database files, Anki exports, and a `data/` folder for local copies.
 
 | Table | Holds |
@@ -51,7 +53,7 @@ SQLite, except for the [history](#history) of chats. The [spending record](#spen
 | `lists`, `list_words` | Where words come from, such as an HSK level or an Anki deck. A word can be in several |
 | `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
-| `settings` | What the scheduler needs: its parameters, the recall rate to aim for, and the hour a new day starts |
+| `settings` | What the scheduler needs: its parameters, the recall rate to aim for, and the hour a new day starts. Added with the scheduler, in milestone 4 |
 
 **Strength is calculated, not stored.** It comes from the logs, so a better rule can be applied to the full history later. "Recently used" is a query over the log too, not a separate counter that could drift.
 
