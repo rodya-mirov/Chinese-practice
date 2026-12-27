@@ -12,7 +12,6 @@ use serde::Serialize;
 use crate::{Dialect, Sender, StoryOptions};
 
 const SYSTEM: &str = include_str!("prompts/system.txt");
-const STORY_REQUEST: &str = include_str!("prompts/story-request.txt");
 const PREMISE: &str = include_str!("prompts/premise.txt");
 const TITLE_DESCRIPTION: &str = include_str!("prompts/story-title.txt");
 const TEXT_DESCRIPTION: &str = include_str!("prompts/story-text.txt");
@@ -22,10 +21,11 @@ const PEOPLE: &str = include_str!("prompts/people.txt");
 const PLACES: &str = include_str!("prompts/places.txt");
 const SITUATIONS: &str = include_str!("prompts/situations.txt");
 
-/// What a dialect adds to the prompts.
+/// The parts of the prompts that depend on the dialect.
 struct Wording {
-    /// A paragraph of the story request. Empty if it needs nothing more.
-    story: &'static str,
+    /// Written for each dialect by itself. When 东北话 was only a paragraph added to the standard
+    /// request, the stories read like standard Mandarin with some words replaced.
+    story_request: &'static str,
     /// How to write Chinese in the conversation, as an item of the system prompt's list.
     conversation: &'static str,
 }
@@ -33,11 +33,11 @@ struct Wording {
 fn wording(dialect: Dialect) -> Wording {
     match dialect {
         Dialect::Standard => Wording {
-            story: "",
+            story_request: include_str!("prompts/standard/story-request.txt"),
             conversation: include_str!("prompts/standard/conversation.txt"),
         },
         Dialect::Dongbei => Wording {
-            story: include_str!("prompts/dongbei/story.txt"),
+            story_request: include_str!("prompts/dongbei/story-request.txt"),
             conversation: include_str!("prompts/dongbei/conversation.txt"),
         },
     }
@@ -101,14 +101,10 @@ pub fn text_description() -> String {
 
 fn opening(options: &StoryOptions) -> Vec<Message> {
     let wording = wording(options.dialect);
-    let dialect = match wording.story {
-        "" => String::new(),
-        story => format!("\n\n{}", story.trim_end()),
-    };
     let chinese = wording.conversation.trim_end();
     vec![
         Message::new("system", fill(SYSTEM, &[("chinese", chinese)])),
-        Message::new("user", fill(STORY_REQUEST, &[("dialect", &dialect)])),
+        Message::new("user", fill(wording.story_request, &[])),
     ]
 }
 

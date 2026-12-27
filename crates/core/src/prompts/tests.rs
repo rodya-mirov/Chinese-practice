@@ -121,15 +121,13 @@ fn an_unfinished_placeholder_is_caught() {
 }
 
 #[test]
-fn only_a_dialect_story_is_told_about_its_dialect() {
+fn each_dialect_has_its_own_wording() {
     let [system, request] = opening_in(Dialect::Standard);
-    assert_eq!(request, STORY_REQUEST.trim_end().replace("{{dialect}}", ""));
+    assert!(request.starts_with("Please write me a story"));
     assert!(system.contains("beginner's words.\n- Write plain text"));
 
     let [system, request] = opening_in(Dialect::Dongbei);
-    let story = wording(Dialect::Dongbei).story.trim_end();
-    let paragraph = format!("Keep sentences short.\n\n{story}\n\nPlot: ");
-    assert!(request.contains(&paragraph));
+    assert!(request.starts_with("你是土生土长的东北人"));
     assert!(system.contains("they are learning it"));
     assert!(!system.contains("and beginner's words."));
 }

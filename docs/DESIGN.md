@@ -268,25 +268,30 @@ There is no word list and no check yet. Those come in milestone 3, along with mo
 
 ### Dialects
 
-A story can be in standard Mandarin or in 东北话, the dialect of the Northeast. A dialect adds two pieces to the prompts, each a text file in a folder of its own in `crates/core/src/prompts/`: a paragraph of the story request, and how to write Chinese in the conversation. To add one, add it to `Dialect` in `options.rs` and its files to `prompts.rs`.
+A story can be in standard Mandarin or in 东北话, the dialect of the Northeast. Each has a folder in `crates/core/src/prompts/`, with its own story request and its own line on how to write Chinese in the conversation. To add a dialect, add it to `Dialect` in `options.rs` and its files to `prompts.rs`.
 
-- **Dialect words don't count towards the limit on words**, which is only for the standard ones. They are used in the narration and the speech alike. How strong the dialect is could become an option later.
+- **The 东北话 request is written in Chinese, and separately from the standard one.** It asks for a story that is thought up in 东北话, as if told at home, and for plain words wherever a dialect word is doubtful. It gives no list of dialect words.
+- **It names no HSK level.** It asks for a simple story, short sentences and the commonest words. Milestone 3 has to fit its word lists to this.
 - **The conversation follows the story's dialect**, including after a restart, because the options are saved with the chat.
 - **Every chat welcomes questions about dialect**, also one in standard Mandarin.
 
-**Trials on 2026-12-26.** Before these prompts were written:
+**What a fluent speaker said, on 2026-12-26.** The first version was the standard request with a paragraph about dialect and a list of words. Its stories, from Haiku 5.5 and Sonnet 5.6, read like standard Mandarin with some words looked up and replaced. For the new version, the speaker judged one story from each model, without knowing which was which. All had the same premise.
 
-- Haiku 5.5 knows the dialect, but sometimes declined to say how something is said in it: 2 of 20 times when another question came first. Once it had declined, it did so again 38 of 40 times. Removing the lines about HSK 1 and beginner's words made no clear difference.
-- With only "write in 东北 dialect" added, two stories from Sonnet 5.6 had 3 and 4 different dialect words. When dialect words were exempt from the limit, and it was asked to tell the story aloud, two had 9 and 10.
+| Model | Reasoning | Time | Verdict |
+|---|---|---|---|
+| GPT-6.2 Sol | low | 4 s | Idiomatic, makes sense, good quality |
+| Claude Sonnet 5.6 | low | 8 s | Idiomatic and funny |
+| DeepSeek V4 Pro (0813) | off | 2 s | Good, with one small slip in logic |
+| GPT-6.3 Astra | low | 8 s | Idiomatic, but the ending doesn't add up |
+| Qwen4-Max | off | 4 s | The same |
+| DeepSeek V4.1 Flash (1214) | low | 12 s | Weak logic and odd sentences |
+| Claude Haiku 5.5 | low | 17 s | Doesn't make sense, and little dialect |
 
-With these prompts:
+One story each is little to go on. But the dialect is no longer the main problem, and the logic of the plot is. The request was then extended with advice on that. With it, Sol, Sonnet and Haiku wrote five stories each with random premises, and all 15 were complete. No fluent speaker has judged those.
 
-- Haiku answered a question about dialect that came after another one in 20 of 20 tries in a 东北话 chat, and in 20 of 20 in a standard one. It also did in 20 of 20 when it had already declined once.
-- Sonnet's 13 dialect stories had 8 to 14 different dialect words each, typically 10.
-- Haiku's dialect is lighter. Its first 10 stories typically had 4 different dialect words, and 2 of them were broken: one was unreadable and one stopped where somebody starts to speak. With a list of example words and a rule about quotation marks added, 30 more had 4 to 13, typically 7, and none was broken.
-- Of 33 standard stories from Haiku in the same trials, 2 came back without any text.
+**Having the model edit its own story didn't help.** It mostly put in more dialect words.
 
-The words were counted by a script, from a list of common ones. Whether the dialect sounds right is for a fluent speaker to judge.
+**Questions about dialect.** Haiku used to decline some: 2 of 20 when another question came first, and 38 of 40 once it had declined before. With the line that welcomes them, it answered 60 of 60, including 20 where it had already declined.
 
 ## Later, but affecting choices now
 
