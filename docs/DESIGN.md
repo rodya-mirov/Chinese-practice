@@ -18,32 +18,24 @@ We build that loop with canned text first, then connect a real model, then make 
 
 Three jobs are easy to blur together, so the design keeps them apart:
 
-1. **Rust chooses the words.** It picks which words are due for use and which new ones to introduce.
-2. **The model writes.** It gets the word list and a premise, and returns a story.
-3. **Rust checks the result.** It splits the text into words and compares them with the database.
+1. **Rust chooses the words.** It picks which of your words are due for practice.
+2. **The model writes.** It gets a level, a premise and those few words, and returns a story.
+3. **Rust looks at the result.** It splits the text into words and compares them with the database.
 
-The third job exists because models don't reliably stick to a word list. Without a check, you would find the failures yourself, as a story you can't read.
+The third job exists because models don't reliably do what they are asked. It shows whether the chosen words are really there, and which others the story used. It doesn't make the model start again: meeting unfamiliar words is part of the point.
 
 ## How a story gets made
 
-This is the target for milestones 3 and 4. The word lists and scheduling rules below are proposals to discuss when we get there.
+This is the target for milestone 4. The numbers and the scheduling are still to be decided there.
 
-1. **Pick review words.** Take about 15 known words that haven't appeared for longest. Ask the model to use at least 8, whichever fit. Requiring all 15 would produce nonsense.
-2. **Pick new words.** Where they come from is a milestone 3 decision. Proposed: HSK lists (the standard Chinese proficiency levels), ordered by level and then by frequency. Two per story, each used at least twice. That keeps roughly 97% of a 125-word story familiar. Reading research usually puts comfortable unaided reading at 95–98%.
-3. **Pick a premise.** Rust draws a genre, setting and situation at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
-4. **Generate.** The model returns structured data: title, story, one-line summary, and the new words with pinyin and meaning.
-5. **Check.** Split the story into words and sort each one:
-   - known, or one of the planned new words: fine
-   - a name or number: fine
-   - unknown, but built from characters you know: soft warning. 电 + 脑 is guessable, 马 + 上 is not.
-   - unknown: violation
-6. **Revise if needed.** Send the violations back and ask for a rewrite, at most twice. Then show the best attempt with unknown words highlighted. The app never refuses to show a story.
+1. **Pick review words.** Choose a few words from the database that are due for practice.
+2. **Pick a premise.** Rust draws a genre, setting and situation at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
+3. **Generate.** The prompt stays simple: write at roughly this HSK level, with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
+4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Everything in the story can count as practice, not only the chosen words. How is a milestone 4 decision.
 
-The limits here (15, 8, 2, two rewrites) are starting guesses and live in one config struct.
+An unfamiliar word is not an error, and a story is never rewritten or refused because of one. This matters most for 东北话, whose words are in none of the lists.
 
-Checking means a story can't stream in as it is written, so there will be a wait with a progress indicator. Chat replies are mostly in English for now. If they move into Chinese, the proposal is to use the same word list and check but show them without a rewrite, to keep the conversation quick.
-
-**Prior work.** [SRS-Stories](https://arxiv.org/abs/2512.18362) (EMNLP 2025) tested this idea in English, Polish and Chinese. For Chinese, simple prompting did better than elaborate planning. Its rewrite strategies met most of the new-word targets (about 79%, against 19% for plain prompting) but let in more unknown words (6–7%, against 1.7%). So step 6 is a real trade-off that we should measure. Their stories were much longer than ours, and their models are now old.
+**Prior work.** [SRS-Stories](https://arxiv.org/abs/2512.18362) (EMNLP 2025) tested this idea in English, Polish and Chinese. For Chinese, simple prompting did better than elaborate planning. Its rewrite strategies met most of the new-word targets (about 79%, against 19% for plain prompting) but let in more unknown words (6–7%, against 1.7%). That is one more reason to ask for a level and a few words instead of enforcing a list. Their stories were much longer than ours, and their models are now old.
 
 ## Data
 
@@ -55,10 +47,27 @@ SQLite, except for the [history](#history) of chats. The [spending record](#spen
 
 | Table | Holds |
 |---|---|
-| `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, status (`known`, `learning`, `ignored`), where it came from |
+| `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and what the user has said about it (`known`, `ignored` or nothing) |
+| `lists`, `list_words` | Where words come from, such as an HSK level or an Anki deck. A word can be in several |
+| `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease, time taken, and where it happened (Anki or this app). Ones from Anki keep its review and card IDs |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`, `marked_known`, `marked_unknown`) |
+| `settings` | What the scheduler needs: its parameters, the recall rate to aim for, and the hour a new day starts |
 
-**The log is what lets us postpone the update question.** Once logging is on, we record every word shown to you and every word you type. Whatever rule we later choose for "this word is now known" can be replayed over the full history. When logging starts, and whether earlier messages get filled in, is left for milestone 4. "Recently used" is a query over the log, not a separate counter that could drift.
+**Strength is calculated, not stored.** It comes from the logs, so a better rule can be applied to the full history later. "Recently used" is a query over the log too, not a separate counter that could drift.
+
+**The review log is enough to imitate Anki.** Anki has two schedulers. The older one, SM-2, keeps an interval and an ease for each card. The newer one, [FSRS](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm), estimates how long a memory lasts (its *stability*, the days until the chance of recall falls to 90%) and how difficult the card is, and gets the chance of recall today from those. FSRS can be replayed from each review's time, grade and kind. The `fsrs` crate does that, and Anki uses it too. Anki's own code is AGPL, so none of it is copied.
+
+**A word is `known`** when its stability is 21 days or more, or when the user says so. Any other word with a review is `learning`. Both count as familiar. A word in a list that has neither is `new`.
+
+**Looking a word up is logged as soon as the database exists**, because it can't be recovered later. Words seen can be filled in from the [history](#history). What either one does to a word's strength is a milestone 4 decision.
+
+### Filling the database
+
+**The first words come from the user's Anki decks, in a one-time import.** It is done by hand, by the user and a coding agent, with a throwaway script. The app has no import feature and nothing to maintain. The decks name their fields differently and need cleaning up: HTML, definitions that hold several fields in one, the same word in two decks, and the odd typo.
+
+- **Words missing from CC-CEDICT** are added by hand, with their pinyin and meaning. The splitter gets the database's words too, so that it finds them in a story.
+- **Later words** come from the parts of HSK that the decks leave out, imported in the same way.
+- **Sounds, pictures and example sentences are left out** for now.
 
 **Seeing a word is not evidence that you know it.** The log separates `seen`, `used` and `looked_up` for that reason. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
 
@@ -163,7 +172,7 @@ How it works:
 - **The underlines are faint and dotted**, because nearly every word has one. They don't change the text, and pinyin only ever appears in the panel.
 - **If the language data isn't there**, turning the mode on waits for the download, or starts it again if it failed.
 
-`Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded, because when logging starts is a milestone 4 decision.
+`Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded yet. That starts with the vocabulary database.
 
 ## The stories screen
 
@@ -192,7 +201,7 @@ Times aren't shown. Deleting, renaming and searching chats aren't built.
 
 ```
 crates/core    All logic: database, word selection, prompts, checking, model calls
-crates/cli     Runs core from a terminal: import words, generate stories, compare models
+crates/cli     Runs core from a terminal: generate stories, compare models
 src-tauri      Thin layer: exposes core functions as Tauri commands
 ui             TypeScript + Svelte: draws screens, holds no rules
 ```
@@ -203,7 +212,7 @@ The UI has a small set of tests that run its screens against a fake backend. The
 
 A `Session` in `core` holds the chats in use, so the UI only sends new messages. It lists all the saved ones by the day they started, in the computer's time zone, and reads one from disk when it is opened. Opening a chat changes nothing about it, and continuing one doesn't move it in the list. Every request names its chat, so a late reply is always saved to the one it belongs to. A message that got no reply stays last in its chat until it is retried or taken back, and nothing else can be sent there meanwhile. Retrying while a reply is on its way waits for that one instead of asking twice.
 
-The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2.6 adds commands to retry a message, take one back, and list and open chats. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. Milestone 2.7 adds commands to read and save the story options. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
+The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2.6 adds commands to retry a message, take one back, and list and open chats. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. Milestone 2.7 adds commands to read and save the story options. More arrive as milestones need them. `crates/cli` arrives when we first need it, to compare models.
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -259,9 +268,7 @@ The two at $2 / $10 don't cost the same in practice. On 2026-12-26 each wrote fi
 
 Sonnet reasons for 700 to 1,100 tokens before a story, where Sol didn't at all. It also counts the same prompt as more tokens, and writes longer replies. With one story and 10 replies a day, and replies that cost more as the chat grows, that comes to about $1.90 a month for Sonnet and $0.90 for Sol. The table above assumes longer calls.
 
-Word lists in milestone 3 will make prompts longer and raise these.
-
-Once the checker exists in milestone 3, compare several models on the same requests: read the stories blind, and measure how often each one strays from the word list. Record actual tokens and cost. Include at least one model that isn't Claude. Claude drafted this document, so its preference shouldn't count for much.
+Once stories are given review words in milestone 4, compare several models on the same requests: read the stories blind, and measure how often each one uses every word at least twice. Record actual tokens and cost. Include at least one model that isn't Claude. Claude drafted this document, so its preference shouldn't count for much.
 
 ### What the model is asked for in milestone 2
 
@@ -273,14 +280,14 @@ Rust adds a random premise (who, where and what happens) to each story request. 
 
 "HSK 1" in the prompt means the older 150-word list. That only guides the model, and doesn't decide where word lists come from.
 
-There is no word list and no check yet. Those come in milestone 3, along with more specific guidance.
+No review words are asked for yet. That comes in milestone 4.
 
 ### Dialects
 
 A story can be in standard Mandarin or in 东北话, the dialect of the Northeast. Each has a folder in `crates/core/src/prompts/`, with its own story request and its own line on how to write Chinese in the conversation. To add a dialect, add it to `Dialect` in `options.rs` and its files to `prompts.rs`.
 
 - **The 东北话 request is written in Chinese, and separately from the standard one.** It asks for a story that is thought up in 东北话, as if told at home, and for plain words wherever a dialect word is doubtful. It gives no list of dialect words.
-- **It names no HSK level.** It asks for a simple story, short sentences and the commonest words. Milestone 3 has to fit its word lists to this.
+- **It names no HSK level.** It asks for a simple story, short sentences and the commonest words. Milestone 4 has to fit its request for a level to this.
 - **The conversation follows the story's dialect**, including after a restart, because the options are saved with the chat.
 - **Every chat welcomes questions about dialect**, also one in standard Mandarin.
 
@@ -328,11 +335,10 @@ Six pairs is a small test, but nothing in it favoured the change, so it was undo
 
 | Question | Proposal | Decide in |
 |---|---|---|
-| Where do words come from? | Anki for known words, HSK lists for new ones | Milestone 3 |
-| What counts as "known" when importing? | Anki interval of 21 days or more is `known`, other studied cards are `learning` | Milestone 3 |
-| Does the conversation move into Chinese, and are replies checked? | None yet | Milestone 3 |
-| When does word logging start, and do we fill in older messages? | None yet | Milestone 4 |
-| How do words get refreshed, and when does a word become known? | None yet | Milestone 4 |
+| Does the conversation move into Chinese? | None yet | Milestone 4 |
+| How many review words does a story get? | None yet | Milestone 4 |
+| How do words get refreshed, and what do reading, using and looking up a word do to its strength? | Choose the words closest to being forgotten. Reading isn't a graded review, because nothing was tested | Milestone 4 |
+| How do reviews done in Anki after the import get in? | None yet | Milestone 4 |
 | How should it correct you? | The reply stays in character, with corrections shown separately beneath your message | Later |
 
 ## Project workflow
@@ -355,7 +361,7 @@ GitHub holds the current issues. This is the overview.
    **2.5. Understanding the text.** Split Chinese text into words, look up each word's pinyin and meanings, and let the reader see them in [study mode](#study-mode). Later milestones build on this.
    **2.6. Story history.** Keep [every story and its conversation](#history). A sidebar lists past chats by day, and any of them can be reopened and continued.
    **2.7. Story creation options.** Choose what kind of story to get, starting with standard Mandarin or 东北 dialect. The [prompts](#what-the-model-is-asked-for-in-milestone-2) move into template files first.
-3. **Word lists.** Decide which lists to draw from, then build the database, the Anki import, and the check that a story sticks to your words.
-4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. This includes the word log.
+3. **Word lists.** Build the [vocabulary database](#data), fill it [once](#filling-the-database) from Anki decks, and add a page for looking through the words. Show which words of a story are in it.
+4. **Word scheduling.** Decide how words are chosen, refreshed and promoted, then build it. Stories get review words, and reading and using words counts as practice.
 
 **After that, in no fixed order:** corrections, listening and speaking, iOS, and sync.
