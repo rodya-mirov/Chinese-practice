@@ -60,57 +60,41 @@ fn keeps_words_in_order_after_reopening() {
         ..word("爱")
     };
     let words = [word("做"), ignored, word("八")];
-    assert_eq!(vocabulary.add_words("HSK 1", &words).unwrap(), 3);
+    assert_eq!(vocabulary.add_words(&words).unwrap(), 3);
     let again = Vocabulary::new(&vocabulary.path);
-    let kept: Vec<Word> = again.words().unwrap().into_iter().map(|w| w.word).collect();
-    assert_eq!(kept, words);
+    assert_eq!(again.words().unwrap(), words);
     assert_eq!(again.word("爱").unwrap().as_ref(), Some(&words[1]));
 }
 
 #[test]
-fn a_word_in_two_lists_is_one_word_and_keeps_its_details() {
+fn a_word_added_again_keeps_its_details() {
     let (_folder, vocabulary) = temporary();
-    vocabulary
-        .add_words("HSK 1", &[word("猫"), word("做")])
-        .unwrap();
+    let words = [word("猫"), word("做")];
+    vocabulary.add_words(&words).unwrap();
     let other = Word {
         meaning: "something else".into(),
         ..word("猫")
     };
-    let animals = [other, word("马")];
-    assert_eq!(vocabulary.add_words("Animals", &animals).unwrap(), 1);
-    assert_eq!(vocabulary.add_words("Animals", &animals).unwrap(), 0);
-    let listed = |word, lists: &[&str]| ListedWord {
-        word,
-        lists: lists.iter().map(|&list| list.into()).collect(),
-    };
+    let more = [other, word("马")];
+    assert_eq!(vocabulary.add_words(&more).unwrap(), 1);
+    assert_eq!(vocabulary.add_words(&more).unwrap(), 0);
     assert_eq!(
         vocabulary.words().unwrap(),
-        [
-            listed(word("猫"), &["HSK 1", "Animals"]),
-            listed(word("做"), &["HSK 1"]),
-            listed(word("马"), &["Animals"]),
-        ]
+        [word("猫"), word("做"), word("马")]
     );
 }
 
 #[test]
 fn adds_all_of_the_words_or_none() {
     let (_folder, vocabulary) = temporary();
-    assert!(
-        vocabulary
-            .add_words("HSK 1", &[word("做"), word("")])
-            .is_err()
-    );
+    assert!(vocabulary.add_words(&[word("做"), word("")]).is_err());
     assert_eq!(vocabulary.words().unwrap(), []);
 }
 
 #[test]
 fn keeps_reviews_by_word_in_order_of_time() {
     let (_folder, vocabulary) = temporary();
-    vocabulary
-        .add_words("HSK 1", &[word("做"), word("八")])
-        .unwrap();
+    vocabulary.add_words(&[word("做"), word("八")]).unwrap();
     let later = review("做", "2026-12-27T10:00:00.250Z");
     let earlier = Review {
         grade: None,
@@ -130,7 +114,7 @@ fn keeps_reviews_by_word_in_order_of_time() {
 #[test]
 fn every_grade_and_kind_comes_back() {
     let (_folder, vocabulary) = temporary();
-    vocabulary.add_words("HSK 1", &[word("做")]).unwrap();
+    vocabulary.add_words(&[word("做")]).unwrap();
     let mut reviews = Vec::new();
     for (minute, (&grade, &kind)) in Grade::ALL.iter().zip(ReviewKind::ALL).enumerate() {
         reviews.push(Review {
@@ -147,7 +131,7 @@ fn every_grade_and_kind_comes_back() {
 #[test]
 fn the_same_review_or_event_counts_once() {
     let (_folder, vocabulary) = temporary();
-    vocabulary.add_words("HSK 1", &[word("做")]).unwrap();
+    vocabulary.add_words(&[word("做")]).unwrap();
     let review = review("做", "2026-12-27T10:00:00Z");
     let event = event("做", "2026-12-27T10:00:00Z", EventKind::Seen);
     for _ in 0..2 {
@@ -188,7 +172,7 @@ fn leaves_a_newer_file_alone() {
     let before = std::fs::read(&path).unwrap();
     let vocabulary = Vocabulary::new(&path);
     vocabulary.prepare();
-    let added = vocabulary.add_words("HSK 1", &[word("做")]);
+    let added = vocabulary.add_words(&[word("做")]);
     assert!(matches!(added, Err(VocabularyError::TooNew)));
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }
@@ -199,7 +183,7 @@ fn two_windows_can_create_it_at_once() {
     std::thread::scope(|scope| {
         for name in ["一", "二", "三", "四", "五", "六", "七", "八"] {
             let vocabulary = &vocabulary;
-            scope.spawn(move || vocabulary.add_words("HSK 1", &[word(name)]).unwrap());
+            scope.spawn(move || vocabulary.add_words(&[word(name)]).unwrap());
         }
     });
     assert_eq!(vocabulary.words().unwrap().len(), 8);

@@ -3,7 +3,6 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
@@ -24,13 +23,6 @@ pub struct Word {
     pub meaning: String,
     /// The user doesn't want to practise it.
     pub ignored: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ListedWord {
-    pub word: Word,
-    /// The names of the lists it is in, oldest list first.
-    pub lists: Vec<String>,
 }
 
 /// How well a word was remembered, on Anki's scale.
@@ -145,7 +137,7 @@ impl From<OpenError> for VocabularyError {
 
 /// Only ever add to the end.
 ///
-/// The ids of words, lists and their links only keep the order in which they were added.
+/// The ids of words only keep the order in which they were added.
 const MIGRATIONS: &[&str] = &["
     CREATE TABLE words (
         id INTEGER PRIMARY KEY,
@@ -154,16 +146,6 @@ const MIGRATIONS: &[&str] = &["
         pinyin TEXT NOT NULL,
         meaning TEXT NOT NULL,
         ignored INTEGER NOT NULL DEFAULT 0 CHECK (ignored IN (0, 1))
-    ) STRICT;
-    CREATE TABLE lists (
-        id INTEGER PRIMARY KEY,
-        name TEXT NOT NULL UNIQUE CHECK (name <> '')
-    ) STRICT;
-    CREATE TABLE list_words (
-        id INTEGER PRIMARY KEY,
-        list INTEGER NOT NULL REFERENCES lists (id),
-        word TEXT NOT NULL REFERENCES words (simplified),
-        UNIQUE (list, word)
     ) STRICT;
     CREATE TABLE reviews (
         id TEXT PRIMARY KEY NOT NULL,
@@ -206,16 +188,11 @@ impl Vocabulary {
         }
     }
 
-    /// Puts words in a list, in this order, and makes the list if it is new. Words that are
-    /// already in the database are only put in the list, not changed. Returns how many weren't.
-    /// If anything fails, nothing is added.
-    pub fn add_words(&self, list: &str, words: &[Word]) -> Result<usize, VocabularyError> {
+    /// Adds words, in this order. Ones that are already there aren't changed. Returns how many were
+    /// new. If anything fails, nothing is added.
+    pub fn add_words(&self, words: &[Word]) -> Result<usize, VocabularyError> {
         let mut db = self.open()?;
         let update = db.transaction()?;
-        update.execute(
-            "INSERT INTO lists (name) VALUES (?1) ON CONFLICT (name) DO NOTHING",
-            [list],
-        )?;
         let mut added = 0;
         for word in words {
             added += update.execute(
@@ -229,36 +206,16 @@ impl Vocabulary {
                     word.ignored
                 ],
             )?;
-            update.execute(
-                "INSERT INTO list_words (list, word)
-                 VALUES ((SELECT id FROM lists WHERE name = ?1), ?2)
-                 ON CONFLICT (list, word) DO NOTHING",
-                [list, &word.simplified],
-            )?;
         }
         update.commit()?;
         Ok(added)
     }
 
     /// Every word, in the order they were added.
-    pub fn words(&self) -> Result<Vec<ListedWord>, VocabularyError> {
-        let mut db = self.open()?;
-        // Both queries see the same state, even if another window is adding words.
-        let db = db.transaction()?;
-        let mut lists: HashMap<String, Vec<String>> = HashMap::new();
-        let mut query = db.prepare(
-            "SELECT word, name FROM list_words JOIN lists ON lists.id = list ORDER BY lists.id",
-        )?;
-        for row in query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))? {
-            let (word, list) = row?;
-            lists.entry(word).or_default().push(list);
-        }
+    pub fn words(&self) -> Result<Vec<Word>, VocabularyError> {
+        let db = self.open()?;
         let mut query = db.prepare(&format!("SELECT {WORD} FROM words ORDER BY id"))?;
-        let words = query.query_map([], |row| {
-            let word = read_word(row)?;
-            let lists = lists.remove(&word.simplified).unwrap_or_default();
-            Ok(ListedWord { word, lists })
-        })?;
+        let words = query.query_map([], read_word)?;
         Ok(words.collect::<Result<_, _>>()?)
     }
 

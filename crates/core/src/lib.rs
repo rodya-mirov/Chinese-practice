@@ -39,5 +39,5 @@ pub use spending::{
 pub use splitter::{Piece, PieceKind, Splitter};
 pub use study::{Character, Explanation, Part, Study, StudyError};
 pub use vocabulary::{
-    EventKind, Grade, ListedWord, Review, ReviewKind, Vocabulary, VocabularyError, Word, WordEvent,
+    EventKind, Grade, Review, ReviewKind, Vocabulary, VocabularyError, Word, WordEvent,
 };

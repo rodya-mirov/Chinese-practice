@@ -33,7 +33,7 @@ This is the target for milestone 4. The numbers and the scheduling are still to 
 3. **Generate.** The prompt stays simple: write at roughly this HSK level, with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
 4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Everything in the story can count as practice, not only the chosen words. How is a milestone 4 decision.
 
-An unfamiliar word is not an error, and a story is never rewritten or refused because of one. This matters most for 东北话, whose words are in none of the lists.
+An unfamiliar word is not an error, and a story is never rewritten or refused because of one. This matters most for 东北话, whose words are mostly not in the database.
 
 **Prior work.** [SRS-Stories](https://arxiv.org/abs/2512.18362) (EMNLP 2025) tested this idea in English, Polish and Chinese. For Chinese, simple prompting did better than elaborate planning. Its rewrite strategies met most of the new-word targets (about 79%, against 19% for plain prompting) but let in more unknown words (6–7%, against 1.7%). That is one more reason to ask for a level and a few words instead of enforcing a list. Their stories were much longer than ours, and their models are now old.
 
@@ -50,10 +50,11 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 | Table | Holds |
 |---|---|
 | `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and whether the user has chosen to ignore it |
-| `lists`, `list_words` | Where words come from, such as an HSK level or an Anki deck. A word can be in several |
 | `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
 | `settings` | What the scheduler needs: its parameters, the recall rate to aim for, and the hour a new day starts. Added with the scheduler, in milestone 4 |
+
+**Where a word came from isn't recorded.** Which deck or HSK level it was in makes no difference to practising it.
 
 **Strength is calculated, not stored.** It comes from the logs, so a better rule can be applied to the full history later. "Recently used" is a query over the log too, not a separate counter that could drift.
 
