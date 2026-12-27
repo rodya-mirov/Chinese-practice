@@ -71,7 +71,7 @@ IDs for events, chats and messages are UUIDs, so two devices' logs can later be 
 
 **The first words come from the user's Anki decks, in a one-time import.** It is done by hand, by the user and a coding agent, with a throwaway script. The app has no import feature and nothing to maintain. The decks name their fields differently and need cleaning up: HTML, definitions that hold several fields in one, the same word in two decks, and the odd typo.
 
-**Only the words are imported, not the Anki history.** The review log starts empty, and reviews done in Anki stay there. How words that were already studied get their first place in the schedule is a milestone 4 decision.
+**Only the words are imported, not the Anki history.** The review log starts empty, and reviews done in Anki stay there. Every imported word starts as new, even one already studied in Anki. Practice will sort that out.
 
 - **Words missing from CC-CEDICT** are added by hand, with their pinyin and meaning. The splitter gets the database's words too, so that it finds them in a story.
 - **Later words** come from the parts of HSK that the decks leave out, imported in the same way.
@@ -340,7 +340,6 @@ Six pairs is a small test, but nothing in it favoured the change, so it was undo
 | Does the conversation move into Chinese? | None yet | Milestone 4 |
 | How many review words does a story get? | None yet | Milestone 4 |
 | How do words get refreshed, and what do reading, using and looking up a word do to its strength? | Choose the words closest to being forgotten. Reading isn't a graded review, because nothing was tested | Milestone 4 |
-| Where do imported words start in the schedule, since many were already studied in Anki? | None yet | Milestone 4 |
 | How should it correct you? | The reply stays in character, with corrections shown separately beneath your message | Later |
 
 ## Project workflow
