@@ -78,11 +78,15 @@ The prompts are plain text files in `crates/core/src/prompts/`. Names in double 
 cargo run -p chinese-practice-core --example prompts
 ```
 
+What a dialect adds is in a folder of its own, such as `dongbei`. To see its prompts, add `-- dongbei`.
+
 To read ten new stories without opening the app, using its saved key:
 
 ```bash
 cargo run -p chinese-practice-core --example stories -- 10
 ```
+
+A dialect or part of a model's name can be added, such as `-- 10 dongbei sonnet`.
 
 ### Adding a model
 

@@ -12,6 +12,7 @@
   const stories = new Stories();
   onMount(() => {
     stories.list();
+    stories.loadOptions();
   });
 </script>
 

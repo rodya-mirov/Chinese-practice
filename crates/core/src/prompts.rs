@@ -9,7 +9,7 @@
 
 use serde::Serialize;
 
-use crate::Sender;
+use crate::{Dialect, Sender, StoryOptions};
 
 const SYSTEM: &str = include_str!("prompts/system.txt");
 const STORY_REQUEST: &str = include_str!("prompts/story-request.txt");
@@ -21,6 +21,27 @@ const TEXT_DESCRIPTION: &str = include_str!("prompts/story-text.txt");
 const PEOPLE: &str = include_str!("prompts/people.txt");
 const PLACES: &str = include_str!("prompts/places.txt");
 const SITUATIONS: &str = include_str!("prompts/situations.txt");
+
+/// What a dialect adds to the prompts.
+struct Wording {
+    /// A paragraph of the story request. Empty if it needs nothing more.
+    story: &'static str,
+    /// How to write Chinese in the conversation, as an item of the system prompt's list.
+    conversation: &'static str,
+}
+
+fn wording(dialect: Dialect) -> Wording {
+    match dialect {
+        Dialect::Standard => Wording {
+            story: "",
+            conversation: include_str!("prompts/standard/conversation.txt"),
+        },
+        Dialect::Dongbei => Wording {
+            story: include_str!("prompts/dongbei/story.txt"),
+            conversation: include_str!("prompts/dongbei/conversation.txt"),
+        },
+    }
+}
 
 /// A message in the form a model is sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -38,7 +59,7 @@ impl Message {
 
 /// Asks for a new story, with a random premise. Without one, nearly every story is about a
 /// grandparent or a pet.
-pub fn for_story() -> Vec<Message> {
+pub fn for_story(options: &StoryOptions) -> Vec<Message> {
     let premise = fill(
         PREMISE,
         &[
@@ -47,13 +68,17 @@ pub fn for_story() -> Vec<Message> {
             ("situation", pick(SITUATIONS)),
         ],
     );
-    opening(format!("{}\n\n{premise}", fill(STORY_REQUEST, &[])))
+    let mut messages = opening(options);
+    let request = &mut messages[1].content;
+    *request = format!("{request}\n\n{premise}");
+    messages
 }
 
 /// Asks for the next reply. `history` starts with the story and ends with the user's newest
-/// message. The request for the story is replayed in front of it, without the premise.
-pub fn for_reply(history: &[crate::Message]) -> Vec<Message> {
-    let mut messages = opening(fill(STORY_REQUEST, &[]));
+/// message. The request for the story is replayed in front of it, without the premise, so `options`
+/// have to be those that the story was written with.
+pub fn for_reply(options: &StoryOptions, history: &[crate::Message]) -> Vec<Message> {
+    let mut messages = opening(options);
     messages.extend(history.iter().map(|message| {
         let role = match message.sender {
             Sender::User => "user",
@@ -74,10 +99,16 @@ pub fn text_description() -> String {
     fill(TEXT_DESCRIPTION, &[])
 }
 
-fn opening(story_request: String) -> Vec<Message> {
+fn opening(options: &StoryOptions) -> Vec<Message> {
+    let wording = wording(options.dialect);
+    let dialect = match wording.story {
+        "" => String::new(),
+        story => format!("\n\n{}", story.trim_end()),
+    };
+    let chinese = wording.conversation.trim_end();
     vec![
-        Message::new("system", fill(SYSTEM, &[])),
-        Message::new("user", story_request),
+        Message::new("system", fill(SYSTEM, &[("chinese", chinese)])),
+        Message::new("user", fill(STORY_REQUEST, &[("dialect", &dialect)])),
     ]
 }
 

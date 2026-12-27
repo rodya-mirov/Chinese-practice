@@ -20,6 +20,8 @@ struct Script {
     release_reply: Notify,
     /// The model of each request.
     models: Mutex<Vec<Model>>,
+    /// The story options of each request.
+    options: Mutex<Vec<StoryOptions>>,
     /// What each reply was asked to continue.
     histories: Mutex<Vec<Vec<Message>>>,
 }
@@ -37,8 +39,9 @@ impl Scripted {
 
 #[async_trait]
 impl Provider for Scripted {
-    async fn story(&self, model: Model) -> Result<Story, ProviderError> {
+    async fn story(&self, model: Model, options: &StoryOptions) -> Result<Story, ProviderError> {
         self.0.models.lock().unwrap().push(model);
+        self.0.options.lock().unwrap().push(options.clone());
         if self.0.hold_stories.load(Ordering::Relaxed) {
             self.0.story_started.notify_one();
             self.0.release_story.notified().await;
@@ -51,8 +54,14 @@ impl Provider for Scripted {
         })
     }
 
-    async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError> {
+    async fn reply(
+        &self,
+        model: Model,
+        options: &StoryOptions,
+        history: &[Message],
+    ) -> Result<String, ProviderError> {
         self.0.models.lock().unwrap().push(model);
+        self.0.options.lock().unwrap().push(options.clone());
         self.0.histories.lock().unwrap().push(history.to_vec());
         if self.0.hold_replies.load(Ordering::Relaxed) {
             self.0.reply_started.notify_one();
@@ -116,7 +125,11 @@ fn user(text: &str) -> (Sender, String) {
 async fn saves_the_story_and_each_exchange() {
     let setup = setup();
     let before = chrono::Utc::now();
-    let chat = setup.session.get_story().await.unwrap();
+    let chat = setup
+        .session
+        .get_story(StoryOptions::default())
+        .await
+        .unwrap();
     assert_eq!(chat.story.title, "title 1");
     let second = Model::ALL[1];
     setup.session.choose_model(second.id).unwrap();
@@ -145,7 +158,7 @@ async fn the_model_gets_the_story_with_its_title_and_the_whole_conversation() {
     let Setup {
         session, script, ..
     } = &setup();
-    let chat = session.get_story().await.unwrap().id;
+    let chat = session.get_story(StoryOptions::default()).await.unwrap().id;
     session.send_message(chat, "一".into()).await.unwrap();
     session.send_message(chat, "二".into()).await.unwrap();
     let histories = script.histories.lock().unwrap();
@@ -170,7 +183,7 @@ async fn a_message_is_saved_before_its_reply_arrives() {
     let Setup {
         session, script, ..
     } = &setup;
-    let chat = session.get_story().await.unwrap().id;
+    let chat = session.get_story(StoryOptions::default()).await.unwrap().id;
     script.hold_replies.store(true, Ordering::Relaxed);
     let (reply, ()) = tokio::join!(session.send_message(chat, "你好".into()), async {
         script.reply_started.notified().await;
@@ -192,7 +205,7 @@ async fn a_model_chosen_during_the_wait_is_not_credited() {
     script.hold_replies.store(true, Ordering::Relaxed);
 
     session.choose_model(first.id).unwrap();
-    let (chat, ()) = tokio::join!(session.get_story(), async {
+    let (chat, ()) = tokio::join!(session.get_story(StoryOptions::default()), async {
         script.story_started.notified().await;
         session.choose_model(second.id).unwrap();
         script.release_story.notify_one();
@@ -219,7 +232,7 @@ async fn retrying_adds_no_duplicate_and_uses_the_model_chosen_now() {
     let Setup {
         session, script, ..
     } = &setup;
-    let chat = session.get_story().await.unwrap().id;
+    let chat = session.get_story(StoryOptions::default()).await.unwrap().id;
     script.failing.store(true, Ordering::Relaxed);
     let failed = session.send_message(chat, "你好".into()).await;
     assert!(matches!(failed, Err(SessionError::Provider(_))));
@@ -241,7 +254,7 @@ async fn retrying_during_the_wait_joins_the_same_request() {
     let Setup {
         session, script, ..
     } = &setup;
-    let chat = session.get_story().await.unwrap().id;
+    let chat = session.get_story(StoryOptions::default()).await.unwrap().id;
     script.hold_replies.store(true, Ordering::Relaxed);
     let (first, second, ()) = tokio::join!(
         session.send_message(chat, "你好".into()),
@@ -264,7 +277,7 @@ async fn a_message_can_be_taken_back_only_without_a_reply() {
     let Setup {
         session, script, ..
     } = &setup;
-    let chat = session.get_story().await.unwrap().id;
+    let chat = session.get_story(StoryOptions::default()).await.unwrap().id;
     let nothing = session.take_back(chat);
     assert!(matches!(nothing, Err(SessionError::NothingToAnswer)));
     let nothing = session.retry(chat).await;
@@ -284,11 +297,11 @@ async fn a_late_reply_goes_to_its_own_chat() {
     let Setup {
         session, script, ..
     } = &setup;
-    let first = session.get_story().await.unwrap().id;
+    let first = session.get_story(StoryOptions::default()).await.unwrap().id;
     script.hold_replies.store(true, Ordering::Relaxed);
     let (reply, second) = tokio::join!(session.send_message(first, "你好".into()), async {
         script.reply_started.notified().await;
-        let second = session.get_story().await.unwrap().id;
+        let second = session.get_story(StoryOptions::default()).await.unwrap().id;
         script.release_reply.notify_one();
         second
     });
@@ -300,7 +313,12 @@ async fn a_late_reply_goes_to_its_own_chat() {
 #[tokio::test]
 async fn rejects_blank_messages_and_unknown_chats() {
     let setup = setup();
-    let chat = setup.session.get_story().await.unwrap().id;
+    let chat = setup
+        .session
+        .get_story(StoryOptions::default())
+        .await
+        .unwrap()
+        .id;
     let blank = setup.session.send_message(chat, " \n\u{3000}".into()).await;
     assert!(matches!(blank, Err(SessionError::BlankMessage)));
     assert_eq!(setup.saved_messages(chat), []);
@@ -318,7 +336,7 @@ async fn a_failed_save_loses_nothing() {
     let blocked = folder.path().join("history");
     std::fs::write(&blocked, "").unwrap();
     let session = open_in(&blocked, &Arc::default());
-    let chat = session.get_story().await.unwrap();
+    let chat = session.get_story(StoryOptions::default()).await.unwrap();
     assert_eq!(chat.story.text, "story 1");
     let reply = session.send_message(chat.id, "你好".into()).await.unwrap();
     assert_eq!(reply, "re: 你好");
@@ -338,7 +356,7 @@ fn earlier(folder: &Path, at: &str, title: &str) -> Uuid {
         title: title.into(),
         text: "从前……".into(),
     };
-    let mut chat = Chat::new(story, Model::DEFAULT);
+    let mut chat = Chat::new(story, StoryOptions::default(), Model::DEFAULT);
     chat.story.at = at.parse().unwrap();
     History::new(folder).save(&chat).unwrap();
     chat.id
@@ -392,7 +410,12 @@ async fn chats_are_listed_by_the_day_they_started() {
 #[tokio::test]
 async fn a_chat_goes_on_after_a_restart() {
     let setup = setup();
-    let chat = setup.session.get_story().await.unwrap().id;
+    let chat = setup
+        .session
+        .get_story(StoryOptions::default())
+        .await
+        .unwrap()
+        .id;
     let first = setup.session.send_message(chat, "一".into()).await;
     first.unwrap();
     let before = setup.saved();
@@ -418,7 +441,12 @@ async fn a_chat_goes_on_after_a_restart() {
 #[tokio::test]
 async fn a_message_without_a_reply_can_be_retried_after_a_restart() {
     let setup = setup();
-    let chat = setup.session.get_story().await.unwrap().id;
+    let chat = setup
+        .session
+        .get_story(StoryOptions::default())
+        .await
+        .unwrap()
+        .id;
     setup.script.failing.store(true, Ordering::Relaxed);
     let failed = setup.session.send_message(chat, "你好".into()).await;
     failed.unwrap_err();
@@ -444,7 +472,7 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
     std::fs::write(file("11", bad), "{").unwrap();
     let json = std::fs::read_to_string(file("12", newer)).unwrap();
-    let json = json.replace("\"format\": 1", "\"format\": 2");
+    let json = json.replace("\"format\": 2", "\"format\": 3");
     std::fs::write(file("12", newer), json).unwrap();
     std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
     std::fs::write(month.join(".DS_Store"), "").unwrap();
@@ -506,7 +534,30 @@ async fn a_chat_that_was_not_saved_is_still_listed() {
     // A file where the month's folder should be, so nothing can be saved.
     let month = chrono::Utc::now().format("%Y-%m").to_string();
     std::fs::write(folder.path().join(month), "").unwrap();
-    let chat = session.get_story().await.unwrap();
+    let chat = session.get_story(StoryOptions::default()).await.unwrap();
     assert_eq!(session.chats(&chrono::Utc).unwrap()[0].chats[0].id, chat.id);
     assert_eq!(session.open(chat.id).unwrap(), chat);
+}
+
+#[tokio::test]
+async fn a_chat_keeps_the_options_of_its_story() {
+    let setup = setup();
+    let dongbei = StoryOptions {
+        dialect: Dialect::Dongbei,
+    };
+    let chat = setup.session.get_story(dongbei.clone()).await.unwrap();
+    assert_eq!(chat.dialect, Some("东北话"));
+    // Another story in between, and a restart, change nothing about it.
+    let standard = StoryOptions::default();
+    let other = setup.session.get_story(standard.clone()).await.unwrap();
+    assert_eq!(other.dialect, None);
+
+    let session = open_in(setup.folder.path(), &setup.script);
+    assert_eq!(session.open(chat.id).unwrap().dialect, Some("东北话"));
+    let reply = session.send_message(chat.id, "啥意思？".into()).await;
+    reply.unwrap();
+    assert_eq!(
+        *setup.script.options.lock().unwrap(),
+        [dongbei.clone(), standard, dongbei]
+    );
 }

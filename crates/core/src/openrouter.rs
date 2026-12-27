@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::{
     Action, ApiKey, Context, Expense, KeyStore, Message, Model, Provider, ProviderError,
-    SpendingLog, Story, prompts,
+    SpendingLog, Story, StoryOptions, prompts,
 };
 
 const BASE_URL: &str = "https://openrouter.ai/api/v1";
@@ -213,12 +213,12 @@ impl OpenRouterProvider {
 
 #[async_trait]
 impl Provider for OpenRouterProvider {
-    async fn story(&self, model: Model) -> Result<Story, ProviderError> {
+    async fn story(&self, model: Model, options: &StoryOptions) -> Result<Story, ProviderError> {
         let text = self
             .complete(
                 model,
                 Action::InitialStory,
-                prompts::for_story(),
+                prompts::for_story(options),
                 Some(story_format()),
             )
             .await?;
@@ -228,8 +228,13 @@ impl Provider for OpenRouterProvider {
         })
     }
 
-    async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError> {
-        let messages = prompts::for_reply(history);
+    async fn reply(
+        &self,
+        model: Model,
+        options: &StoryOptions,
+        history: &[Message],
+    ) -> Result<String, ProviderError> {
+        let messages = prompts::for_reply(options, history);
         self.complete(model, Action::Conversation, messages, None)
             .await
     }

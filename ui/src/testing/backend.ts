@@ -1,7 +1,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { screen } from "@testing-library/svelte";
 import type { UserEvent } from "@testing-library/user-event";
-import type { Chat, Model } from "../api";
+import type { Chat, Dialect, Model } from "../api";
 
 type Command = (args: any) => unknown;
 
@@ -11,21 +11,31 @@ export const models: Model[] = [
   { id: "b/gpt", name: "GPT" },
 ];
 
+export const dialects: Dialect[] = [
+  { id: "standard", name: "Standard Mandarin" },
+  { id: "dongbei", name: "东北话" },
+];
+
 /** Commands that a test ran into without having planned for them. */
 export const unexpected: string[] = [];
 
 /**
- * Answers the interface's commands in place of the Rust side. It keeps the chosen model, as the
- * real one does. Returns a function that gives the arguments of every call to a command so far.
+ * Answers the interface's commands in place of the Rust side. It keeps the chosen model and
+ * story options, as the real one does. Returns a function that gives the arguments of every call to a command so far.
  */
 export function fakeBackend(commands: Record<string, Command> = {}) {
   const calls: { name: string; args: unknown }[] = [];
   let chosen = models[0].id;
+  let options = { dialect: dialects[0].id };
   const all: Record<string, Command> = {
     get_models: () => ({ all: models, chosen }),
     list_chats: () => [],
     choose_model: ({ id }) => {
       chosen = id;
+    },
+    get_story_options: () => ({ dialects, chosen: options }),
+    save_story_options: (args) => {
+      options = args.options;
     },
     get_story: () => chat("小猫", { id: "cat", text: "我有一只小猫。\n\n它很小。" }),
     ...commands,
@@ -46,6 +56,7 @@ export const chat = (title: string, more: Partial<Chat> = {}): Chat => ({
   id: title,
   title,
   text: "从前……",
+  dialect: null,
   messages: [],
   unanswered: false,
   ...more,
@@ -56,9 +67,13 @@ export function setNarrow(matches: boolean) {
   window.matchMedia = () => Object.assign(new EventTarget(), { matches }) as MediaQueryList;
 }
 
-/** The one in the sidebar, or in the strip that is left of it. The placeholder has one too. */
-export const newStory = (user: UserEvent) =>
-  user.click(screen.getAllByRole("button", { name: "New story" })[0]);
+/** Goes to the new-story screen and asks for a story, with the options as they are. */
+export async function newStory(user: UserEvent) {
+  await user.click(screen.getByRole("button", { name: "New story" }));
+  // The button waits for the options.
+  await settle();
+  await user.click(screen.getByRole("button", { name: "Write story" }));
+}
 
 /** Lets everything that has already been answered reach the screen. */
 export const settle = () => new Promise((resolve) => setTimeout(resolve));

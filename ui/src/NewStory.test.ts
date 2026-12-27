@@ -1,0 +1,124 @@
+import { render, screen, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { expect, test } from "vitest";
+import App from "./App.svelte";
+import { chat, fakeBackend, later, settle } from "./testing/backend";
+
+const saved = {
+  list_chats: () => [{ date: "2025-12-24", chats: [{ id: "旧的", title: "旧的" }] }],
+  open_chat: () => chat("旧的", { dialect: "东北话" }),
+};
+
+const button = (name: string) => screen.getByRole("button", { name });
+const dialect = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+
+async function openApp() {
+  const user = userEvent.setup();
+  const app = render(App);
+  await settle();
+  return { user, app };
+}
+
+test("a story is asked for with the options that are showing", async () => {
+  const calls = fakeBackend({ get_story: () => chat("帽子", { dialect: "东北话" }) });
+  const { user } = await openApp();
+  expect(dialect("Standard Mandarin").checked).toBe(true);
+
+  await user.click(dialect("东北话"));
+  expect(calls("get_story")).toEqual([]);
+  await user.click(button("Write story"));
+  await settle();
+
+  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei" } }]);
+  within(screen.getByRole("log")).getByText("东北话");
+});
+
+test("the sidebar's button only goes to the options", async () => {
+  const calls = fakeBackend(saved);
+  const { user } = await openApp();
+  await user.click(button("旧的"));
+  await settle();
+  expect(screen.queryByRole("radio")).toBeNull();
+
+  await user.click(button("New story"));
+
+  dialect("东北话");
+  expect(calls("get_story")).toEqual([]);
+});
+
+test("during the wait, the sidebar's button goes back to it", async () => {
+  const story = later();
+  const calls = fakeBackend({ ...saved, get_story: () => story.promise });
+  const { user } = await openApp();
+  await user.click(button("Write story"));
+  await user.click(button("旧的"));
+  await settle();
+
+  await user.click(button("New story"));
+
+  expect(screen.getByRole("status").textContent).toContain("Writing a story…");
+  expect(screen.queryByRole("button", { name: "Write story" })).toBeNull();
+  story.resolve(chat("好了"));
+  await screen.findByRole("heading", { name: "好了" });
+  expect(calls("get_story")).toHaveLength(1);
+});
+
+test("a choice is remembered, and leaves a chat that is open alone", async () => {
+  const calls = fakeBackend(saved);
+  const { user, app } = await openApp();
+  await user.click(dialect("东北话"));
+  expect(calls("save_story_options")).toEqual([{ options: { dialect: "dongbei" } }]);
+  app.unmount();
+
+  const again = await openApp();
+  expect(dialect("东北话").checked).toBe(true);
+  await again.user.click(dialect("Standard Mandarin"));
+  await again.user.click(button("旧的"));
+  await settle();
+  within(screen.getByRole("log")).getByText("东北话");
+});
+
+test("options can be chosen with the keyboard", async () => {
+  const calls = fakeBackend();
+  const { user } = await openApp();
+  dialect("Standard Mandarin").focus();
+  await user.keyboard("{ArrowRight}{Enter}");
+  await settle();
+  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei" } }]);
+});
+
+test("after a failure the options are still there, and can be changed", async () => {
+  const answers = [
+    () => {
+      throw "no connection";
+    },
+    () => chat("好了"),
+  ];
+  const calls = fakeBackend({ get_story: () => answers.shift()!() });
+  const { user } = await openApp();
+  await user.click(dialect("东北话"));
+  await user.click(button("Write story"));
+  await settle();
+  expect(screen.getByRole("alert").textContent).toContain("no connection");
+  expect(dialect("东北话").checked).toBe(true);
+
+  await user.click(dialect("Standard Mandarin"));
+  await user.click(button("Write story"));
+
+  await screen.findByRole("heading", { name: "好了" });
+  expect(calls("get_story")[1]).toEqual({ options: { dialect: "standard" } });
+});
+
+test("a choice that can't be saved still counts", async () => {
+  const calls = fakeBackend({
+    save_story_options: () => {
+      throw "disk full";
+    },
+  });
+  const { user } = await openApp();
+  await user.click(dialect("东北话"));
+  expect((await screen.findByRole("alert")).textContent).toContain("disk full");
+  await user.click(button("Write story"));
+  await settle();
+  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei" } }]);
+});

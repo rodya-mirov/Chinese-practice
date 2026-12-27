@@ -78,7 +78,8 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **Failing to save never loses the answer.** It is only logged, and the next save of that chat includes what was missed.
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
-- **The format has a version number**, in each file. Premises, summaries and target words can be added when milestones 3 and 4 need them.
+- **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
+- **The format has a version number**, in each file. The options made it 2. Premises, summaries and target words can be added when milestones 3 and 4 need them.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -166,16 +167,24 @@ How it works:
 
 ## The stories screen
 
-The app opens to a sidebar of past chats beside a placeholder. Starting the app never asks for a story, because that takes time and money. Only "New story" does.
+The app opens to a sidebar of past chats beside the new-story screen. Starting the app never asks for a story, because that takes time and money. Only "Write story" does.
+
+**The new-story screen** has the options for the next story and the "Write story" button. For now the only option is the [dialect](#dialects). "New story" in the sidebar leads here and asks for nothing by itself.
+
+- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin.
+- **A problem with that file never stops a story.** Whatever can't be read, or isn't known to this version, has its default.
+- **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, the file is `story-options-test.json`.
+- **A chat keeps the options its story was written with.** One in a dialect says so under its title.
+- **If a story fails**, the error is shown here, and the options can be changed before trying again.
 
 **The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. Settings and Quit are at the bottom.
 
-- **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place offers to try again.
+- **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place says so and leads back to the new-story screen.
 - **Hiding the sidebar leaves a thin strip of icons**, for showing it again, New story, Settings and Quit. In a narrow window it is always the strip, and the full sidebar opens over the text.
 - **Leaving a chat interrupts nothing.** Its reply still arrives, and unsent text stays with it until the app is quit. This also goes for leaving for Settings, and coming back shows the chat that was open.
 - **A chat opens at its newest message**, or where it was left if it has been open before.
 - **A message that never got a reply** can be sent again or edited, even after a restart.
-- **Nothing about the screen is saved.** After a restart no chat is open, every day is expanded and the sidebar is shown.
+- **Nothing else about the screen is saved.** After a restart no chat is open, every day is expanded and the sidebar is shown.
 
 Times aren't shown. Deleting, renaming and searching chats aren't built.
 
@@ -256,6 +265,28 @@ Rust adds a random premise (who, where and what happens) to each story request. 
 "HSK 1" in the prompt means the older 150-word list. That only guides the model, and doesn't decide where word lists come from.
 
 There is no word list and no check yet. Those come in milestone 3, along with more specific guidance.
+
+### Dialects
+
+A story can be in standard Mandarin or in 东北话, the dialect of the Northeast. A dialect adds two pieces to the prompts, each a text file in a folder of its own in `crates/core/src/prompts/`: a paragraph of the story request, and how to write Chinese in the conversation. To add one, add it to `Dialect` in `options.rs` and its files to `prompts.rs`.
+
+- **Dialect words don't count towards the limit on words**, which is only for the standard ones. They are used in the narration and the speech alike. How strong the dialect is could become an option later.
+- **The conversation follows the story's dialect**, including after a restart, because the options are saved with the chat.
+- **Every chat welcomes questions about dialect**, also one in standard Mandarin.
+
+**Trials on 2026-12-26.** Before these prompts were written:
+
+- Haiku 5.5 knows the dialect, but sometimes declined to say how something is said in it: 2 of 20 times when another question came first. Once it had declined, it did so again 38 of 40 times. Removing the lines about HSK 1 and beginner's words made no clear difference.
+- With only "write in 东北 dialect" added, two stories from Sonnet 5.6 had 3 and 4 different dialect words. When dialect words were exempt from the limit, and it was asked to tell the story aloud, two had 9 and 10.
+
+With these prompts:
+
+- Haiku answered a question about dialect that came after another one in 20 of 20 tries in a 东北话 chat, and in 20 of 20 in a standard one. It also did in 20 of 20 when it had already declined once.
+- Sonnet's 13 dialect stories had 8 to 14 different dialect words each, typically 10.
+- Haiku's dialect is lighter. Its first 10 stories typically had 4 different dialect words, and 2 of them were broken: one was unreadable and one stopped where somebody starts to speak. With a list of example words and a rule about quotation marks added, 30 more had 4 to 13, typically 7, and none was broken.
+- Of 33 standard stories from Haiku in the same trials, 2 came back without any text.
+
+The words were counted by a script, from a list of common ones. Whether the dialect sounds right is for a fluent speaker to judge.
 
 ## Later, but affecting choices now
 

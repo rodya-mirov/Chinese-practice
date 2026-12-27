@@ -1,0 +1,145 @@
+<script lang="ts">
+  import ModelPicker from "./ModelPicker.svelte";
+  import type { Stories } from "./stories.svelte";
+
+  let { stories }: { stories: Stories } = $props();
+</script>
+
+<main>
+  <div class="middle">
+    {#if stories.writing}
+      <p class="status" role="status">Writing a story…</p>
+    {:else}
+      <form
+        onsubmit={(event) => {
+          event.preventDefault();
+          stories.write();
+        }}
+      >
+        <h1>New story</h1>
+
+        {#if stories.storyError}
+          <p class="error" role="alert">Couldn’t get a story: {stories.storyError}</p>
+        {/if}
+
+        <fieldset>
+          <legend>Dialect</legend>
+          {#each stories.dialects as { id, name } (id)}
+            <label>
+              <input
+                type="radio"
+                name="dialect"
+                value={id}
+                checked={stories.options?.dialect === id}
+                onchange={() => stories.choose({ dialect: id })}
+              />
+              {name}
+            </label>
+          {/each}
+        </fieldset>
+        {#if stories.optionsError}
+          <p class="error" role="alert">
+            This choice won’t be remembered: {stories.optionsError}
+          </p>
+        {/if}
+
+        <button class="primary" disabled={!stories.options}>Write story</button>
+      </form>
+    {/if}
+  </div>
+  <footer><ModelPicker /></footer>
+</main>
+
+<style>
+  main {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100dvh;
+  }
+
+  .middle {
+    display: grid;
+    padding: 2rem;
+    overflow-y: auto;
+  }
+
+  /* Centered by margins, so that a small window can scroll to all of it. */
+  form,
+  .status {
+    margin: auto;
+  }
+
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    width: min(24rem, 100%);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  fieldset {
+    display: flex;
+    gap: 0.5rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  legend {
+    padding: 0 0 0.375rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  label {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--control-line);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    text-align: center;
+    cursor: pointer;
+  }
+
+  label:has(:checked) {
+    border-color: var(--accent);
+    background: var(--user);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  label:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* The label shows the choice and the focus. */
+  input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .status {
+    color: var(--muted);
+  }
+
+  .error {
+    margin: 0;
+    color: var(--error);
+    overflow-wrap: anywhere;
+  }
+
+  footer {
+    justify-self: end;
+    padding: 0 1rem 0.5rem;
+  }
+</style>

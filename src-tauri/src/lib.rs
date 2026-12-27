@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, Credits, DataState, Day, Explanation, History, KeyStore, LanguageData,
-    MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider, Session,
-    SpendingLog, Split, Study, Summary, credits, made_up_expenses, summarize,
+    ApiKey, Context, Credits, DataState, Day, Dialect, Explanation, History, KeyStore,
+    LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider,
+    SavedOptions, Session, SpendingLog, Split, StoryOptions, Study, Summary, credits,
+    made_up_expenses, summarize,
 };
 use chrono::{Local, Utc};
 use serde::Serialize;
@@ -16,8 +17,40 @@ use uuid::Uuid;
 type Keys = Arc<dyn KeyStore>;
 
 #[tauri::command]
-async fn get_story(session: State<'_, Session>) -> Result<OpenChat, String> {
-    session.get_story().await.map_err(|e| e.to_string())
+async fn get_story(session: State<'_, Session>, options: StoryOptions) -> Result<OpenChat, String> {
+    let chat = session.get_story(options).await;
+    chat.map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct Choice {
+    id: &'static str,
+    name: &'static str,
+}
+
+#[derive(Serialize)]
+struct StoryChoices {
+    dialects: Vec<Choice>,
+    /// What was chosen last.
+    chosen: StoryOptions,
+}
+
+#[tauri::command]
+fn get_story_options(saved: State<'_, SavedOptions>) -> StoryChoices {
+    let dialects = Dialect::ALL.iter().map(|dialect| Choice {
+        id: dialect.id(),
+        name: dialect.name(),
+    });
+    StoryChoices {
+        dialects: dialects.collect(),
+        chosen: saved.load(),
+    }
+}
+
+/// Not async, so that two quick changes are saved in the order they were made.
+#[tauri::command]
+fn save_story_options(saved: State<'_, SavedOptions>, options: StoryOptions) -> Result<(), String> {
+    saved.save(&options).map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
@@ -213,11 +246,12 @@ fn backend(keys: Keys, spending: Arc<SpendingLog>) -> (Box<dyn Provider>, Spendi
     }
 }
 
-/// Chats from canned text or from testing are kept too, but apart from the real ones.
-fn history_folder(spending: &Spending) -> &'static str {
+/// Where the chats and the story options are kept. Those from canned text or from testing are kept
+/// too, but apart from the real ones.
+fn history_and_options(spending: &Spending) -> (&'static str, &'static str) {
     match (spending, context()) {
-        (Spending::Recorded(_), Context::ActualUsage) => "history",
-        _ => "history-test",
+        (Spending::Recorded(_), Context::ActualUsage) => ("history", "story-options.json"),
+        _ => ("history-test", "story-options-test.json"),
     }
 }
 
@@ -246,8 +280,10 @@ pub fn run() {
                 .unwrap_or_else(|| folder.join("spending.sqlite"));
             let spending = Arc::new(SpendingLog::new(path));
             let (provider, spending) = backend(keys.clone(), spending);
-            let history = path_from_env("CHINESE_PRACTICE_HISTORY")
-                .unwrap_or_else(|| folder.join(history_folder(&spending)));
+            let (history, options) = history_and_options(&spending);
+            app.manage(SavedOptions::new(folder.join(options)));
+            let history =
+                path_from_env("CHINESE_PRACTICE_HISTORY").unwrap_or_else(|| folder.join(history));
             app.manage(Session::new(provider, History::new(history)));
             app.manage(spending);
             app.manage(keys);
@@ -267,6 +303,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_story,
+            get_story_options,
+            save_story_options,
             list_chats,
             open_chat,
             send_message,

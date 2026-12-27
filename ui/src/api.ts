@@ -5,6 +5,8 @@ export interface Chat {
   id: string;
   title: string;
   text: string;
+  /** The name of the story's dialect. Null for standard Mandarin. */
+  dialect: string | null;
   /** Everything after the story. */
   messages: Message[];
   /** Whether the last message has no reply. */
@@ -26,7 +28,24 @@ export interface Day {
 export const listChats = () => invoke<Day[]>("list_chats");
 export const openChat = (id: string) => invoke<Chat>("open_chat", { id });
 /** Starts a new chat. */
-export const getStory = () => invoke<Chat>("get_story");
+export const getStory = (options: StoryOptions) => invoke<Chat>("get_story", { options });
+
+export interface StoryOptions {
+  /** The id of one of the dialects. */
+  dialect: string;
+}
+
+export interface Dialect {
+  id: string;
+  name: string;
+}
+
+/** `chosen` is what was saved last. */
+export const getStoryOptions = () =>
+  invoke<{ dialects: Dialect[]; chosen: StoryOptions }>("get_story_options");
+/** Remembers them, also after the app is quit. */
+export const saveStoryOptions = (options: StoryOptions) =>
+  invoke("save_story_options", { options });
 /** Gives the reply. The message is kept even if there is none. */
 export const sendMessage = (chat: string, text: string) =>
   invoke<string>("send_message", { chat, text });

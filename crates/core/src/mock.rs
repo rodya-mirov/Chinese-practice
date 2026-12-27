@@ -10,15 +10,15 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 
-use crate::{Message, Model, Provider, ProviderError, Story};
-use canned::{REPLIES, STORIES};
+use crate::{Dialect, Message, Model, Provider, ProviderError, Story, StoryOptions};
+use canned::{DONGBEI_STORIES, REPLIES, STORIES};
 pub use expenses::made_up_expenses;
 
 pub struct MockProvider {
     delay: Duration,
     fail_every: Option<NonZeroU32>,
     calls: AtomicU32,
-    last_story: Mutex<Option<usize>>,
+    last_story: Mutex<Option<&'static str>>,
 }
 
 impl MockProvider {
@@ -49,25 +49,32 @@ impl MockProvider {
 
 #[async_trait]
 impl Provider for MockProvider {
-    async fn story(&self, _model: Model) -> Result<Story, ProviderError> {
+    async fn story(&self, _model: Model, options: &StoryOptions) -> Result<Story, ProviderError> {
         self.respond().await?;
         // Chosen after the wait, so "last" means the last story actually returned.
         let mut last = self.last_story.lock().unwrap();
-        let index = match *last {
-            Some(previous) => {
-                let index = fastrand::usize(..STORIES.len() - 1);
-                index + usize::from(index >= previous)
-            }
-            None => fastrand::usize(..STORIES.len()),
+        let stories = match options.dialect {
+            Dialect::Standard => STORIES,
+            Dialect::Dongbei => DONGBEI_STORIES,
         };
-        *last = Some(index);
+        let others: Vec<_> = stories
+            .iter()
+            .filter(|story| Some(story.title) != *last)
+            .collect();
+        let story = others[fastrand::usize(..others.len())];
+        *last = Some(story.title);
         Ok(Story {
-            title: STORIES[index].title.into(),
-            text: STORIES[index].text.into(),
+            title: story.title.into(),
+            text: story.text.into(),
         })
     }
 
-    async fn reply(&self, _model: Model, _history: &[Message]) -> Result<String, ProviderError> {
+    async fn reply(
+        &self,
+        _model: Model,
+        _options: &StoryOptions,
+        _history: &[Message],
+    ) -> Result<String, ProviderError> {
         self.respond().await?;
         Ok(REPLIES[fastrand::usize(..REPLIES.len())].into())
     }
@@ -86,7 +93,7 @@ mod tests {
     #[test]
     fn has_ten_stories_of_the_right_length() {
         assert_eq!(STORIES.len(), 10);
-        for story in STORIES {
+        for story in STORIES.iter().chain(DONGBEI_STORIES) {
             let han = story
                 .text
                 .chars()
@@ -99,11 +106,32 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn never_repeats_a_story_immediately() {
         let mock = instant();
-        let mut previous = mock.story(Model::DEFAULT).await.unwrap();
+        let mut previous = mock
+            .story(Model::DEFAULT, &StoryOptions::default())
+            .await
+            .unwrap();
         for _ in 0..500 {
-            let story = mock.story(Model::DEFAULT).await.unwrap();
+            let story = mock
+                .story(Model::DEFAULT, &StoryOptions::default())
+                .await
+                .unwrap();
             assert_ne!(story, previous);
             previous = story;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn tells_a_dialect_story_when_asked() {
+        let mock = instant();
+        let dongbei = StoryOptions {
+            dialect: Dialect::Dongbei,
+        };
+        let mut previous = None;
+        for _ in 0..50 {
+            let story = mock.story(Model::DEFAULT, &dongbei).await.unwrap();
+            assert!(DONGBEI_STORIES.iter().any(|s| s.title == story.title));
+            assert_ne!(Some(&story), previous.as_ref());
+            previous = Some(story);
         }
     }
 
@@ -111,7 +139,10 @@ mod tests {
     async fn replies_from_the_canned_list() {
         let mock = instant();
         for _ in 0..50 {
-            let reply = mock.reply(Model::DEFAULT, &[]).await.unwrap();
+            let reply = mock
+                .reply(Model::DEFAULT, &StoryOptions::default(), &[])
+                .await
+                .unwrap();
             assert!(REPLIES.contains(&reply.as_str()));
         }
     }
@@ -121,11 +152,15 @@ mod tests {
         let mock = MockProvider::new(MockProvider::DEFAULT_DELAY, None);
 
         let start = Instant::now();
-        mock.story(Model::DEFAULT).await.unwrap();
+        mock.story(Model::DEFAULT, &StoryOptions::default())
+            .await
+            .unwrap();
         assert!(start.elapsed() >= MockProvider::DEFAULT_DELAY);
 
         let start = Instant::now();
-        mock.reply(Model::DEFAULT, &[]).await.unwrap();
+        mock.reply(Model::DEFAULT, &StoryOptions::default(), &[])
+            .await
+            .unwrap();
         assert!(start.elapsed() >= MockProvider::DEFAULT_DELAY);
     }
 
@@ -134,14 +169,24 @@ mod tests {
         let mock = MockProvider::new(Duration::ZERO, NonZeroU32::new(3));
         for call in 1..=9 {
             assert_eq!(
-                mock.reply(Model::DEFAULT, &[]).await.is_err(),
+                mock.reply(Model::DEFAULT, &StoryOptions::default(), &[])
+                    .await
+                    .is_err(),
                 call % 3 == 0,
                 "call {call}"
             );
         }
 
         let mock = MockProvider::new(Duration::ZERO, NonZeroU32::new(1));
-        assert!(mock.story(Model::DEFAULT).await.is_err());
-        assert!(mock.reply(Model::DEFAULT, &[]).await.is_err());
+        assert!(
+            mock.story(Model::DEFAULT, &StoryOptions::default())
+                .await
+                .is_err()
+        );
+        assert!(
+            mock.reply(Model::DEFAULT, &StoryOptions::default(), &[])
+                .await
+                .is_err()
+        );
     }
 }

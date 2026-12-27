@@ -1,15 +1,19 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import {
   getStory,
+  getStoryOptions,
   listChats,
   openChat,
   prepareStudy,
   retry,
+  saveStoryOptions,
   sendMessage,
   takeBack,
   type Chat,
   type Day,
+  type Dialect,
   type Message,
+  type StoryOptions,
 } from "./api";
 
 /** A chat that has been opened. It lives on while another chat or page is shown. */
@@ -17,6 +21,8 @@ export class LiveChat {
   readonly id: string;
   readonly title: string;
   readonly text: string;
+  /** The name of the story's dialect. Null for standard Mandarin. */
+  readonly dialect: string | null;
   messages = $state<Message[]>([]);
   /** Whether the last message has no reply yet. */
   unanswered = $state(false);
@@ -29,10 +35,11 @@ export class LiveChat {
   scroll: number | undefined;
   #takingBack = false;
 
-  constructor({ id, title, text, messages, unanswered }: Chat) {
+  constructor({ id, title, text, dialect, messages, unanswered }: Chat) {
     this.id = id;
     this.title = title;
     this.text = text;
+    this.dialect = dialect;
     this.messages = messages;
     this.unanswered = unanswered;
   }
@@ -98,12 +105,18 @@ export class Stories {
   /** Dates of the days whose chats are hidden. */
   collapsed = new SvelteSet<string>();
 
-  /** The id of the chat on screen, or "new" for the story being written. */
-  showing = $state<string>();
+  /** The id of the chat on screen, or "new" for the screen where a new story is asked for. */
+  showing = $state("new");
   openError = $state("");
   /** Whether a story is being written. There is only ever one at a time. */
   writing = $state(false);
   storyError = $state("");
+
+  dialects = $state.raw<Dialect[]>([]);
+  /** What the next story should be like. Undefined until the last choice has been read. */
+  options = $state.raw<StoryOptions>();
+  /** Why the last choice couldn't be saved. */
+  optionsError = $state("");
 
   /** Whether the sidebar is open, where there is room for it beside the text. */
   sidebar = $state(true);
@@ -117,7 +130,7 @@ export class Stories {
 
   /** The chat on screen, once it has been read. */
   get chat() {
-    return this.showing === undefined ? undefined : this.#chats.get(this.showing);
+    return this.#chats.get(this.showing);
   }
 
   async list() {
@@ -142,15 +155,34 @@ export class Stories {
     }
   }
 
+  async loadOptions() {
+    const { dialects, chosen } = await getStoryOptions();
+    this.dialects = dialects;
+    this.options = chosen;
+  }
+
+  async choose(change: Partial<StoryOptions>) {
+    if (!this.options) return;
+    const options = { ...this.options, ...change };
+    this.options = options;
+    let error = "";
+    try {
+      await saveStoryOptions(options);
+    } catch (e) {
+      error = String(e);
+    }
+    // A later choice may have been made meanwhile.
+    if (this.options === options) this.optionsError = error;
+  }
+
   /** Shows the story when it is ready, unless the user has gone to another chat by then. */
-  async newStory() {
-    if (this.writing) return;
-    this.showing = "new";
+  async write() {
+    if (this.writing || !this.options) return;
     this.storyError = "";
     this.writing = true;
     let chat: Chat;
     try {
-      chat = await getStory();
+      chat = await getStory(this.options);
     } catch (error) {
       this.storyError = String(error);
       return;

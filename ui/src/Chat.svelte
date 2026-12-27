@@ -95,6 +95,9 @@
       <div class="messages" role="log">
         <article class="app">
           <h1 lang="zh-Hans">{@render chinese(chat.title)}</h1>
+          {#if chat.dialect}
+            <div class="dialect">{chat.dialect}</div>
+          {/if}
           {#each paragraphs(chat.text) as paragraph}
             <p lang="zh-Hans">{@render chinese(paragraph)}</p>
           {/each}
@@ -251,6 +254,12 @@
   h1 {
     margin: 0 0 0.5rem;
     font-weight: 600;
+  }
+
+  .dialect {
+    margin: -0.25rem 0 0.5rem;
+    color: var(--muted);
+    font-size: 0.875rem;
   }
 
   article p {
