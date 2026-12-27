@@ -78,7 +78,7 @@ IDs for events, chats and messages are UUIDs, so two devices' logs can later be 
 
 - **Words missing from CC-CEDICT** are added by hand, with their pinyin and meaning. The splitter gets the database's words too, so that it finds them in a story.
 - **The rest of old HSK 1 to 3** came next, in the same way: all of level 2, and a few words of levels 1 and 3 that the decks leave out. The decks follow the older version of HSK, with 150, 300 and 600 words up to each level, so these do too.
-    - The lists are from [clem109/hsk-vocabulary](https://github.com/clem109/hsk-vocabulary) and [drkameleon/complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary), which is based on it. Both are under the MIT license, which allows this use. The first supplied the pinyin and meanings, which were then checked against CC-CEDICT and corrected by hand.
+    - The lists are from [clem109/hsk-vocabulary](https://github.com/clem109/hsk-vocabulary) and [drkameleon/complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary), which is based on it. Both are under the MIT license, which allows this use. The first supplied the pinyin and meanings. The pinyin was matched to CC-CEDICT's, and the meanings were corrected by hand.
     - Neither the lists nor the words are in the repo or shipped with the app, so there is nothing to credit in it.
 - **Higher levels aren't imported.** They can be added in the same way.
 - **Sounds, pictures and example sentences are left out** for now.
