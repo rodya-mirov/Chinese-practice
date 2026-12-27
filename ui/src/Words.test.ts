@@ -1,0 +1,233 @@
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, test } from "vitest";
+import type { SavedWord } from "./api";
+import App from "./App.svelte";
+import { fakeBackend, later, settle } from "./testing/backend";
+import Words from "./Words.svelte";
+
+const word = (simplified: string, pinyin: string, meaning: string, ignored = false): SavedWord => ({
+  simplified,
+  traditional: simplified,
+  pinyin,
+  meaning,
+  ignored,
+});
+
+let saved: SavedWord[];
+beforeEach(() => {
+  saved = [word("猫", "māo", "cat"), word("狗", "gǒu", "dog"), word("鸟", "niǎo", "bird", true)];
+});
+
+/** Finds words by their meaning, and keeps which ones are ignored. */
+const vocabulary = {
+  search_words: ({ query }: { query: string }) => saved.filter((w) => w.meaning.includes(query)),
+  ignore_words: ({ words, ignored }: { words: string[]; ignored: boolean }) => {
+    const changed = saved.filter((w) => words.includes(w.simplified) && w.ignored !== ignored);
+    saved = saved.map((w) => (changed.includes(w) ? { ...w, ignored } : w));
+    return changed.map((w) => w.simplified);
+  },
+  get_lookups: () => [],
+};
+
+async function openPage() {
+  const user = userEvent.setup();
+  render(Words, { onback: () => {} });
+  await settle();
+  return user;
+}
+
+const rows = () => within(screen.getByRole("list", { name: "Words" })).getAllByRole("listitem");
+const listed = () => rows().map((row) => within(row).getByRole("button").textContent);
+const ignored = () => saved.filter((w) => w.ignored).map((w) => w.simplified);
+const button = (name: string) => screen.getByRole("button", { name });
+const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+const panel = () => within(screen.getByRole("complementary"));
+
+test("the page opens from the sidebar, and Back returns to the stories", async () => {
+  fakeBackend(vocabulary);
+  const user = userEvent.setup();
+  render(App);
+  await settle();
+
+  await user.click(button("Words"));
+  await settle();
+  expect(listed()).toEqual(["猫", "狗", "鸟"]);
+  expect(rows()[0].textContent).toContain("māo");
+  expect(rows()[0].textContent).toContain("cat");
+
+  await user.click(button("← Back"));
+  await user.click(button("Hide sidebar"));
+  await user.click(button("Words"));
+  screen.getByRole("heading", { name: "Words" });
+});
+
+test("searching shows what was found", async () => {
+  const calls = fakeBackend(vocabulary);
+  const user = await openPage();
+  const search = screen.getByRole("searchbox");
+
+  await user.type(search, "do");
+  await settle();
+  expect(listed()).toEqual(["狗"]);
+  expect(calls("search_words").at(-1)).toEqual({ query: "do" });
+
+  await user.type(search, "x");
+  await settle();
+  screen.getByText("Nothing matches “dox”.");
+
+  await user.clear(search);
+  await settle();
+  expect(listed()).toEqual(["猫", "狗", "鸟"]);
+});
+
+test("an answer to an earlier search doesn't replace a later one", async () => {
+  const slow = later();
+  fakeBackend({
+    ...vocabulary,
+    search_words: (args) => (args.query === "d" ? slow.promise : vocabulary.search_words(args)),
+  });
+  const user = await openPage();
+  await user.type(screen.getByRole("searchbox"), "do");
+  await settle();
+  slow.resolve([saved[2]]);
+  await settle();
+  expect(listed()).toEqual(["狗"]);
+});
+
+test("a word shows when it was looked up", async () => {
+  const calls = fakeBackend({
+    ...vocabulary,
+    get_lookups: ({ word }) => (word === "猫" ? ["2026-12-27T12:00:00Z", "2026-12-25T12:00:00Z"] : []),
+  });
+  const user = await openPage();
+
+  await user.click(button("猫"));
+  await settle();
+  expect(calls("get_lookups")).toEqual([{ word: "猫" }]);
+  const times = panel().getAllByRole("listitem");
+  expect(times.map((time) => time.textContent?.split(", 2026")[0])).toEqual(["Dec 27", "Dec 25"]);
+
+  await user.click(button("狗"));
+  await settle();
+  panel().getByText("Never");
+});
+
+test("one word can be ignored, and that can be undone", async () => {
+  fakeBackend(vocabulary);
+  const user = await openPage();
+  await user.click(button("猫"));
+
+  await user.click(panel().getByRole("button", { name: "Ignore" }));
+  await settle();
+  expect(ignored()).toEqual(["猫", "鸟"]);
+  within(rows()[0]).getByText("Ignored");
+
+  await user.click(panel().getByRole("button", { name: "Stop ignoring" }));
+  await settle();
+  expect(ignored()).toEqual(["鸟"]);
+  expect(within(rows()[0]).queryByText("Ignored")).toBeNull();
+});
+
+test("many words can be ignored at once, and undoing leaves the others ignored", async () => {
+  fakeBackend(vocabulary);
+  const user = await openPage();
+
+  await user.click(box("Select all"));
+  screen.getByText("3 words selected");
+  await user.click(button("Ignore selected"));
+  await settle();
+  expect(ignored()).toEqual(["猫", "狗", "鸟"]);
+  // One of them was ignored before.
+  expect(screen.getByRole("status").textContent).toContain("Ignored 2 words.");
+  expect(box("Select all").checked).toBe(false);
+
+  await user.click(button("Undo"));
+  await settle();
+  expect(ignored()).toEqual(["鸟"]);
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
+
+test("only words that are in the list can be selected", async () => {
+  fakeBackend(vocabulary);
+  const user = await openPage();
+  await user.click(box("Select 猫"));
+
+  await user.type(screen.getByRole("searchbox"), "dog");
+  await settle();
+  expect(screen.queryByText("1 word selected")).toBeNull();
+
+  await user.click(box("Select all"));
+  await user.click(button("Ignore selected"));
+  await settle();
+  expect(ignored()).toEqual(["狗", "鸟"]);
+});
+
+test("ignored words can be listed by themselves", async () => {
+  fakeBackend(vocabulary);
+  const user = await openPage();
+  await user.click(box("Only ignored words"));
+  expect(listed()).toEqual(["鸟"]);
+
+  await user.click(box("Select 鸟"));
+  await user.click(button("Stop ignoring selected"));
+  await settle();
+  screen.getByText("No words are ignored.");
+});
+
+test("a change that fails says why, and changes nothing", async () => {
+  fakeBackend({
+    ...vocabulary,
+    ignore_words: () => {
+      throw "broken";
+    },
+  });
+  const user = await openPage();
+  await user.click(box("Select 猫"));
+  await user.click(button("Ignore selected"));
+  await settle();
+  expect(screen.getByRole("alert").textContent).toContain("broken");
+  screen.getByText("1 word selected");
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
+
+test("a long list is drawn in parts, but selected as a whole", async () => {
+  saved = Array.from({ length: 5000 }, (_, i) => word(`字${i}`, "zì", "character"));
+  fakeBackend(vocabulary);
+  const user = await openPage();
+  expect(rows()).toHaveLength(200);
+
+  // Nothing has a size here, so the end is always near.
+  await fireEvent.scroll(screen.getByRole("list", { name: "Words" }));
+  expect(rows()).toHaveLength(400);
+
+  await user.click(box("Select all"));
+  screen.getByText("5,000 words selected");
+});
+
+test("an empty database says so", async () => {
+  saved = [];
+  fakeBackend(vocabulary);
+  await openPage();
+  screen.getByText("There are no words in the vocabulary database yet.");
+  expect(screen.queryByRole("searchbox")).toBeNull();
+});
+
+test("words that can't be read say why, and can be tried again", async () => {
+  let broken = true;
+  fakeBackend({
+    ...vocabulary,
+    search_words: (args) => {
+      if (broken) throw "damaged";
+      return vocabulary.search_words(args);
+    },
+  });
+  const user = await openPage();
+  expect(screen.getByRole("alert").textContent).toContain("damaged");
+
+  broken = false;
+  await user.click(button("Try again"));
+  await settle();
+  expect(listed()).toHaveLength(3);
+  expect(screen.queryByRole("alert")).toBeNull();
+});

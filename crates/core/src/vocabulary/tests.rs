@@ -162,6 +162,61 @@ fn only_known_words_can_be_reviewed_but_any_word_has_events() {
 }
 
 #[test]
+fn ignoring_changes_only_the_words_it_names_and_says_which() {
+    let (_folder, vocabulary) = temporary();
+    let named = |simplified: &str| Word {
+        simplified: simplified.into(),
+        ..Word::default()
+    };
+    let words = ["一", "二", "三"].map(named);
+    vocabulary.add_words(&words).unwrap();
+    let ignored = || -> Vec<_> {
+        let words = vocabulary.words().unwrap().into_iter();
+        words.filter(|w| w.ignored).map(|w| w.simplified).collect()
+    };
+
+    assert_eq!(
+        vocabulary.set_ignored(&["二".into()], true).unwrap(),
+        ["二"]
+    );
+    let all = ["一", "二", "四"].map(String::from);
+    assert_eq!(vocabulary.set_ignored(&all, true).unwrap(), ["一"]);
+    assert_eq!(ignored(), ["一", "二"]);
+
+    assert_eq!(
+        vocabulary.set_ignored(&["一".into()], false).unwrap(),
+        ["一"]
+    );
+    assert_eq!(ignored(), ["二"]);
+    assert_eq!(vocabulary.words().unwrap().len(), 3);
+}
+
+#[test]
+fn lookups_are_told_apart_and_come_newest_first() {
+    let (_folder, vocabulary) = temporary();
+    let event = |kind, second| WordEvent {
+        id: Uuid::new_v4(),
+        word: "做".into(),
+        at: DateTime::from_timestamp(second, 0).unwrap(),
+        message: None,
+        kind,
+    };
+    let events = [
+        event(EventKind::LookedUp, 1),
+        event(EventKind::Seen, 2),
+        event(EventKind::LookedUp, 3),
+    ];
+    for event in &events {
+        vocabulary.add_event(event).unwrap();
+    }
+    assert_eq!(
+        vocabulary.lookups("做").unwrap(),
+        [events[2].at, events[0].at]
+    );
+    assert!(vocabulary.lookups("一").unwrap().is_empty());
+}
+
+#[test]
 fn logs_each_lookup_with_its_time_and_message() {
     let (_folder, vocabulary) = temporary();
     let message = Uuid::new_v4();

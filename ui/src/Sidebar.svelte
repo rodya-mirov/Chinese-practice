@@ -10,12 +10,13 @@
     narrow: boolean;
     /** Whether it is open, if the window is narrow. */
     over: boolean;
+    onwords: () => void;
     onsettings: () => void;
     /** Moves the focus to the message box, if there is one. */
     focusText: () => void;
   }
 
-  let { stories, narrow, over = $bindable(), onsettings, focusText }: Props = $props();
+  let { stories, narrow, over = $bindable(), onwords, onsettings, focusText }: Props = $props();
 
   const open = $derived(narrow ? over : stories.sidebar);
   const covering = $derived(narrow && over);
@@ -95,6 +96,7 @@
         {@render icon("warning", "Couldn’t get a new story", () => show("new"))}
       {/if}
       <span class="space"></span>
+      {@render icon("words", "Words", onwords)}
       {@render icon("settings", "Settings", onsettings)}
       {@render icon("quit", "Quit", quit)}
     </nav>
@@ -162,6 +164,7 @@
       </div>
 
       <div class="bottom">
+        <button class="row" onclick={onwords}><Icon name="words" />Words</button>
         <button class="row" onclick={onsettings}><Icon name="settings" />Settings</button>
         <button class="row" onclick={() => quit()}><Icon name="quit" />Quit</button>
       </div>

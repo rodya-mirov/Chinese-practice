@@ -5,10 +5,10 @@ use std::sync::Arc;
 use chinese_practice_core::{
     ApiKey, Context, Credits, DataState, Day, Dialect, Explanation, History, KeyStore,
     LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider,
-    SavedOptions, Session, SpendingLog, Split, StoryOptions, Study, Summary, Vocabulary, credits,
-    made_up_expenses, summarize,
+    SavedOptions, Session, SpendingLog, Split, StoryOptions, Study, Summary, Vocabulary, Word,
+    credits, made_up_expenses, summarize,
 };
-use chrono::{Local, Utc};
+use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -196,6 +196,34 @@ fn log_lookup(
     vocabulary.log_lookup(word, session.message_id(chat, message));
 }
 
+/// Blank for every word.
+#[tauri::command(async)]
+fn search_words(
+    vocabulary: State<'_, Arc<Vocabulary>>,
+    query: String,
+) -> Result<Vec<Word>, String> {
+    vocabulary.search(&query).map_err(|e| e.to_string())
+}
+
+/// Returns the words that this changed.
+#[tauri::command(async)]
+fn ignore_words(
+    vocabulary: State<'_, Arc<Vocabulary>>,
+    words: Vec<String>,
+    ignored: bool,
+) -> Result<Vec<String>, String> {
+    let changed = vocabulary.set_ignored(&words, ignored);
+    changed.map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn get_lookups(
+    vocabulary: State<'_, Arc<Vocabulary>>,
+    word: String,
+) -> Result<Vec<DateTime<Utc>>, String> {
+    vocabulary.lookups(&word).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn get_credits() -> Credits {
     credits()
@@ -354,6 +382,9 @@ pub fn run() {
             split_text,
             look_up,
             log_lookup,
+            search_words,
+            ignore_words,
+            get_lookups,
             get_credits,
             open_link,
             quit

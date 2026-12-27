@@ -1,5 +1,8 @@
 //! Turns pinyin with numbers for tones into pinyin with tone marks.
 
+/// One for each tone, for a letter that has no marked form.
+const SEPARATE_MARKS: [char; 4] = ['\u{304}', '\u{301}', '\u{30C}', '\u{300}'];
+
 /// Such as `nu:3 er2` into `nǚ ér`. Anything that isn't a syllable with a tone is left alone.
 pub(crate) fn with_marks(numbered: &str) -> String {
     // Some of CC-CEDICT's definitions have spaces around the colon of `nu:3`.
@@ -46,10 +49,7 @@ fn syllable(numbered: &str) -> String {
     match marked_vowel(letters[marked], tone) {
         Some(vowel) => letters[marked] = vowel,
         // The few syllables without a vowel, such as `hm`, need a separate mark.
-        None => letters.insert(
-            marked + 1,
-            ['\u{304}', '\u{301}', '\u{30C}', '\u{300}'][tone],
-        ),
+        None => letters.insert(marked + 1, SEPARATE_MARKS[tone]),
     }
     letters.into_iter().collect()
 }
@@ -85,6 +85,24 @@ fn marked_vowel(vowel: char, tone: usize) -> Option<char> {
     marked.chars().nth(tone)
 }
 
+/// Such as `nǚ ér` into `nü er`.
+pub(crate) fn without_tones(marked: &str) -> String {
+    marked
+        .chars()
+        .filter(|c| !SEPARATE_MARKS.contains(c))
+        .map(|c| {
+            let vowels = "aeiouüAEIOUÜ".chars();
+            let mut plain = vowels.filter(|&v| (0..4).any(|t| marked_vowel(v, t) == Some(c)));
+            // Most characters aren't ones with a mark.
+            if c.is_ascii() {
+                c
+            } else {
+                plain.next().unwrap_or(c)
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +126,18 @@ mod tests {
             ("hm5 m2", "hm m\u{301}"),
         ] {
             assert_eq!(with_marks(numbered), marked);
+        }
+    }
+
+    #[test]
+    fn removes_the_tones() {
+        for (marked, plain) in [
+            ("nǚ ér", "nü er"),
+            ("É luó sī", "E luo si"),
+            ("hm m\u{301}", "hm m"),
+            ("猫 cat", "猫 cat"),
+        ] {
+            assert_eq!(without_tones(marked), plain);
         }
     }
 

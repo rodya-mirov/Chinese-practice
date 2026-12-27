@@ -5,7 +5,13 @@
   import Sidebar from "./Sidebar.svelte";
   import type { Stories } from "./stories.svelte";
 
-  let { stories, onsettings }: { stories: Stories; onsettings: () => void } = $props();
+  interface Props {
+    stories: Stories;
+    onwords: () => void;
+    onsettings: () => void;
+  }
+
+  let { stories, onwords, onsettings }: Props = $props();
 
   // Too narrow for the sidebar to fit beside the text, so it opens over it.
   const narrow = new MediaQuery("max-width: 48rem");
@@ -16,6 +22,7 @@
 <div class="screen">
   <Sidebar
     {stories}
+    {onwords}
     {onsettings}
     narrow={narrow.current}
     bind:over
