@@ -90,7 +90,7 @@ async fn story_asks_for_and_reads_structured_output() {
     assert_eq!(story.text, "我有猫。\n\n猫很好。");
 
     let body = sent(&server).await;
-    assert_eq!(body["model"], "anthropic/claude-haiku-5.5");
+    assert_eq!(body["model"], "anthropic/claude-sonnet-5.6");
     assert_eq!(body["response_format"]["type"], "json_schema");
     assert_eq!(body["provider"]["require_parameters"], true);
     assert_eq!(body["reasoning"]["effort"], "low");
@@ -352,7 +352,7 @@ async fn records_the_cost_of_stories_and_replies() {
     assert_eq!(actions, ["initial story", "conversation"]);
     for expense in expenses {
         assert_eq!(expense.cost, Some(0.000011));
-        assert_eq!(expense.model, "anthropic/claude-haiku-5.5");
+        assert_eq!(expense.model, "anthropic/claude-sonnet-5.6");
         assert!(before <= expense.at && expense.at <= Utc::now());
     }
 }

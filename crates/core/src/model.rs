@@ -25,7 +25,7 @@ impl Model {
     ];
 
     /// The one in use whenever the app starts.
-    pub const DEFAULT: Self = Self::ALL[0];
+    pub const DEFAULT: Self = Self::ALL[1];
 
     const fn new(id: &'static str, name: &'static str) -> Self {
         Self { id, name }
@@ -43,8 +43,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_is_haiku() {
-        assert_eq!(Model::DEFAULT.id, "anthropic/claude-haiku-5.5");
+    fn the_default_is_sonnet() {
+        assert_eq!(Model::DEFAULT.id, "anthropic/claude-sonnet-5.6");
     }
 
     #[test]

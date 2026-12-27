@@ -219,7 +219,7 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 
 **Provider: OpenRouter.** It resells models from many companies at their own prices, so switching models only means changing a name. It charges a 5.5% fee on card purchases ($0.80 minimum), and conversations pass through a middleman. Credit is prepaid, and a key can have its own spending limit, so costs are capped. A Claude Pro or ChatGPT subscription doesn't cover API use.
 
-**Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. In the trials for milestone 2 its stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
+**Default model: Claude Sonnet 5.6**, since 2026-12-26. A fluent speaker liked its stories best, along with those of GPT-6.2 Sol, and Haiku 5.5's least (see [Dialects](#dialects)). Before that it was Haiku, which is far cheaper. In the trials for milestone 2 Haiku's stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
 
 **The model switcher** is a small dropdown in the lower right of the stories screen, with or without a chat open. It is kept quiet because changing the model should be rare.
 
@@ -243,12 +243,21 @@ These are OpenRouter's prices on 2026-12-24. The monthly figure assumes one stor
 
 | Model | Price per 1M tokens (in / out) | Estimated month |
 |---|---|---|
-| Claude Haiku 5.5 (default) | $0.10 / $0.50 | $0.20 |
+| Claude Haiku 5.5 | $0.10 / $0.50 | $0.20 |
 | DeepSeek V4 Pro | $1.32 / $3.96 | $2.10 |
 | Qwen4-Max | $1.43 / $4.28 | $2.30 |
 | Gemini 3.8 Flash | $0.83 / $4.13 | $1.80 |
-| Claude Sonnet 5.6 or GPT-6.2 Sol | $2 / $10 | $4.30 |
+| Claude Sonnet 5.6 (default) or GPT-6.2 Sol | $2 / $10 | $4.30 |
 | Claude Opus 5.6 | $4 / $20 | $8.60 |
+
+The two at $2 / $10 don't cost the same in practice. On 2026-12-26 each wrote five standard stories and gave one reply to each:
+
+| Model | A story | A first reply |
+|---|---|---|
+| Claude Sonnet 5.6 | $0.014 | $0.0034 |
+| GPT-6.2 Sol | $0.003 | $0.0018 |
+
+Sonnet reasons for 700 to 1,100 tokens before a story, where Sol didn't at all. It also counts the same prompt as more tokens, and writes longer replies. With one story and 10 replies a day, and replies that cost more as the chat grows, that comes to about $1.90 a month for Sonnet and $0.90 for Sol. The table above assumes longer calls.
 
 Word lists in milestone 3 will make prompts longer and raise these.
 
