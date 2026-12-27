@@ -56,9 +56,11 @@
         between one and the punctuation after it. Pressing the mouse leaves the focus in the
         message box. -->
       <span
+        class={{ saved: part.saved }}
         role="button"
         tabindex="0"
         aria-pressed={picked?.place === placeOf(index)}
+        title={part.saved ? "In your vocabulary" : undefined}
         onclick={() => pick(part.text, index)}
         onkeydown={(event) => onkeydown(event, part.text, index)}
         onmousedown={(event) => event.preventDefault()}>{part.text}</span>
@@ -81,6 +83,11 @@
       bottom / calc(100% - 0.4em) 1.5px no-repeat;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+  }
+
+  /* A line without gaps, for the words that are in the vocabulary. */
+  span.saved {
+    background-image: linear-gradient(var(--dot), var(--dot));
   }
 
   span:hover {

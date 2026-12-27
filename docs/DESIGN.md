@@ -142,7 +142,7 @@ Chinese is written without spaces, so finding its words takes a dictionary and s
 - **It doesn't guess at unlisted words.** Guessing finds some names, but also joins words that don't belong together, such as 他长.
 - **A small rule corrects numbers**, where jieba goes wrong most often: 两|个|人 instead of 两|个人, 十|年|前 instead of 十|年前, 第一|个 instead of 第|一个, and 十|分钟 instead of 十分|钟.
 
-The pieces always add up to the original text, and each is marked as a Chinese word or as something else. No model is involved. The user's own words are added in milestone 3.
+The pieces always add up to the original text, and each is marked as a Chinese word or as something else. No model is involved. The words of the [vocabulary database](#data) are added when the app starts, so that ones CC-CEDICT doesn't have are found too.
 
 **Known mistakes:** names come apart (小|明), some words are cut finer than ideal because CC-CEDICT doesn't list them (睡|不|着), and some ambiguous text is split wrongly. Whatever uses the splits should tolerate this. To see how a text is split, pipe it into `cargo run -p chinese-practice-core --example split`.
 
@@ -167,14 +167,15 @@ To see what a word gives, run `cargo run -p chinese-practice-core --example look
 The chat has two modes, and the **ā** button at its top right switches between them. The button stays lit while study mode is on. The mode carries over to other chats until it is turned off or the app is quit.
 
 - **Normal mode** is plain text, to select and copy as usual. The app always starts in it.
-- **Study mode** underlines every Chinese word that the dictionary has. Clicking one, or tapping it on an iPhone or iPad, shows its pinyin and meanings in a panel. This covers the story and its title, the user's messages and the replies, but not the box for typing.
+- **Study mode** underlines every Chinese word that the dictionary has. Clicking one, or tapping it on an iPhone or iPad, shows its pinyin and meanings in a panel. A word that only the vocabulary database has is shown as it is there. This covers the story and its title, the user's messages and the replies, but not the box for typing.
 
 How it works:
 
 - **All readings of a word are shown**, [likeliest first](#looking-words-up). For a longer word, its characters come below it, each with its own readings. They help with learning, and with words that were split wrongly.
 - **Text can't be selected in study mode**, so that a click that moves a little isn't taken for a selection. This may change if it turns out to be a nuisance.
 - **The panel is there as soon as the mode is on**, so that the text doesn't move at the first click. It is beside the text, or below it in a narrow window.
-- **The underlines are faint and dotted**, because nearly every word has one. They don't change the text, and pinyin only ever appears in the panel.
+- **A solid underline means that the word is in the [vocabulary database](#data)**, and a dotted one that it isn't. The panel says so too. This only informs: an unfamiliar word is not an error. In a 东北话 story, many words won't be in the database.
+- **The underlines are faint**, because nearly every word has one. They don't change the text, and pinyin only ever appears in the panel.
 - **If the language data isn't there**, turning the mode on waits for the download, or starts it again if it failed.
 
 `Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Each word that is chosen is recorded in the [vocabulary database](#data), with the time and the ID of the story or message it was in. Choosing it again in the same place isn't, and a failure to record it is only logged.
