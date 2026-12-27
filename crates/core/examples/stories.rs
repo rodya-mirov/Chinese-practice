@@ -1,7 +1,10 @@
-//! Prints stories from the default model, for judging the prompts. Uses the app's saved API key.
+//! Prints new stories, for judging the prompts. Uses the app's saved API key.
 //! What it spends is added to the app's spending record, as test usage.
 //!
 //! `cargo run -p chinese-practice-core --example stories -- 10`
+//!
+//! They are in standard Mandarin from the default model, unless a dialect or parts of models' names
+//! are given: `-- 10 dongbei sonnet sol`. Each model writes that many.
 
 #[cfg(target_vendor = "apple")]
 mod shared;
@@ -12,37 +15,51 @@ async fn main() {
     use std::sync::Arc;
     use std::time::Instant;
 
-    use chinese_practice_core::{Model, Provider};
+    use chinese_practice_core::{Dialect, Model, Provider, StoryOptions};
     use tokio::task::JoinSet;
 
-    let count: u32 = std::env::args().nth(1).map_or(3, |arg| {
-        arg.parse().expect("the argument is how many stories")
-    });
+    let mut count = 3;
+    let mut options = StoryOptions::default();
+    let mut models = Vec::new();
+    for arg in std::env::args().skip(1) {
+        if let Ok(number) = arg.parse::<u32>() {
+            count = number;
+        } else if let Some(dialect) = Dialect::find(&arg) {
+            options.dialect = dialect;
+        } else {
+            let named = Model::ALL.iter().find(|model| model.id.contains(&arg));
+            models.push(*named.expect("the argument is a number, a dialect or a model"));
+        }
+    }
+    if models.is_empty() {
+        models.push(Model::DEFAULT);
+    }
     let provider = Arc::new(shared::provider());
     let mut stories = JoinSet::new();
-    for _ in 0..count {
-        let provider = provider.clone();
-        stories.spawn(async move {
-            let start = Instant::now();
-            (
-                provider.story(Model::DEFAULT).await,
-                start.elapsed().as_secs_f32(),
-            )
-        });
+    for model in models {
+        for _ in 0..count {
+            let provider = provider.clone();
+            let options = options.clone();
+            stories.spawn(async move {
+                let start = Instant::now();
+                let story = provider.story(model, &options).await;
+                (model.name, story, start.elapsed().as_secs_f32())
+            });
+        }
     }
     let mut number = 0;
     while let Some(finished) = stories.join_next().await {
-        let (story, seconds) = finished.unwrap();
+        let (model, story, seconds) = finished.unwrap();
         number += 1;
         match story {
             Ok(story) => {
                 let characters = story.text.chars().filter(|c| is_chinese(*c)).count();
                 println!(
-                    "{number}. {} ({characters} characters, {seconds:.1}s)\n\n{}\n",
+                    "{number}. {} ({model}, {characters} characters, {seconds:.1}s)\n\n{}\n",
                     story.title, story.text
                 );
             }
-            Err(error) => println!("{number}. Failed: {error}\n"),
+            Err(error) => println!("{number}. {model} failed: {error}\n"),
         }
     }
 }

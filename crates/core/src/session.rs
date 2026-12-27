@@ -8,7 +8,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::history::Chat;
-use crate::{History, Message, Model, Provider, ProviderError, Story};
+use crate::{Dialect, History, Message, Model, Provider, ProviderError, Story, StoryOptions};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
@@ -36,6 +36,8 @@ pub struct OpenChat {
     pub id: Uuid,
     #[serde(flatten)]
     pub story: Story,
+    /// The name of its dialect. None for standard Mandarin.
+    pub dialect: Option<&'static str>,
     /// Everything after the story.
     pub messages: Vec<Message>,
     /// Whether the last message has no reply. One may still be on its way, and then the message
@@ -50,6 +52,10 @@ impl From<&Chat> for OpenChat {
             story: Story {
                 title: chat.story.title.clone(),
                 text: chat.story.text.clone(),
+            },
+            dialect: match chat.options.dialect {
+                Dialect::Standard => None,
+                dialect => Some(dialect.name()),
             },
             messages: chat.messages().collect(),
             unanswered: chat.unanswered(),
@@ -124,10 +130,10 @@ impl Session {
     }
 
     /// Starts a new chat with a story. The others aren't affected.
-    pub async fn get_story(&self) -> Result<OpenChat, SessionError> {
+    pub async fn get_story(&self, options: StoryOptions) -> Result<OpenChat, SessionError> {
         let model = self.model();
-        let story = self.provider.story(model).await?;
-        let chat = Chat::new(story, model);
+        let story = self.provider.story(model, &options).await?;
+        let chat = Chat::new(story, options, model);
         self.save(&chat);
         let open = OpenChat::from(&chat);
         let mut chats = self.chats.lock().unwrap();
@@ -223,17 +229,17 @@ impl Session {
 
     async fn reply(&self, live: &LiveChat) -> Result<String, SessionError> {
         let _turn = live.replying.lock().await;
-        let conversation = {
+        let (options, conversation) = {
             let chat = live.chat.lock().unwrap();
             if !chat.unanswered() {
                 // Answered while this waited for its turn, unless there was never a message.
                 let reply = chat.messages.last().map(|reply| reply.text.clone());
                 return reply.ok_or(SessionError::NothingToAnswer);
             }
-            chat.conversation()
+            (chat.options.clone(), chat.conversation())
         };
         let model = self.model();
-        let reply = self.provider.reply(model, &conversation).await?;
+        let reply = self.provider.reply(model, &options, &conversation).await?;
         let mut chat = live.chat.lock().unwrap();
         chat.add_reply(reply.clone(), model);
         self.save(&chat);

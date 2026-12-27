@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::Model;
+use crate::{Model, StoryOptions};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Story {
@@ -32,20 +32,30 @@ pub struct ProviderError(pub String);
 /// Whatever writes the stories and replies.
 #[async_trait]
 pub trait Provider: Send + Sync {
-    async fn story(&self, model: Model) -> Result<Story, ProviderError>;
+    async fn story(&self, model: Model, options: &StoryOptions) -> Result<Story, ProviderError>;
 
-    /// `history` ends with the user's newest message.
-    async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError>;
+    /// `history` ends with the user's newest message. `options` are those of the story.
+    async fn reply(
+        &self,
+        model: Model,
+        options: &StoryOptions,
+        history: &[Message],
+    ) -> Result<String, ProviderError>;
 }
 
 /// Lets several sessions share one.
 #[async_trait]
 impl<P: Provider> Provider for Arc<P> {
-    async fn story(&self, model: Model) -> Result<Story, ProviderError> {
-        (**self).story(model).await
+    async fn story(&self, model: Model, options: &StoryOptions) -> Result<Story, ProviderError> {
+        (**self).story(model, options).await
     }
 
-    async fn reply(&self, model: Model, history: &[Message]) -> Result<String, ProviderError> {
-        (**self).reply(model, history).await
+    async fn reply(
+        &self,
+        model: Model,
+        options: &StoryOptions,
+        history: &[Message],
+    ) -> Result<String, ProviderError> {
+        (**self).reply(model, options, history).await
     }
 }

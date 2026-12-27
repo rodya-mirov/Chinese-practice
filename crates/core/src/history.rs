@@ -11,16 +11,21 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Message, Model, Sender, Story, files};
+use crate::{Message, Model, Sender, Story, StoryOptions, files};
 
 /// The version of the file format that this app writes, and the newest it can read.
-const FORMAT: u32 = 1;
+///
+/// 2 added the story options. Chats without them are in standard Mandarin.
+const FORMAT: u32 = 2;
 
 /// A story and the conversation about it, as it is stored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Chat {
     format: u32,
     pub id: Uuid,
+    /// What the story was asked to be like.
+    #[serde(default)]
+    pub options: StoryOptions,
     pub story: SavedStory,
     pub messages: Vec<SavedMessage>,
 }
@@ -48,10 +53,11 @@ pub(crate) struct SavedMessage {
 }
 
 impl Chat {
-    pub fn new(story: Story, model: Model) -> Self {
+    pub fn new(story: Story, options: StoryOptions, model: Model) -> Self {
         Self {
             format: FORMAT,
             id: Uuid::new_v4(),
+            options,
             story: SavedStory {
                 id: Uuid::new_v4(),
                 at: Utc::now(),

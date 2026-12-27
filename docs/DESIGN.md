@@ -6,7 +6,7 @@ Status: draft for review, 2026-12-24
 
 A desktop app that writes you a short Chinese story each day out of words you already know, then talks with you about it. It adds what flashcards lack: words in context, and a different context each time. An iPhone/iPad app follows later.
 
-**The basic loop:** you press "New story", read a 100–150 word story, and talk about it with the app. For now that conversation is mostly in English.
+**The basic loop:** you choose what kind of story you want, press "Write story", read a 100–150 word story, and talk about it with the app. For now that conversation is mostly in English.
 
 We build that loop with canned text first, then connect a real model, then make it use your vocabulary. The [milestones](#milestones) give the order. This document describes where those milestones lead, so much of it isn't built in the first one.
 
@@ -78,7 +78,8 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **Failing to save never loses the answer.** It is only logged, and the next save of that chat includes what was missed.
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
-- **The format has a version number**, in each file. Premises, summaries and target words can be added when milestones 3 and 4 need them.
+- **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
+- **The format has a version number**, in each file. The options made it 2. Premises, summaries and target words can be added when milestones 3 and 4 need them.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -166,16 +167,24 @@ How it works:
 
 ## The stories screen
 
-The app opens to a sidebar of past chats beside a placeholder. Starting the app never asks for a story, because that takes time and money. Only "New story" does.
+The app opens to a sidebar of past chats beside the new-story screen. Starting the app never asks for a story, because that takes time and money. Only "Write story" does.
+
+**The new-story screen** has the options for the next story and the "Write story" button. For now the only option is the [dialect](#dialects). "New story" in the sidebar leads here and asks for nothing by itself.
+
+- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin.
+- **A problem with that file never stops a story.** Whatever can't be read, or isn't known to this version, has its default.
+- **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, the file is `story-options-test.json`.
+- **A chat keeps the options its story was written with.** One in a dialect says so under its title.
+- **If a story fails**, the error is shown here, and the options can be changed before trying again.
 
 **The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. Settings and Quit are at the bottom.
 
-- **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place offers to try again.
+- **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place says so and leads back to the new-story screen.
 - **Hiding the sidebar leaves a thin strip of icons**, for showing it again, New story, Settings and Quit. In a narrow window it is always the strip, and the full sidebar opens over the text.
 - **Leaving a chat interrupts nothing.** Its reply still arrives, and unsent text stays with it until the app is quit. This also goes for leaving for Settings, and coming back shows the chat that was open.
 - **A chat opens at its newest message**, or where it was left if it has been open before.
 - **A message that never got a reply** can be sent again or edited, even after a restart.
-- **Nothing about the screen is saved.** After a restart no chat is open, every day is expanded and the sidebar is shown.
+- **Nothing else about the screen is saved.** After a restart no chat is open, every day is expanded and the sidebar is shown.
 
 Times aren't shown. Deleting, renaming and searching chats aren't built.
 
@@ -194,7 +203,7 @@ The UI has a small set of tests that run its screens against a fake backend. The
 
 A `Session` in `core` holds the chats in use, so the UI only sends new messages. It lists all the saved ones by the day they started, in the computer's time zone, and reads one from disk when it is opened. Opening a chat changes nothing about it, and continuing one doesn't move it in the list. Every request names its chat, so a late reply is always saved to the one it belongs to. A message that got no reply stays last in its chat until it is retried or taken back, and nothing else can be sent there meanwhile. Retrying while a reply is on its way waits for that one instead of asking twice.
 
-The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2.6 adds commands to retry a message, take one back, and list and open chats. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
+The UI starts with three commands: `get_story`, `send_message` and `quit`. Milestone 2.6 adds commands to retry a message, take one back, and list and open chats. Milestone 2 adds commands to check for, save and remove the API key, to list and choose models, and to add up spending. Milestone 2.7 adds commands to read and save the story options. More arrive as milestones need them. `crates/cli` arrives when we first need it, to import words or compare models.
 
 | Choice | Pick | Why |
 |---|---|---|
@@ -210,7 +219,7 @@ Model calls go through one Rust trait, so providers are swappable. The first imp
 
 **Provider: OpenRouter.** It resells models from many companies at their own prices, so switching models only means changing a name. It charges a 5.5% fee on card purchases ($0.80 minimum), and conversations pass through a middleman. Credit is prepaid, and a key can have its own spending limit, so costs are capped. A Claude Pro or ChatGPT subscription doesn't cover API use.
 
-**Default model: Claude Haiku 5.5.** It seems capable enough, and it is cheap enough that heavy testing doesn't matter. In the trials for milestone 2 its stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
+**Default model: Claude Sonnet 5.6**, since 2026-12-26. A fluent speaker liked its stories best, along with those of GPT-6.2 Sol, and Haiku 5.5's least (see [Dialects](#dialects)). Before that it was Haiku, which is far cheaper. In the trials for milestone 2 Haiku's stories were readable and varied, though some had small slips in logic and most used more than HSK 1 words. The switcher makes trying another model easy.
 
 **The model switcher** is a small dropdown in the lower right of the stories screen, with or without a chat open. It is kept quiet because changing the model should be rare.
 
@@ -234,12 +243,21 @@ These are OpenRouter's prices on 2026-12-24. The monthly figure assumes one stor
 
 | Model | Price per 1M tokens (in / out) | Estimated month |
 |---|---|---|
-| Claude Haiku 5.5 (default) | $0.10 / $0.50 | $0.20 |
+| Claude Haiku 5.5 | $0.10 / $0.50 | $0.20 |
 | DeepSeek V4 Pro | $1.32 / $3.96 | $2.10 |
 | Qwen4-Max | $1.43 / $4.28 | $2.30 |
 | Gemini 3.8 Flash | $0.83 / $4.13 | $1.80 |
-| Claude Sonnet 5.6 or GPT-6.2 Sol | $2 / $10 | $4.30 |
+| Claude Sonnet 5.6 (default) or GPT-6.2 Sol | $2 / $10 | $4.30 |
 | Claude Opus 5.6 | $4 / $20 | $8.60 |
+
+The two at $2 / $10 don't cost the same in practice. On 2026-12-26 each wrote five standard stories and gave one reply to each:
+
+| Model | A story | A first reply |
+|---|---|---|
+| Claude Sonnet 5.6 | $0.014 | $0.0034 |
+| GPT-6.2 Sol | $0.003 | $0.0018 |
+
+Sonnet reasons for 700 to 1,100 tokens before a story, where Sol didn't at all. It also counts the same prompt as more tokens, and writes longer replies. With one story and 10 replies a day, and replies that cost more as the chat grows, that comes to about $1.90 a month for Sonnet and $0.90 for Sol. The table above assumes longer calls.
 
 Word lists in milestone 3 will make prompts longer and raise these.
 
@@ -256,6 +274,40 @@ Rust adds a random premise (who, where and what happens) to each story request. 
 "HSK 1" in the prompt means the older 150-word list. That only guides the model, and doesn't decide where word lists come from.
 
 There is no word list and no check yet. Those come in milestone 3, along with more specific guidance.
+
+### Dialects
+
+A story can be in standard Mandarin or in 东北话, the dialect of the Northeast. Each has a folder in `crates/core/src/prompts/`, with its own story request and its own line on how to write Chinese in the conversation. To add a dialect, add it to `Dialect` in `options.rs` and its files to `prompts.rs`.
+
+- **The 东北话 request is written in Chinese, and separately from the standard one.** It asks for a story that is thought up in 东北话, as if told at home, and for plain words wherever a dialect word is doubtful. It gives no list of dialect words.
+- **It names no HSK level.** It asks for a simple story, short sentences and the commonest words. Milestone 3 has to fit its word lists to this.
+- **The conversation follows the story's dialect**, including after a restart, because the options are saved with the chat.
+- **Every chat welcomes questions about dialect**, also one in standard Mandarin.
+
+**What a fluent speaker said, on 2026-12-26.** The first version was the standard request with a paragraph about dialect and a list of words. Its stories, from Haiku 5.5 and Sonnet 5.6, read like standard Mandarin with some words looked up and replaced. For the new version, the speaker judged one story from each model, without knowing which was which. All had the same premise.
+
+| Model | Reasoning | Time | Verdict |
+|---|---|---|---|
+| GPT-6.2 Sol | low | 4 s | Idiomatic, makes sense, good quality |
+| Claude Sonnet 5.6 | low | 8 s | Idiomatic and funny |
+| DeepSeek V4 Pro (0813) | off | 2 s | Good, with one small slip in logic |
+| GPT-6.3 Astra | low | 8 s | Idiomatic, but the ending doesn't add up |
+| Qwen4-Max | off | 4 s | The same |
+| DeepSeek V4.1 Flash (1214) | low | 12 s | Weak logic and odd sentences |
+| Claude Haiku 5.5 | low | 17 s | Doesn't make sense, and little dialect |
+
+One story each is little to go on. But the dialect is no longer the main problem, and the logic of the plot is. The request was then extended with advice on that. With it, Sol, Sonnet and Haiku wrote five stories each with random premises, and all 15 were complete. No fluent speaker has judged those.
+
+**Having the model edit its own story didn't help.** It mostly put in more dialect words.
+
+**Putting everything into Chinese didn't help.** The instructions, the premise and the notes on what to return are in English, and so is the whole request for a standard story. Some stories seemed translated, so all of it was tried in Chinese. The speaker compared six pairs of stories blind. Each pair had the same premise and the same model, Sonnet or Sol.
+
+- In 东北话, the stories from the partly English prompts were better in all four pairs. The others had more sentences that weren't idiomatic.
+- In standard Mandarin, each won one of two pairs. The Chinese request also made Haiku's words harder, until its rule about words was made firmer.
+
+Six pairs is a small test, but nothing in it favoured the change, so it was undone.
+
+**Questions about dialect.** Haiku used to decline some: 2 of 20 when another question came first, and 38 of 40 once it had declined before. With the line that welcomes them, it answered 60 of 60, including 20 where it had already declined.
 
 ## Later, but affecting choices now
 
@@ -292,7 +344,7 @@ GitHub issues and milestones are enough. A project board would be one more thing
 GitHub holds the current issues. This is the overview.
 
 1. **Hello world.** The app opens to "Get story" and "Quit". "Get story" opens the chat with one of about 10 hardcoded Chinese stories, chosen at random. You can type, and it answers with more canned text. No AI, no database.
-2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default. Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
+2. **Real AI.** Connect OpenRouter behind the same interface, with Claude Haiku 5.5 as the default (Sonnet 5.6 since milestone 2.7). Write the story and conversation prompts, store the API key, add a model switcher we can extend, and show what the app has spent.
    **2.5. Understanding the text.** Split Chinese text into words, look up each word's pinyin and meanings, and let the reader see them in [study mode](#study-mode). Later milestones build on this.
    **2.6. Story history.** Keep [every story and its conversation](#history). A sidebar lists past chats by day, and any of them can be reopened and continued.
    **2.7. Story creation options.** Choose what kind of story to get, starting with standard Mandarin or 东北 dialect. The [prompts](#what-the-model-is-asked-for-in-milestone-2) move into template files first.

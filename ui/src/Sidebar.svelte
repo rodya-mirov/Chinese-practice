@@ -42,11 +42,6 @@
     focusText();
   }
 
-  function newStory() {
-    uncover();
-    stories.newStory();
-  }
-
   function show(id: string) {
     uncover();
     if (id === "new") stories.showing = id;
@@ -81,8 +76,8 @@
   }}
 />
 
-{#snippet icon(name: IconName, label: string, onclick: () => void, disabled = false)}
-  <button class="icon" aria-label={label} title={label} {onclick} {disabled}><Icon {name} /></button>
+{#snippet icon(name: IconName, label: string, onclick: () => void)}
+  <button class="icon" aria-label={label} title={label} {onclick}><Icon {name} /></button>
 {/snippet}
 
 <div class="root" bind:this={root}>
@@ -95,7 +90,7 @@
         title="Show sidebar"
         aria-expanded="false"
         onclick={toggle}><Icon name="sidebar" /></button>
-      {@render icon("plus", "New story", newStory, stories.writing)}
+      {@render icon("plus", "New story", () => show("new"))}
       {#if stories.storyError}
         {@render icon("warning", "Couldn’t get a new story", () => show("new"))}
       {/if}
@@ -113,7 +108,7 @@
   {#if open}
     <nav class={["full", { covering }]} aria-label="Stories">
       <div class="top">
-        <button class="primary" onclick={newStory} disabled={stories.writing}>New story</button>
+        <button class="primary" onclick={() => show("new")}>New story</button>
         <button
           class="icon"
           data-toggle
@@ -131,9 +126,6 @@
             onclick={() => show("new")}>
             {stories.writing ? "Writing a story…" : "Couldn’t get a new story"}
           </button>
-          {#if !stories.writing}
-            <button class="small" onclick={newStory}>Try again</button>
-          {/if}
         {/if}
 
         {#if stories.listError}
@@ -228,10 +220,6 @@
 
   .top .primary {
     flex: 1;
-  }
-
-  .top .primary:disabled {
-    background: transparent;
   }
 
   .icon {

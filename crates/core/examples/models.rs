@@ -15,7 +15,7 @@ async fn main() {
     use std::sync::Arc;
     use std::time::Instant;
 
-    use chinese_practice_core::{Message, Model, Provider, ProviderError, Sender};
+    use chinese_practice_core::{Message, Model, Provider, ProviderError, Sender, StoryOptions};
     use tokio::task::JoinSet;
 
     let filter = env_logger::Env::default().default_filter_or("off,chinese_practice_core=info");
@@ -42,14 +42,15 @@ async fn main() {
         let provider = provider.clone();
         checks.spawn(async move {
             let start = Instant::now();
+            let options = StoryOptions::default();
             let result = async {
-                let story = provider.story(model).await?;
+                let story = provider.story(model, &options).await?;
                 let message = |sender, text| Message { sender, text };
                 let history = [
                     message(Sender::App, format!("{}\n\n{}", story.title, story.text)),
                     message(Sender::User, "What does the title mean?".into()),
                 ];
-                let reply = provider.reply(model, &history).await?;
+                let reply = provider.reply(model, &options, &history).await?;
                 Ok::<_, ProviderError>((story, reply))
             };
             (model, result.await, start.elapsed().as_secs_f32())

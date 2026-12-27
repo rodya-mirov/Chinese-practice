@@ -4,6 +4,10 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use super::*;
 use crate::{MemoryKeyStore, Sender};
 
+fn standard() -> StoryOptions {
+    StoryOptions::default()
+}
+
 const KEY: &str = "sk-or-secret";
 
 fn keys() -> Arc<dyn KeyStore> {
@@ -57,7 +61,7 @@ async fn reply_error(response: ResponseTemplate) -> String {
     let server = serve(response).await;
     let history = [message(Sender::User, "hi")];
     provider(&server)
-        .reply(Model::DEFAULT, &history)
+        .reply(Model::DEFAULT, &standard(), &history)
         .await
         .unwrap_err()
         .0
@@ -78,12 +82,15 @@ async fn story_asks_for_and_reads_structured_output() {
     .await;
     // So that the same premise can be picked again below.
     fastrand::seed(1);
-    let story = provider(&server).story(Model::DEFAULT).await.unwrap();
+    let story = provider(&server)
+        .story(Model::DEFAULT, &standard())
+        .await
+        .unwrap();
     assert_eq!(story.title, "猫");
     assert_eq!(story.text, "我有猫。\n\n猫很好。");
 
     let body = sent(&server).await;
-    assert_eq!(body["model"], "anthropic/claude-haiku-5.5");
+    assert_eq!(body["model"], "anthropic/claude-sonnet-5.6");
     assert_eq!(body["response_format"]["type"], "json_schema");
     assert_eq!(body["provider"]["require_parameters"], true);
     assert_eq!(body["reasoning"]["effort"], "low");
@@ -91,7 +98,7 @@ async fn story_asks_for_and_reads_structured_output() {
     assert_eq!(format["title"]["description"], prompts::title_description());
     assert_eq!(format["text"]["description"], prompts::text_description());
     fastrand::seed(1);
-    assert_eq!(body["messages"], json!(prompts::for_story()));
+    assert_eq!(body["messages"], json!(prompts::for_story(&standard())));
 }
 
 #[tokio::test]
@@ -104,13 +111,16 @@ async fn reply_sends_the_whole_conversation() {
         message(Sender::User, "third"),
     ];
     let reply = provider(&server)
-        .reply(Model::DEFAULT, &history)
+        .reply(Model::DEFAULT, &standard(), &history)
         .await
         .unwrap();
     assert_eq!(reply, "It means cat.");
 
     let body = sent(&server).await;
-    assert_eq!(body["messages"], json!(prompts::for_reply(&history)));
+    assert_eq!(
+        body["messages"],
+        json!(prompts::for_reply(&standard(), &history))
+    );
     assert!(body.get("response_format").is_none());
     assert_eq!(body["reasoning"]["effort"], "low");
 }
@@ -124,7 +134,11 @@ async fn missing_key_says_where_to_add_one() {
         server.uri(),
         Duration::from_secs(5),
     );
-    let error = provider.story(Model::DEFAULT).await.unwrap_err().0;
+    let error = provider
+        .story(Model::DEFAULT, &standard())
+        .await
+        .unwrap_err()
+        .0;
     assert_eq!(error, Failure::NoKey.to_string());
     assert!(server.received_requests().await.unwrap().is_empty());
 }
@@ -225,7 +239,11 @@ async fn unusable_stories_are_errors() {
         r#"{"title":"猫","text":" "}"#,
     ] {
         let server = serve(answer(content, "stop")).await;
-        let error = provider(&server).story(Model::DEFAULT).await.unwrap_err().0;
+        let error = provider(&server)
+            .story(Model::DEFAULT, &standard())
+            .await
+            .unwrap_err()
+            .0;
         assert_eq!(error, Failure::Malformed.to_string());
     }
 }
@@ -234,7 +252,11 @@ async fn unusable_stories_are_errors() {
 async fn a_slow_answer_times_out() {
     let server = serve(answer("late", "stop").set_delay(Duration::from_secs(5))).await;
     let provider = OpenRouterProvider::with(keys(), None, server.uri(), Duration::from_millis(50));
-    let error = provider.story(Model::DEFAULT).await.unwrap_err().0;
+    let error = provider
+        .story(Model::DEFAULT, &standard())
+        .await
+        .unwrap_err()
+        .0;
     assert_eq!(error, Failure::TimedOut.to_string());
 }
 
@@ -243,7 +265,11 @@ async fn no_connection_is_explained() {
     // Nothing listens on port 1.
     let url = "http://127.0.0.1:1".into();
     let provider = OpenRouterProvider::with(keys(), None, url, Duration::from_secs(5));
-    let error = provider.story(Model::DEFAULT).await.unwrap_err().0;
+    let error = provider
+        .story(Model::DEFAULT, &standard())
+        .await
+        .unwrap_err()
+        .0;
     assert_eq!(error, Failure::Offline.to_string());
 }
 
@@ -261,9 +287,17 @@ async fn trying_again_after_a_failure_works() {
         .await;
     let provider = provider(&server);
     let history = [message(Sender::User, "hi")];
-    assert!(provider.reply(Model::DEFAULT, &history).await.is_err());
+    assert!(
+        provider
+            .reply(Model::DEFAULT, &standard(), &history)
+            .await
+            .is_err()
+    );
     assert_eq!(
-        provider.reply(Model::DEFAULT, &history).await.unwrap(),
+        provider
+            .reply(Model::DEFAULT, &standard(), &history)
+            .await
+            .unwrap(),
         "here"
     );
 }
@@ -286,7 +320,7 @@ async fn missing_usage_details_do_not_lose_the_answer() {
     let history = [message(Sender::User, "hi")];
     assert_eq!(
         provider(&server)
-            .reply(Model::DEFAULT, &history)
+            .reply(Model::DEFAULT, &standard(), &history)
             .await
             .unwrap(),
         "here"
@@ -307,15 +341,18 @@ async fn records_the_cost_of_stories_and_replies() {
     let server = serve(answer(r#"{"title":"猫","text":"我有猫。"}"#, "stop")).await;
     let (provider, log, _folder) = recording(server.uri());
     let before = Utc::now();
-    provider.story(Model::DEFAULT).await.unwrap();
-    provider.reply(Model::DEFAULT, &[]).await.unwrap();
+    provider.story(Model::DEFAULT, &standard()).await.unwrap();
+    provider
+        .reply(Model::DEFAULT, &standard(), &[])
+        .await
+        .unwrap();
 
     let expenses = log.expenses().unwrap();
     let actions: Vec<_> = expenses.iter().map(|e| e.action.as_str()).collect();
     assert_eq!(actions, ["initial story", "conversation"]);
     for expense in expenses {
         assert_eq!(expense.cost, Some(0.000011));
-        assert_eq!(expense.model, "anthropic/claude-haiku-5.5");
+        assert_eq!(expense.model, "anthropic/claude-sonnet-5.6");
         assert!(before <= expense.at && expense.at <= Utc::now());
     }
 }
@@ -324,8 +361,8 @@ async fn records_the_cost_of_stories_and_replies() {
 async fn asks_for_and_records_the_given_model() {
     let server = serve(answer("here", "stop")).await;
     let (provider, log, _folder) = recording(server.uri());
-    let model = Model::ALL[1];
-    provider.reply(model, &[]).await.unwrap();
+    let model = Model::OTHERS[0];
+    provider.reply(model, &standard(), &[]).await.unwrap();
     assert_eq!(sent(&server).await["model"], model.id);
     assert_eq!(log.expenses().unwrap()[0].model, model.id);
 }
@@ -334,9 +371,15 @@ async fn asks_for_and_records_the_given_model() {
 async fn records_the_context() {
     let server = serve(answer("here", "stop")).await;
     let (mut provider, log, _folder) = recording(server.uri());
-    provider.reply(Model::DEFAULT, &[]).await.unwrap();
+    provider
+        .reply(Model::DEFAULT, &standard(), &[])
+        .await
+        .unwrap();
     provider.context = Context::TestUsage;
-    provider.reply(Model::DEFAULT, &[]).await.unwrap();
+    provider
+        .reply(Model::DEFAULT, &standard(), &[])
+        .await
+        .unwrap();
     let expenses = log.expenses().unwrap();
     let contexts: Vec<_> = expenses.iter().map(|e| e.context.as_str()).collect();
     assert_eq!(contexts, ["actual usage", "test usage"]);
@@ -372,7 +415,10 @@ async fn records_the_cost_of_unusable_answers() {
     for (index, (response, cost)) in cases.into_iter().enumerate() {
         let server = serve(response).await;
         let (provider, log, _folder) = recording(server.uri());
-        provider.story(Model::DEFAULT).await.unwrap_err();
+        provider
+            .story(Model::DEFAULT, &standard())
+            .await
+            .unwrap_err();
         let costs: Vec<_> = log.expenses().unwrap().iter().map(|e| e.cost).collect();
         assert_eq!(costs, [cost], "case {index}");
     }
@@ -389,12 +435,18 @@ async fn records_nothing_for_requests_that_were_turned_away() {
     ] {
         let server = serve(response).await;
         let (provider, log, _folder) = recording(server.uri());
-        provider.story(Model::DEFAULT).await.unwrap_err();
+        provider
+            .story(Model::DEFAULT, &standard())
+            .await
+            .unwrap_err();
         assert_eq!(log.expenses().unwrap(), []);
     }
     // Nothing listens on port 1.
     let (provider, log, _folder) = recording("http://127.0.0.1:1".into());
-    provider.story(Model::DEFAULT).await.unwrap_err();
+    provider
+        .story(Model::DEFAULT, &standard())
+        .await
+        .unwrap_err();
     assert_eq!(log.expenses().unwrap(), []);
 }
 
@@ -406,7 +458,13 @@ async fn failing_to_record_does_not_lose_the_answer() {
     let log = Arc::new(SpendingLog::new(folder.path()));
     let provider =
         OpenRouterProvider::with(keys(), Some(log), server.uri(), Duration::from_secs(5));
-    assert_eq!(provider.reply(Model::DEFAULT, &[]).await.unwrap(), "here");
+    assert_eq!(
+        provider
+            .reply(Model::DEFAULT, &standard(), &[])
+            .await
+            .unwrap(),
+        "here"
+    );
 }
 
 thread_local! {
@@ -437,7 +495,7 @@ async fn logs_the_cost_but_not_the_key_or_the_conversation() {
     let history = [message(Sender::User, "my question")];
     let server = serve(answer("the answer", "stop")).await;
     provider(&server)
-        .reply(Model::DEFAULT, &history)
+        .reply(Model::DEFAULT, &standard(), &history)
         .await
         .unwrap();
     let server = serve(ResponseTemplate::new(400).set_body_json(json!({
@@ -445,7 +503,7 @@ async fn logs_the_cost_but_not_the_key_or_the_conversation() {
     })))
     .await;
     provider(&server)
-        .reply(Model::DEFAULT, &history)
+        .reply(Model::DEFAULT, &standard(), &history)
         .await
         .unwrap_err();
 

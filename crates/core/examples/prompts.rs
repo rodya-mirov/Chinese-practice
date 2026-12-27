@@ -2,12 +2,19 @@
 //! nothing and costs nothing. The premise is picked at random, as it is in the app.
 //!
 //! `cargo run -p chinese-practice-core --example prompts`
+//!
+//! For a story in dialect, name it: `-- dongbei`
 
-use chinese_practice_core::{Message, Sender, prompts};
+use chinese_practice_core::{Dialect, Message, Sender, StoryOptions, prompts};
 
 fn main() {
+    let dialect = std::env::args().nth(1).map_or(Dialect::Standard, |id| {
+        Dialect::find(&id).expect("the argument is a dialect")
+    });
+    let options = StoryOptions { dialect };
+
     println!("# A new story");
-    print(&prompts::for_story());
+    print(&prompts::for_story(&options));
     section(
         "description of the answer’s title",
         &prompts::title_description(),
@@ -22,12 +29,15 @@ fn main() {
         sender,
         text: text.into(),
     };
-    print(&prompts::for_reply(&[
-        message(Sender::App, "(the story’s title)\n\n(the story)"),
-        message(Sender::User, "(your first message)"),
-        message(Sender::App, "(the reply)"),
-        message(Sender::User, "(your newest message)"),
-    ]));
+    print(&prompts::for_reply(
+        &options,
+        &[
+            message(Sender::App, "(the story’s title)\n\n(the story)"),
+            message(Sender::User, "(your first message)"),
+            message(Sender::App, "(the reply)"),
+            message(Sender::User, "(your newest message)"),
+        ],
+    ));
 }
 
 fn print(messages: &[prompts::Message]) {

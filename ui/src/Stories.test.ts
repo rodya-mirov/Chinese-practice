@@ -37,15 +37,15 @@ async function openApp() {
   return user;
 }
 
-test("the app opens to a placeholder, and asks for no story", async () => {
+test("the app opens to the new-story screen, and asks for no story", async () => {
   const calls = fakeBackend(history);
   const user = await openApp();
-  expect(title()).toBe("Chinese Practice");
+  expect(title()).toBe("New story");
   expect(screen.queryByRole("log")).toBeNull();
   screen.getByRole("combobox", { name: "Model" });
   expect(calls("get_story")).toHaveLength(0);
 
-  await user.click(within(screen.getByRole("main")).getByRole("button", { name: "New story" }));
+  await user.click(button("Write story"));
 
   expect(await screen.findByRole("heading", { name: "小猫" })).toBeTruthy();
   expect(calls("get_story")).toHaveLength(1);
@@ -141,9 +141,6 @@ test("a story that arrives after moving on is listed, but not opened", async () 
   const user = await openApp();
   await newStory(user);
   button("Writing a story…");
-  expect(within(sidebar()).getByRole<HTMLButtonElement>("button", { name: "New story" }).disabled).toBe(
-    true,
-  );
   await user.click(button("旧的"));
   await settle();
   await user.type(messageBox(), "half a thought");
@@ -174,7 +171,7 @@ test("a story that has arrived can't be waited for while the list is read", asyn
   expect(screen.queryByRole("button", { name: "Writing a story…" })).toBeNull();
 });
 
-test("a story that fails after moving on can be tried again from the sidebar", async () => {
+test("a story that fails after moving on can be tried again", async () => {
   const story = later();
   const answers: unknown[] = [story.promise, chat("好了")];
   fakeBackend({ ...history, get_story: () => answers.shift() });
@@ -187,7 +184,7 @@ test("a story that fails after moving on can be tried again from the sidebar", a
 
   await user.click(button("Couldn’t get a new story"));
   expect(screen.getByRole("alert").textContent).toContain("no connection");
-  await user.click(within(sidebar()).getByRole("button", { name: "Try again" }));
+  await user.click(button("Write story"));
 
   await screen.findByRole("heading", { name: "好了" });
   expect(screen.queryByRole("button", { name: "Couldn’t get a new story" })).toBeNull();

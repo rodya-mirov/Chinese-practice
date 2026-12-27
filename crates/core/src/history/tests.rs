@@ -1,11 +1,12 @@
 use super::*;
+use crate::Dialect;
 
 fn chat() -> Chat {
     let story = Story {
         title: "小猫".into(),
         text: "我有一只小猫。".into(),
     };
-    let mut chat = Chat::new(story, Model::DEFAULT);
+    let mut chat = Chat::new(story, StoryOptions::default(), Model::DEFAULT);
     chat.story.at = "2026-12-26T14:40:17.250Z".parse().unwrap();
     chat
 }
@@ -61,6 +62,7 @@ fn reads_the_first_format() {
     }"#;
     let chat: Chat = serde_json::from_str(json).unwrap();
     assert_eq!(chat.story.title, "小猫");
+    assert_eq!(chat.options.dialect, Dialect::Standard);
     assert!(!chat.unanswered());
     assert_eq!(chat.messages[1].model.as_deref(), Some("maker/model"));
 }

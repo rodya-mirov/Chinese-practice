@@ -2,6 +2,17 @@ use std::collections::HashSet;
 
 use super::*;
 
+fn options(dialect: Dialect) -> StoryOptions {
+    StoryOptions { dialect }
+}
+
+/// The system prompt and the story request, without a premise.
+fn opening_in(dialect: Dialect) -> [String; 2] {
+    let messages = for_reply(&options(dialect), &[]);
+    let texts: Vec<_> = messages.into_iter().map(|m| m.content).collect();
+    texts.try_into().unwrap()
+}
+
 /// No braces are used in the wording itself, so any that are left are a mistyped placeholder.
 fn assert_finished(text: &str) {
     assert!(!text.is_empty());
@@ -11,8 +22,14 @@ fn assert_finished(text: &str) {
 
 #[test]
 fn every_prompt_is_filled_in() {
-    for message in for_story().into_iter().chain(for_reply(&[])) {
-        assert_finished(&message.content);
+    for &dialect in Dialect::ALL {
+        let options = options(dialect);
+        let all = for_story(&options)
+            .into_iter()
+            .chain(for_reply(&options, &[]));
+        for message in all {
+            assert_finished(&message.content);
+        }
     }
     assert_finished(&title_description());
     assert_finished(&text_description());
@@ -20,15 +37,16 @@ fn every_prompt_is_filled_in() {
 
 #[test]
 fn a_story_request_ends_with_a_premise_from_the_lists() {
-    let messages = for_story();
+    let messages = for_story(&options(Dialect::Dongbei));
+    let [first, asked] = opening_in(Dialect::Dongbei);
     let [system, request] = messages.as_slice() else {
         panic!("there are {} messages", messages.len());
     };
     assert_eq!((system.role, request.role), ("system", "user"));
-    assert_eq!(system.content, SYSTEM.trim_end());
+    assert_eq!(system.content, first);
     let premise = request
         .content
-        .strip_prefix(STORY_REQUEST.trim_end())
+        .strip_prefix(asked.as_str())
         .and_then(|rest| rest.strip_prefix("\n\n"))
         .unwrap();
     for list in [PEOPLE, PLACES, SITUATIONS] {
@@ -47,7 +65,8 @@ fn a_reply_replays_the_request_and_the_conversation() {
         // What was written in a chat is never treated as a template.
         message(Sender::User, "what is {{this}}?"),
     ];
-    let messages = for_reply(&history);
+    let messages = for_reply(&options(Dialect::Dongbei), &history);
+    let [system, asked] = opening_in(Dialect::Dongbei);
     let messages: Vec<_> = messages
         .iter()
         .map(|message| (message.role, message.content.as_str()))
@@ -55,8 +74,8 @@ fn a_reply_replays_the_request_and_the_conversation() {
     assert_eq!(
         messages,
         [
-            ("system", SYSTEM.trim_end()),
-            ("user", STORY_REQUEST.trim_end()),
+            ("system", system.as_str()),
+            ("user", asked.as_str()),
             ("assistant", "猫\n\n我有猫。"),
             ("user", "what is {{this}}?"),
         ]
@@ -99,4 +118,16 @@ fn a_missing_placeholder_is_caught() {
 #[should_panic(expected = "has no end")]
 fn an_unfinished_placeholder_is_caught() {
     fill("{{person", &[("person", "a cat")]);
+}
+
+#[test]
+fn each_dialect_has_its_own_wording() {
+    let [system, request] = opening_in(Dialect::Standard);
+    assert!(request.starts_with("Please write me a story"));
+    assert!(system.contains("beginner's words.\n- Write plain text"));
+
+    let [system, request] = opening_in(Dialect::Dongbei);
+    assert!(request.starts_with("你是土生土长的东北人"));
+    assert!(system.contains("they are learning it"));
+    assert!(!system.contains("and beginner's words."));
 }
