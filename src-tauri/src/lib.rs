@@ -5,7 +5,7 @@ use std::sync::Arc;
 use chinese_practice_core::{
     ApiKey, Context, Credits, DataState, Day, Dialect, Explanation, History, KeyStore,
     LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider,
-    SavedOptions, Session, SpendingLog, Split, StoryOptions, Study, Summary, credits,
+    SavedOptions, Session, SpendingLog, Split, StoryOptions, Study, Summary, Vocabulary, credits,
     made_up_expenses, summarize,
 };
 use chrono::{Local, Utc};
@@ -246,12 +246,26 @@ fn backend(keys: Keys, spending: Arc<SpendingLog>) -> (Box<dyn Provider>, Spendi
     }
 }
 
-/// Where the chats and the story options are kept. Those from canned text or from testing are kept
-/// too, but apart from the real ones.
-fn history_and_options(spending: &Spending) -> (&'static str, &'static str) {
+/// What the user's own files are called in the app's data folder.
+struct FileNames {
+    history: &'static str,
+    options: &'static str,
+    vocabulary: &'static str,
+}
+
+/// What comes from canned text or from testing is kept too, but apart from the real files.
+fn file_names(spending: &Spending) -> FileNames {
     match (spending, context()) {
-        (Spending::Recorded(_), Context::ActualUsage) => ("history", "story-options.json"),
-        _ => ("history-test", "story-options-test.json"),
+        (Spending::Recorded(_), Context::ActualUsage) => FileNames {
+            history: "history",
+            options: "story-options.json",
+            vocabulary: "vocabulary.sqlite",
+        },
+        _ => FileNames {
+            history: "history-test",
+            options: "story-options-test.json",
+            vocabulary: "vocabulary-test.sqlite",
+        },
     }
 }
 
@@ -280,11 +294,14 @@ pub fn run() {
                 .unwrap_or_else(|| folder.join("spending.sqlite"));
             let spending = Arc::new(SpendingLog::new(path));
             let (provider, spending) = backend(keys.clone(), spending);
-            let (history, options) = history_and_options(&spending);
-            app.manage(SavedOptions::new(folder.join(options)));
-            let history =
-                path_from_env("CHINESE_PRACTICE_HISTORY").unwrap_or_else(|| folder.join(history));
+            let names = file_names(&spending);
+            app.manage(SavedOptions::new(folder.join(names.options)));
+            let history = path_from_env("CHINESE_PRACTICE_HISTORY")
+                .unwrap_or_else(|| folder.join(names.history));
             app.manage(Session::new(provider, History::new(history)));
+            let vocabulary = path_from_env("CHINESE_PRACTICE_VOCABULARY")
+                .unwrap_or_else(|| folder.join(names.vocabulary));
+            app.manage(Vocabulary::new(vocabulary));
             app.manage(spending);
             app.manage(keys);
 
@@ -294,6 +311,9 @@ pub fn run() {
             ));
             app.manage(data.clone());
             app.manage(Study::new(data));
+            let handle = app.handle().clone();
+            // Off the main thread, because the file could be locked for a moment.
+            tauri::async_runtime::spawn_blocking(move || handle.state::<Vocabulary>().prepare());
             // In the background, because everything else works without it. By the time there is a
             // story to read, study mode is usually ready.
             let app = app.handle().clone();

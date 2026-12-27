@@ -33,7 +33,7 @@ This is the target for milestone 4. The numbers and the scheduling are still to 
 3. **Generate.** The prompt stays simple: write at roughly this HSK level, with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
 4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Everything in the story can count as practice, not only the chosen words. How is a milestone 4 decision.
 
-An unfamiliar word is not an error, and a story is never rewritten or refused because of one. This matters most for 东北话, whose words are in none of the lists.
+An unfamiliar word is not an error, and a story is never rewritten or refused because of one. This matters most for 东北话, whose words are mostly not in the database.
 
 **Prior work.** [SRS-Stories](https://arxiv.org/abs/2512.18362) (EMNLP 2025) tested this idea in English, Polish and Chinese. For Chinese, simple prompting did better than elaborate planning. Its rewrite strategies met most of the new-word targets (about 79%, against 19% for plain prompting) but let in more unknown words (6–7%, against 1.7%). That is one more reason to ask for a level and a few words instead of enforcing a list. Their stories were much longer than ours, and their models are now old.
 
@@ -43,15 +43,18 @@ SQLite, except for the [history](#history) of chats. The [spending record](#spen
 
 **Vocabulary databases are swappable.** A database is one self-contained file, and the app opens whichever path it is given. The default is in the app's data directory. No vocabulary lives anywhere else, so switching files switches everything about your words. Stories and conversations are kept apart from it, so switching doesn't hide them.
 
+The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a different file to use. With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, it is `vocabulary-test.sqlite` instead, so tests can't touch the real words.
+
 **Databases never go in git.** The GitHub repo is public. `.gitignore` covers database files, Anki exports, and a `data/` folder for local copies.
 
 | Table | Holds |
 |---|---|
 | `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and whether the user has chosen to ignore it |
-| `lists`, `list_words` | Where words come from, such as an HSK level or an Anki deck. A word can be in several |
 | `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
-| `settings` | What the scheduler needs: its parameters, the recall rate to aim for, and the hour a new day starts |
+| `settings` | What the scheduler needs: its parameters, the recall rate to aim for, and the hour a new day starts. Added with the scheduler, in milestone 4 |
+
+**Where a word came from isn't recorded.** Which deck or HSK level it was in makes no difference to practising it.
 
 **Strength is calculated, not stored.** It comes from the logs, so a better rule can be applied to the full history later. "Recently used" is a query over the log too, not a separate counter that could drift.
 
@@ -59,7 +62,7 @@ SQLite, except for the [history](#history) of chats. The [spending record](#spen
 
 **No word is ever finished.** There is no `known` status that takes a word out of practice, because even a well-known word is forgotten if it is never used. A strong word only comes up less often, and still every six months or so. What matters is when a word is due next.
 
-**Looking a word up is logged as soon as the database exists**, because it can't be recovered later. Words seen can be filled in from the [history](#history). What either one does to a word's strength is a milestone 4 decision.
+**Looking a word up is logged from milestone 3 on**, before anything uses it, because it can't be recovered later. Words seen can be filled in from the [history](#history). What either one does to a word's strength is a milestone 4 decision.
 
 **Seeing a word is not evidence that you know it.** The log separates `seen`, `used` and `looked_up` for that reason. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
 
@@ -174,7 +177,7 @@ How it works:
 - **The underlines are faint and dotted**, because nearly every word has one. They don't change the text, and pinyin only ever appears in the panel.
 - **If the language data isn't there**, turning the mode on waits for the download, or starts it again if it failed.
 
-`Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded yet. That starts with the vocabulary database.
+`Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded in the [vocabulary database](#data) yet.
 
 ## The stories screen
 

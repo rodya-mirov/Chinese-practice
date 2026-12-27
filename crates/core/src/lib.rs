@@ -1,5 +1,6 @@
 mod cedict;
 mod credits;
+mod database;
 mod dictionary;
 mod files;
 mod history;
@@ -16,6 +17,7 @@ mod session;
 mod spending;
 mod splitter;
 mod study;
+mod vocabulary;
 
 pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
@@ -36,3 +38,6 @@ pub use spending::{
 };
 pub use splitter::{Piece, PieceKind, Splitter};
 pub use study::{Character, Explanation, Part, Study, StudyError};
+pub use vocabulary::{
+    EventKind, Grade, Review, ReviewKind, Vocabulary, VocabularyError, Word, WordEvent,
+};
