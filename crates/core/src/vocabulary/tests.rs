@@ -178,6 +178,21 @@ fn leaves_a_newer_file_alone() {
 }
 
 #[test]
+fn leaves_another_programs_file_alone() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("notes.sqlite");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TABLE notes (text TEXT)").unwrap();
+    drop(db);
+    let before = std::fs::read(&path).unwrap();
+    let vocabulary = Vocabulary::new(&path);
+    vocabulary.prepare();
+    let added = vocabulary.add_words(&[word("做")]);
+    assert!(matches!(added, Err(VocabularyError::Foreign)));
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[test]
 fn two_windows_can_create_it_at_once() {
     let (_folder, vocabulary) = temporary();
     std::thread::scope(|scope| {

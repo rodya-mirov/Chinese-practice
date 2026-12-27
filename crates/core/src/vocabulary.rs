@@ -123,6 +123,8 @@ pub enum VocabularyError {
     Database(#[from] rusqlite::Error),
     #[error("The vocabulary was made by a newer version of this app.")]
     TooNew,
+    #[error("The file for the vocabulary is another program’s database.")]
+    Foreign,
 }
 
 impl From<OpenError> for VocabularyError {
@@ -131,6 +133,7 @@ impl From<OpenError> for VocabularyError {
             OpenError::Folder(error) => Self::Folder(error),
             OpenError::Database(error) => Self::Database(error),
             OpenError::TooNew => Self::TooNew,
+            OpenError::Foreign => Self::Foreign,
         }
     }
 }

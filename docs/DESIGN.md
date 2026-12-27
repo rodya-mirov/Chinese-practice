@@ -62,7 +62,7 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 
 **No word is ever finished.** There is no `known` status that takes a word out of practice, because even a well-known word is forgotten if it is never used. A strong word only comes up less often, and still every six months or so. What matters is when a word is due next.
 
-**Looking a word up is logged as soon as the database exists**, because it can't be recovered later. Words seen can be filled in from the [history](#history). What either one does to a word's strength is a milestone 4 decision.
+**Looking a word up is logged from milestone 3 on**, before anything uses it, because it can't be recovered later. Words seen can be filled in from the [history](#history). What either one does to a word's strength is a milestone 4 decision.
 
 **Seeing a word is not evidence that you know it.** The log separates `seen`, `used` and `looked_up` for that reason. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
 
@@ -177,7 +177,7 @@ How it works:
 - **The underlines are faint and dotted**, because nearly every word has one. They don't change the text, and pinyin only ever appears in the panel.
 - **If the language data isn't there**, turning the mode on waits for the download, or starts it again if it failed.
 
-`Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded yet. That starts with the vocabulary database.
+`Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded in the [vocabulary database](#data) yet.
 
 ## The stories screen
 
