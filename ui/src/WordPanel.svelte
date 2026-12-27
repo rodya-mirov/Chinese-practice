@@ -39,7 +39,7 @@
   {:else if !word}
     <div class="hint">
       <p>Click an underlined word to see its pinyin and meaning.</p>
-      <p>A solid line means that the word is in your vocabulary, and a dotted one that it isn’t.</p>
+      <p>A solid line means that the word is in your vocabulary.</p>
     </div>
   {:else}
     <!-- Drawn anew for each word, so that it starts at the top. -->
