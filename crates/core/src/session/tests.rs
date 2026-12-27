@@ -564,3 +564,19 @@ async fn a_chat_keeps_the_options_of_its_story() {
         [dongbei.clone(), standard, dongbei]
     );
 }
+
+#[tokio::test]
+async fn messages_are_found_by_their_place() {
+    let setup = setup();
+    let session = &setup.session;
+    let chat = session.get_story(StoryOptions::default()).await.unwrap().id;
+    session.send_message(chat, "你好".into()).await.unwrap();
+
+    let saved = &setup.saved()[0];
+    assert_eq!(session.message_id(chat, None), Some(saved.story.id));
+    for (place, message) in saved.messages.iter().enumerate() {
+        assert_eq!(session.message_id(chat, Some(place)), Some(message.id));
+    }
+    assert_eq!(session.message_id(chat, Some(2)), None);
+    assert_eq!(session.message_id(Uuid::new_v4(), None), None);
+}

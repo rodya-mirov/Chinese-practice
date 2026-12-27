@@ -166,6 +166,44 @@ test("a slow answer doesn't replace the word clicked after it", async () => {
   expect(panel().textContent).not.toContain("kitten");
 });
 
+test("each lookup is recorded with the message it was in", async () => {
+  const calls = fakeBackend({ ...study, send_message: () => "Yes, 小猫 is a kitten." });
+  const user = await openChat();
+  await user.type(screen.getByRole("textbox"), "Is 小猫 a cat?{Enter}");
+  await user.click(mode());
+  await settle();
+  const [title, , , asked, reply] = words("小猫");
+
+  for (const word of [title, title, asked, reply, words("长")[0]]) await user.click(word);
+
+  const lookup = (word: string, message: number | null) => ({ word, chat: "小猫", message });
+  expect(calls("log_lookup")).toEqual([
+    lookup("小猫", null),
+    lookup("小猫", 0),
+    lookup("小猫", 1),
+    lookup("长", null),
+  ]);
+});
+
+test("a word is explained even if the lookup can't be recorded", async () => {
+  vi.spyOn(console, "error").mockImplementationOnce(() => {});
+  fakeBackend({
+    ...study,
+    log_lookup: () => {
+      throw "broken";
+    },
+  });
+  const user = await openChat();
+  await user.click(mode());
+  await settle();
+
+  await user.click(words("长")[0]);
+  await settle();
+
+  within(panel()).getByText("cháng");
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 test("clicking a word leaves the focus in the message box", async () => {
   fakeBackend(study);
   const user = await openChat();

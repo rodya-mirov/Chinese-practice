@@ -177,7 +177,7 @@ How it works:
 - **The underlines are faint and dotted**, because nearly every word has one. They don't change the text, and pinyin only ever appears in the panel.
 - **If the language data isn't there**, turning the mode on waits for the download, or starts it again if it failed.
 
-`Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Looked-up words aren't recorded in the [vocabulary database](#data) yet.
+`Study` in `core` does the splitting and looking up. The app loads the dictionary in the background when it starts, so that it is usually ready before the first story is, and keeps it in memory. Each word that is chosen is recorded in the [vocabulary database](#data), with the time and the ID of the story or message it was in. Choosing it again in the same place isn't, and a failure to record it is only logged.
 
 ## The stories screen
 
