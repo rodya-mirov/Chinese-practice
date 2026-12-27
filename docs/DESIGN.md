@@ -77,7 +77,7 @@ IDs for events, chats and messages are UUIDs, so two devices' logs can later be 
 **Only the words are imported, not the Anki history.** The review log starts empty, and reviews done in Anki stay there. Every imported word starts as new, even one already studied in Anki. Practice will sort that out.
 
 - **Words missing from CC-CEDICT** are added by hand, with their pinyin and meaning. The splitter gets the database's words too, so that it finds them in a story.
-- **HSK 2** came next, in the same way. The decks match levels 1 and 3 of the 2012 revision of old HSK exactly, so level 2 is from that revision too. Other lists of old HSK 2 differ by a few words.
+- **HSK 2** came next, in the same way. The decks have every word of levels 1 and 3 of the 2012 revision of old HSK, so level 2 is from that revision too. Other lists of old HSK 2 differ by a few words.
     - The word list is from [glxxyz/hskhsk.com](https://github.com/glxxyz/hskhsk.com). The pinyin and meanings are mostly from [clem109/hsk-vocabulary](https://github.com/clem109/hsk-vocabulary), with the pinyin matched to CC-CEDICT's and the meanings corrected by hand. Both are under the MIT license, which allows this use.
     - Neither the lists nor the words are in the repo or shipped with the app, so there is nothing to credit in it.
 - **Higher levels aren't imported.** They can be added in the same way.
