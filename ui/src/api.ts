@@ -121,6 +121,8 @@ export interface Part {
   text: string;
   /** Whether it is a Chinese word that can be looked up. */
   word: boolean;
+  /** Whether it is in the user's vocabulary. */
+  saved: boolean;
 }
 
 export const splitText = (text: string) => invoke<Part[]>("split_text", { text });
@@ -132,10 +134,12 @@ export interface Entry {
 }
 
 export interface Explanation {
-  /** Likeliest first. Empty if the dictionary only has the word's characters. */
+  /** Likeliest first. Empty if only the word's characters are known. */
   entries: Entry[];
   /** Empty for a word that is a single character. */
   characters: { character: string; entries: Entry[] }[];
+  /** Whether it is in the user's vocabulary. Null if that can't be read. */
+  saved: boolean | null;
 }
 
 export const lookUp = (word: string) => invoke<Explanation>("look_up", { word });

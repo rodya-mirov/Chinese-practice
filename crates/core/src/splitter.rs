@@ -57,6 +57,19 @@ impl Splitter {
         Self { jieba }
     }
 
+    pub fn has_word(&self, word: &str) -> bool {
+        self.jieba.has_word(word)
+    }
+
+    /// Adds a word that CC-CEDICT may not have. One that is there already stays as it is.
+    pub fn add_word(&mut self, word: &str) {
+        if !self.has_word(word) {
+            // Without a frequency, jieba makes it just likely enough to be preferred to its parts,
+            // however common those are.
+            self.jieba.add_word(word, None, None);
+        }
+    }
+
     pub fn split<'a>(&self, text: &'a str) -> Vec<Piece<'a>> {
         // Without guessing at unlisted words, because it joins ones that don't belong together.
         let tokens = self.jieba.cut(text, false).into_iter().map(|t| t.word);

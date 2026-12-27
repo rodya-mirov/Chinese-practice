@@ -37,13 +37,19 @@
       Getting the dictionary ready… The first time, this includes a download.
     </p>
   {:else if !word}
-    <p class="hint">Click an underlined word to see its pinyin and meaning.</p>
+    <div class="hint">
+      <p>Click an underlined word to see its pinyin and meaning.</p>
+      <p>A solid line means that the word is in your vocabulary.</p>
+    </div>
   {:else}
     <!-- Drawn anew for each word, so that it starts at the top. -->
     {#key word}
       <div class="word" aria-live="polite">
         <h2 lang="zh-Hans">{word}</h2>
-        {#await lookUp(word) then { entries, characters }}
+        {#await lookUp(word) then { entries, characters, saved }}
+          {#if saved !== null}
+            <p class="saved">{saved ? "In your vocabulary" : "Not in your vocabulary"}</p>
+          {/if}
           {#if entries.length > 0}
             {@render readings(entries)}
           {:else}
@@ -102,6 +108,15 @@
 
   .hint {
     color: var(--muted);
+  }
+
+  .hint p + p {
+    margin-top: 0.75rem;
+  }
+
+  .saved {
+    color: var(--muted);
+    font-size: 0.875rem;
   }
 
   .error {

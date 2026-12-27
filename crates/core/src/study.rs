@@ -1,13 +1,16 @@
 //! Study mode: which parts of a text can be looked up, and what each of them means.
 
+use std::collections::HashSet;
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use serde::Serialize;
 use tokio::sync::OnceCell;
 
 use crate::splitter::is_chinese;
-use crate::{DataState, Dictionary, Entry, LanguageData, Lookup, PieceKind, Splitter};
+use crate::{
+    DataState, Dictionary, Entry, LanguageData, Lookup, PieceKind, Splitter, Vocabulary, Word,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum StudyError {
@@ -24,15 +27,20 @@ pub struct Part {
     pub text: String,
     /// Whether it is a Chinese word that can be looked up.
     pub word: bool,
+    /// Whether it is in the user's vocabulary, as far as that can be read.
+    pub saved: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Explanation {
-    /// Likeliest first. Empty if the dictionary only has the word's characters.
+    /// Likeliest first. From the user's vocabulary if the dictionary doesn't have the word. Empty
+    /// if only its characters are known.
     pub entries: Vec<Entry>,
     /// The different characters of a longer word, without any that aren't in the dictionary.
     /// Empty for a single character, which `entries` already covers.
     pub characters: Vec<Character>,
+    /// Whether it is in the user's vocabulary. `None` if that can't be read.
+    pub saved: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,7 +51,8 @@ pub struct Character {
 }
 
 struct Tools {
-    splitter: Splitter,
+    /// Gets the vocabulary's words too.
+    splitter: RwLock<Splitter>,
     dictionary: Dictionary,
 }
 
@@ -51,13 +60,16 @@ struct Tools {
 /// keeps it in memory.
 pub struct Study {
     data: Arc<LanguageData>,
+    vocabulary: Arc<Vocabulary>,
     tools: OnceCell<Tools>,
 }
 
 impl Study {
-    pub fn new(data: Arc<LanguageData>) -> Self {
+    /// Works without the vocabulary too, if there is a problem with it.
+    pub fn new(data: Arc<LanguageData>, vocabulary: Arc<Vocabulary>) -> Self {
         Self {
             data,
+            vocabulary,
             tools: OnceCell::new(),
         }
     }
@@ -69,12 +81,31 @@ impl Study {
     }
 
     pub async fn split(&self, text: &str) -> Result<Vec<Part>, StudyError> {
-        Ok(self.tools().await?.split(text))
+        let tools = self.tools().await?;
+        let saved = self.vocabulary(|vocabulary| words(&vocabulary)).await;
+        Ok(tools.split(text, &saved.unwrap_or_default()))
     }
 
     /// Takes a simplified word.
     pub async fn explain(&self, word: &str) -> Result<Explanation, StudyError> {
-        Ok(self.tools().await?.explain(word))
+        let tools = self.tools().await?;
+        let wanted = word.to_string();
+        let saved = self.vocabulary(move |vocabulary| {
+            let word = vocabulary.word(&wanted);
+            word.inspect_err(|error| log::warn!("study mode: {error}"))
+                .ok()
+        });
+        Ok(tools.explain(word, saved.await))
+    }
+
+    /// Reads from the vocabulary each time, because it can change while the app is open.
+    async fn vocabulary<T: Send + 'static>(
+        &self,
+        read: impl FnOnce(Arc<Vocabulary>) -> Option<T> + Send + 'static,
+    ) -> Option<T> {
+        let vocabulary = self.vocabulary.clone();
+        let read = tokio::task::spawn_blocking(move || read(vocabulary));
+        read.await.ok().flatten()
     }
 
     async fn tools(&self) -> Result<&Tools, StudyError> {
@@ -86,7 +117,7 @@ impl Study {
                 let data = self.data.clone();
                 let tools = tokio::task::spawn_blocking(move || {
                     Ok::<_, io::Error>(Tools {
-                        splitter: data.splitter()?,
+                        splitter: RwLock::new(data.splitter()?),
                         dictionary: data.dictionary()?,
                     })
                 });
@@ -97,20 +128,55 @@ impl Study {
     }
 }
 
+/// The vocabulary has them all in one text, which can be empty.
+fn definitions(meaning: &str) -> Vec<String> {
+    let definitions = meaning.split("; ").filter(|text| !text.is_empty());
+    definitions.map(Into::into).collect()
+}
+
+/// Every word in the vocabulary, in simplified form.
+fn words(vocabulary: &Vocabulary) -> Option<HashSet<String>> {
+    let words = vocabulary
+        .words()
+        .inspect_err(|error| log::warn!("study mode: {error}"));
+    Some(words.ok()?.into_iter().map(|w| w.simplified).collect())
+}
+
 impl Tools {
-    fn split(&self, text: &str) -> Vec<Part> {
+    /// So that the splitter finds the vocabulary's words, also ones added while the app is open.
+    fn add_words(&self, saved: &HashSet<String>) {
+        let splitter = self.splitter.read().unwrap();
+        let mut new: Vec<_> = saved.iter().filter(|w| !splitter.has_word(w)).collect();
+        drop(splitter);
+        if !new.is_empty() {
+            // Each one's frequency depends on those before it, so the order is always the same.
+            new.sort();
+            let mut splitter = self.splitter.write().unwrap();
+            new.into_iter().for_each(|word| splitter.add_word(word));
+        }
+    }
+
+    fn split(&self, text: &str, saved: &HashSet<String>) -> Vec<Part> {
+        self.add_words(saved);
         self.splitter
+            .read()
+            .unwrap()
             .split(text)
             .into_iter()
-            .map(|piece| Part {
-                text: piece.text.into(),
-                word: piece.kind == PieceKind::Word
-                    && self.dictionary.look_up(piece.text) != Lookup::NotFound,
+            .map(|piece| {
+                let saved = saved.contains(piece.text);
+                Part {
+                    text: piece.text.into(),
+                    word: piece.kind == PieceKind::Word
+                        && (saved || self.dictionary.look_up(piece.text) != Lookup::NotFound),
+                    saved,
+                }
             })
             .collect()
     }
 
-    fn explain(&self, word: &str) -> Explanation {
+    /// `saved` is what the vocabulary has for the word, or `None` if it couldn't be read.
+    fn explain(&self, word: &str, saved: Option<Option<Word>>) -> Explanation {
         let mut characters: Vec<Character> = Vec::new();
         if word.chars().nth(1).is_some() {
             for character in word.chars().filter(|&c| is_chinese(c)) {
@@ -120,9 +186,21 @@ impl Tools {
                 }
             }
         }
+        let mut entries = self.entries(word);
+        let in_vocabulary = saved.as_ref().map(Option::is_some);
+        if entries.is_empty()
+            && let Some(Some(word)) = saved
+        {
+            entries.push(Entry {
+                traditional: word.traditional,
+                pinyin: word.pinyin,
+                definitions: definitions(&word.meaning),
+            });
+        }
         Explanation {
-            entries: self.entries(word),
+            entries,
             characters,
+            saved: in_vocabulary,
         }
     }
 
@@ -152,20 +230,20 @@ T恤 T恤 [T xu4] /T-shirt/
 
     fn tools() -> Tools {
         Tools {
-            splitter: Splitter::new(CEDICT, ""),
+            splitter: RwLock::new(Splitter::new(CEDICT, "")),
             dictionary: Dictionary::new(CEDICT, ""),
         }
     }
 
     fn characters(word: &str) -> Vec<char> {
-        let explanation = tools().explain(word);
+        let explanation = tools().explain(word, None);
         explanation.characters.iter().map(|c| c.character).collect()
     }
 
     #[test]
     fn only_words_in_the_dictionary_can_be_looked_up() {
         let text = "Is 电脑 long?\n谢谢，囧！";
-        let parts = tools().split(text);
+        let parts = tools().split(text, &HashSet::new());
         let words: Vec<_> = parts.iter().filter(|p| p.word).map(|p| &*p.text).collect();
         assert_eq!(words, ["电脑", "谢谢"]);
         assert_eq!(parts.iter().map(|p| &*p.text).collect::<String>(), text);
@@ -173,7 +251,7 @@ T恤 T恤 [T xu4] /T-shirt/
 
     #[test]
     fn a_word_comes_with_its_characters() {
-        let explanation = tools().explain("电脑");
+        let explanation = tools().explain("电脑", None);
         assert_eq!(explanation.entries[0].definitions, ["computer"]);
         assert_eq!(explanation.characters[1].entries[0].definitions, ["brain"]);
         assert_eq!(characters("电脑"), ['电', '脑']);
@@ -189,15 +267,101 @@ T恤 T恤 [T xu4] /T-shirt/
 
     #[test]
     fn every_reading_is_given() {
-        let entries = tools().explain("长").entries;
+        let entries = tools().explain("长", None).entries;
         let pinyin: Vec<_> = entries.iter().map(|e| &*e.pinyin).collect();
         assert_eq!(pinyin, ["cháng", "zhǎng"]);
     }
 
     #[test]
     fn a_word_the_dictionary_lacks_has_no_entries_of_its_own() {
-        let explanation = tools().explain("长电");
+        let explanation = tools().explain("长电", Some(None));
         assert!(explanation.entries.is_empty());
         assert_eq!(explanation.characters.len(), 2);
+        assert_eq!(explanation.saved, Some(false));
+    }
+
+    fn word(simplified: &str) -> Word {
+        Word {
+            simplified: simplified.into(),
+            traditional: "長電".into(),
+            pinyin: "cháng diàn".into(),
+            meaning: "one thing; another".into(),
+            ignored: false,
+        }
+    }
+
+    #[test]
+    fn a_saved_word_the_dictionary_lacks_is_explained_by_the_vocabulary() {
+        let explanation = tools().explain("长电", Some(Some(word("长电"))));
+        assert_eq!(explanation.saved, Some(true));
+        assert_eq!(explanation.entries[0].pinyin, "cháng diàn");
+        assert_eq!(explanation.entries[0].definitions, ["one thing", "another"]);
+        let unexplained = Word {
+            meaning: String::new(),
+            ..word("长电")
+        };
+        let explanation = tools().explain("长电", Some(Some(unexplained)));
+        assert!(explanation.entries[0].definitions.is_empty());
+        // Otherwise the dictionary knows more.
+        let explanation = tools().explain("电脑", Some(Some(word("电脑"))));
+        assert_eq!(explanation.entries.len(), 1);
+        assert_eq!(explanation.entries[0].definitions, ["computer"]);
+    }
+
+    /// With the language data above, in a folder of its own.
+    fn study(folder: &std::path::Path, vocabulary: Vocabulary) -> Study {
+        for (file, text) in [
+            ("cedict.txt", CEDICT),
+            ("jieba-frequencies.txt", ""),
+            ("unihan-readings.txt", ""),
+        ] {
+            std::fs::write(folder.join(file), text).unwrap();
+        }
+        Study::new(Arc::new(LanguageData::new(folder)), Arc::new(vocabulary))
+    }
+
+    #[tokio::test]
+    async fn words_of_the_vocabulary_are_found_and_marked() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("words.sqlite");
+        let vocabulary = Vocabulary::new(&path);
+        // Neither the dictionary nor its characters have the last one.
+        let words = [word("长电"), word("谢谢"), word("囧囧")];
+        vocabulary.add_words(&words).unwrap();
+        let study = study(folder.path(), Vocabulary::new(&path));
+
+        let parts = study.split("电脑长电，谢谢囧囧。").await.unwrap();
+        let shown: Vec<_> = parts.iter().map(|p| (&*p.text, p.word, p.saved)).collect();
+        assert_eq!(
+            shown,
+            [
+                ("电脑", true, false),
+                ("长电", true, true),
+                ("，", false, false),
+                ("谢谢", true, true),
+                ("囧囧", true, true),
+                ("。", false, false),
+            ]
+        );
+        assert_eq!(study.explain("谢谢").await.unwrap().saved, Some(true));
+        assert_eq!(study.explain("电脑").await.unwrap().saved, Some(false));
+
+        // Added while the app is open, one of them only known to the vocabulary.
+        vocabulary.add_words(&[word("电脑"), word("脑长")]).unwrap();
+        assert_eq!(study.split("脑长").await.unwrap().len(), 1);
+        assert!(study.split("电脑").await.unwrap()[0].saved);
+        assert_eq!(study.explain("电脑").await.unwrap().saved, Some(true));
+    }
+
+    #[tokio::test]
+    async fn works_without_a_vocabulary() {
+        let folder = tempfile::tempdir().unwrap();
+        // A folder can't be opened as a file.
+        let study = study(folder.path(), Vocabulary::new(folder.path()));
+        let parts = study.split("电脑").await.unwrap();
+        assert_eq!((parts[0].word, parts[0].saved), (true, false));
+        let explanation = study.explain("电脑").await.unwrap();
+        assert_eq!(explanation.saved, None);
+        assert_eq!(explanation.entries.len(), 1);
     }
 }

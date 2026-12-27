@@ -12,13 +12,14 @@ const entry = (pinyin: string, ...definitions: string[]) => ({
 
 const explanations: Record<string, unknown> = {
   小猫: {
+    saved: true,
     entries: [entry("xiǎo māo", "kitten")],
     characters: [
       { character: "小", entries: [entry("xiǎo", "small")] },
       { character: "猫", entries: [entry("māo", "cat")] },
     ],
   },
-  长: { entries: [entry("cháng", "long"), entry("zhǎng", "to grow")], characters: [] },
+  长: { entries: [entry("cháng", "long"), entry("zhǎng", "to grow")], characters: [], saved: false },
 };
 
 const story = chat("小猫", { text: "小猫  很长。\n下一行\n\n长小猫。" });
@@ -28,7 +29,7 @@ const split = ({ text }: { text: string }) =>
   text
     .split(/(小猫|长)/)
     .filter((part) => part !== "")
-    .map((part) => ({ text: part, word: part in explanations }));
+    .map((part) => ({ text: part, word: part in explanations, saved: part === "小猫" }));
 
 const study = {
   get_story: () => story,
@@ -129,6 +130,37 @@ test("a word's own meaning comes before its characters", async () => {
     "true",
     "false",
   ]);
+});
+
+test("words in the vocabulary are told apart, in the text and in the panel", async () => {
+  fakeBackend(study);
+  const user = await openChat();
+  await user.click(mode());
+  await settle();
+  const marks = (name: string) =>
+    words(name).map((word) => [word.classList.contains("saved"), word.getAttribute("title")]);
+  expect(marks("小猫")).toEqual(Array(3).fill([true, "In your vocabulary"]));
+  expect(marks("长")).toEqual(Array(2).fill([false, null]));
+
+  await user.click(words("小猫")[0]);
+  await settle();
+  within(panel()).getByText("In your vocabulary");
+
+  await user.click(words("长")[0]);
+  await settle();
+  within(panel()).getByText("Not in your vocabulary");
+});
+
+test("a vocabulary that can't be read isn't mentioned", async () => {
+  fakeBackend({ ...study, look_up: () => ({ ...(explanations["长"] as object), saved: null }) });
+  const user = await openChat();
+  await user.click(mode());
+  await settle();
+  await user.click(words("长")[0]);
+  await settle();
+
+  within(panel()).getByText("cháng");
+  expect(panel().textContent).not.toContain("vocabulary");
 });
 
 test("every reading is shown, and replaces the previous word", async () => {

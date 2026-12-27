@@ -134,3 +134,22 @@ fn gives_back_any_text_exactly() {
         split(text);
     }
 }
+
+#[test]
+fn an_added_word_is_preferred_to_its_parts_however_common_they_are() {
+    let mut splitter = splitter();
+    let split = |splitter: &Splitter| -> Vec<String> {
+        let pieces = splitter.split("一个人喜欢小猫").into_iter();
+        pieces.map(|piece| piece.text.into()).collect()
+    };
+    assert!(!split(&splitter).contains(&"喜欢小猫".into()));
+    splitter.add_word("喜欢小猫");
+    assert!(split(&splitter).contains(&"喜欢小猫".into()));
+
+    // Both parts are among the commonest words.
+    let parts: Vec<_> = splitter.split("他个").iter().map(|p| p.text).collect();
+    assert_eq!(parts, ["他", "个"]);
+    splitter.add_word("他个");
+    let parts: Vec<_> = splitter.split("他个").iter().map(|p| p.text).collect();
+    assert_eq!(parts, ["他个"]);
+}

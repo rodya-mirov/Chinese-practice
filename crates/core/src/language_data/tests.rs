@@ -11,7 +11,7 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use super::*;
-use crate::{Study, StudyError};
+use crate::{Study, StudyError, Vocabulary};
 
 const CEDICT_TEXT: &str = "# CC-CEDICT\n貓 猫 [mao1] /cat/CL:隻|只[zhi1]/\n";
 const JIEBA_TEXT: &str = "小猫 10 n\n";
@@ -178,7 +178,10 @@ async fn study_mode_recovers_from_a_failure_and_then_keeps_the_data() {
         .mount(&server)
         .await;
     serve_all(&server).await;
-    let study = Study::new(Arc::new(data(&folder, &server)));
+    let study = Study::new(
+        Arc::new(data(&folder, &server)),
+        Arc::new(Vocabulary::new(folder.path().join("words.sqlite"))),
+    );
 
     assert!(matches!(study.prepare().await, Err(StudyError::Data(_))));
     study.prepare().await.unwrap();

@@ -188,7 +188,7 @@ async fn look_up(study: State<'_, Study>, word: String) -> Result<Explanation, S
 #[tauri::command(async)]
 fn log_lookup(
     session: State<'_, Session>,
-    vocabulary: State<'_, Vocabulary>,
+    vocabulary: State<'_, Arc<Vocabulary>>,
     word: String,
     chat: Uuid,
     message: Option<usize>,
@@ -313,7 +313,8 @@ pub fn run() {
             app.manage(Session::new(provider, History::new(history)));
             let vocabulary = path_from_env("CHINESE_PRACTICE_VOCABULARY")
                 .unwrap_or_else(|| folder.join(names.vocabulary));
-            app.manage(Vocabulary::new(vocabulary));
+            let vocabulary = Arc::new(Vocabulary::new(vocabulary));
+            app.manage(vocabulary.clone());
             app.manage(spending);
             app.manage(keys);
 
@@ -322,10 +323,9 @@ pub fn run() {
                     .unwrap_or_else(|| folder.join("language")),
             ));
             app.manage(data.clone());
-            app.manage(Study::new(data));
-            let handle = app.handle().clone();
+            app.manage(Study::new(data, vocabulary.clone()));
             // Off the main thread, because the file could be locked for a moment.
-            tauri::async_runtime::spawn_blocking(move || handle.state::<Vocabulary>().prepare());
+            tauri::async_runtime::spawn_blocking(move || vocabulary.prepare());
             // In the background, because everything else works without it. By the time there is a
             // story to read, study mode is usually ready.
             let app = app.handle().clone();
