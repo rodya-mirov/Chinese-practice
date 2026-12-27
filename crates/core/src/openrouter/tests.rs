@@ -126,6 +126,19 @@ async fn reply_sends_the_whole_conversation() {
 }
 
 #[tokio::test]
+async fn sends_the_settings_of_each_model() {
+    for model in Model::ALL {
+        let server = serve(answer("fine", "stop")).await;
+        let history = [message(Sender::User, "hi")];
+        let reply = provider(&server).reply(*model, &standard(), &history).await;
+        reply.unwrap();
+        let body = sent(&server).await;
+        assert_eq!(body["reasoning"]["effort"], model.reasoning, "{}", model.id);
+        assert_eq!(body["max_tokens"], model.max_tokens, "{}", model.id);
+    }
+}
+
+#[tokio::test]
 async fn missing_key_says_where_to_add_one() {
     let server = serve(answer("unused", "stop")).await;
     let provider = OpenRouterProvider::with(
