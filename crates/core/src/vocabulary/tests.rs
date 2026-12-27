@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::State;
 use tempfile::TempDir;
 
 fn temporary() -> (TempDir, Vocabulary) {
@@ -282,4 +283,143 @@ fn two_windows_can_create_it_at_once() {
         }
     });
     assert_eq!(vocabulary.words().unwrap().len(), 8);
+}
+
+fn graded(word: &str, at: &str, grade: Option<Grade>) -> Review {
+    Review {
+        grade,
+        ..review(word, at)
+    }
+}
+
+#[test]
+fn a_word_is_up_for_review_when_it_is_new_or_due() {
+    let (_folder, vocabulary) = temporary();
+    let ignored = |name| Word {
+        ignored: true,
+        ..word(name)
+    };
+    let words = [
+        word("新"),
+        word("到"),
+        word("等"),
+        ignored("不"),
+        ignored("没"),
+    ];
+    vocabulary.add_words(&words).unwrap();
+    for (word, at) in [
+        ("到", "2027-01-01T12:00:00Z"),
+        ("没", "2027-01-01T12:00:00Z"),
+        ("等", "2027-01-19T12:00:00Z"),
+    ] {
+        let review = graded(word, at, Some(Grade::Easy));
+        vocabulary.add_review(&review).unwrap();
+    }
+    // Nothing was tested, so this one is still new.
+    let manual = graded("新", "2027-01-19T12:00:00Z", None);
+    vocabulary.add_review(&manual).unwrap();
+
+    let now: DateTime<Utc> = "2027-01-20T12:00:00Z".parse().unwrap();
+    let schedule = vocabulary.schedule(&now).unwrap();
+    let found: Vec<_> = schedule
+        .iter()
+        .map(|w| (&*w.word.simplified, w.schedule.state, w.up))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("新", State::New, true),
+            ("到", State::Review, true),
+            ("等", State::Review, false),
+            ("不", State::New, false),
+            ("没", State::Review, false),
+        ]
+    );
+}
+
+#[test]
+fn a_word_graded_again_is_up_for_review_on_the_same_day() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary.add_words(&[word("做")]).unwrap();
+    // Added in the wrong order.
+    for (at, grade) in [
+        ("2027-01-20T12:00:00Z", Grade::Again),
+        ("2027-01-01T12:00:00Z", Grade::Easy),
+    ] {
+        vocabulary
+            .add_review(&graded("做", at, Some(grade)))
+            .unwrap();
+    }
+    let up = |now: &str| {
+        let now: DateTime<Utc> = now.parse().unwrap();
+        vocabulary.schedule(&now).unwrap()[0].up
+    };
+    assert!(!up("2027-01-20T12:01:00Z"));
+    assert!(up("2027-01-20T12:10:00Z"));
+}
+
+#[test]
+fn an_older_file_gets_the_default_settings() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("words.sqlite");
+    let db = database::open(&path, &MIGRATIONS[..1]).unwrap();
+    db.execute(
+        "INSERT INTO words (simplified, traditional, pinyin, meaning) VALUES ('做', '', '', '')",
+        [],
+    )
+    .unwrap();
+    drop(db);
+
+    let vocabulary = Vocabulary::new(&path);
+    assert_eq!(vocabulary.schedule(&Utc::now()).unwrap().len(), 1);
+    let db = vocabulary.open().unwrap();
+    assert_eq!(read_settings(&db).unwrap(), ScheduleSettings::default());
+}
+
+#[test]
+fn settings_are_read_from_the_file() {
+    let (_folder, vocabulary) = temporary();
+    let db = vocabulary.open().unwrap();
+    db.execute_batch(
+        "UPDATE settings SET value = '[30]' WHERE name = 'learning_steps';
+         UPDATE settings SET value = '0.85' WHERE name = 'recall';
+         UPDATE settings SET value = '25' WHERE name = 'day_start';
+         UPDATE settings SET value = 'soon' WHERE name = 'maximum_interval';
+         DELETE FROM settings WHERE name = 'relearning_steps';",
+    )
+    .unwrap();
+    let expected = ScheduleSettings {
+        learning_steps: vec![30],
+        recall: 0.85,
+        ..ScheduleSettings::default()
+    };
+    assert_eq!(read_settings(&db).unwrap(), expected);
+}
+
+#[test]
+fn stays_quick_with_thousands_of_words() {
+    let (_folder, vocabulary) = temporary();
+    let words: Vec<_> = (0..5_000).map(|n| word(&n.to_string())).collect();
+    vocabulary.add_words(&words).unwrap();
+    let mut db = vocabulary.open().unwrap();
+    let update = db.transaction().unwrap();
+    for n in 0..50_000 {
+        update
+            .execute(
+                "INSERT INTO reviews (id, word, at, grade, kind) VALUES (?1, ?2, ?3, 3, 'review')",
+                params![
+                    n.to_string(),
+                    (n % 5_000).to_string(),
+                    DateTime::from_timestamp(1_700_000_000 + i64::from(n) * 600, 0)
+                ],
+            )
+            .unwrap();
+    }
+    update.commit().unwrap();
+    let start = std::time::Instant::now();
+    assert_eq!(vocabulary.schedule(&Utc::now()).unwrap().len(), 5_000);
+    // Tests aren't optimized, and CI is slow. The app takes a small part of this.
+    let took = start.elapsed();
+    println!("{took:?}");
+    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 }

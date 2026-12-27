@@ -60,6 +60,18 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 - **Grades may run high**, because the word was just read in context. That is accepted.
 - **Rare words may pile up**, because they mostly appear only when they are chosen. Whether that needs an answer will show once the app has been used for a while.
 
+### When a word is due
+
+`Scheduler` in `core` replays a word's graded reviews and says what state it is in, how well it is remembered and when it is due. Nothing of this is stored, so a changed setting applies to the whole history at once.
+
+- **The `fsrs` crate models the memory**: stability, difficulty and the chance of recall. The states, short steps and days are our own code.
+- **Short steps are Anki's defaults.** A new word waits 1 minute after "again" and 10 after "good", and a second "good" moves it on to days. "Easy" does so at once. A forgotten word waits 10 minutes, and moves on with the next "good".
+- **After that, a word is due when the chance of recall has fallen to 90%**, but at least once in 180 days. It becomes due at 4 in the morning, when a new day starts.
+- **It uses FSRS-6, though the crate has FSRS-7 too.** After a first "easy", FSRS-6 waits 8 days and FSRS-7 about 54. That is long for a word that was just read in a story. The parameters in the settings decide the version, and none means FSRS-6 with its defaults.
+- **Unlike in Anki, the days aren't varied at random**, so words learned together can come back together.
+
+The settings are in the vocabulary database, and there is no screen for changing them yet. One that makes no sense has its default.
+
 ## Data
 
 SQLite, except for the [history](#history) of chats. The [spending record](#spending-record) comes first, in milestone 2, and vocabulary follows in milestone 3. Migrations run when a database is opened.
@@ -75,7 +87,7 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 | `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and whether the user has chosen to ignore it |
 | `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
-| `settings` | What the scheduler needs: its parameters, the recall rate to aim for, and the hour a new day starts. Added with the scheduler, in milestone 4 |
+| `settings` | What the [scheduler](#when-a-word-is-due) needs: the short steps, the recall rate to aim for, the hour a new day starts, the maximum interval and FSRS's parameters |
 
 **Where a word came from isn't recorded.** Which deck or HSK level it was in makes no difference to practising it.
 

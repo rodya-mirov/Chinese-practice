@@ -98,6 +98,12 @@ const LIBRARIES: &[(&str, &str, &str, &str)] = &[
         "https://github.com/rusqlite/rusqlite",
     ),
     (
+        "fsrs",
+        "Working out when each word is due",
+        "BSD 3-Clause",
+        "https://github.com/open-spaced-repetition/fsrs-rs",
+    ),
+    (
         "reqwest",
         "Internet requests",
         EITHER,
