@@ -12,6 +12,8 @@ const word = (simplified: string, pinyin: string, meaning: string, ignored = fal
   pinyin,
   meaning,
   ignored,
+  state: "new",
+  due: null,
 });
 
 let saved: SavedWord[];
@@ -273,4 +275,26 @@ test("words that can't be read say why, and can be tried again", async () => {
   await settle();
   expect(listed()).toHaveLength(3);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("each word says when it is due", async () => {
+  const past = new Date(Date.now() - 60_000).toISOString();
+  saved = [
+    word("猫", "māo", "cat"),
+    { ...word("狗", "gǒu", "dog"), state: "relearning", due: past },
+    { ...word("鸟", "niǎo", "bird"), state: "review", due: "2099-03-04T12:00:00Z" },
+    { ...word("鱼", "yú", "fish", true), state: "review", due: past },
+  ];
+  fakeBackend(vocabulary);
+  const user = await openPage();
+
+  const marks = ["New", "Due", "Due Mar 4, 2099", "Ignored"];
+  marks.forEach((mark, row) => within(rows()[row]).getByText(mark));
+
+  await user.click(button("狗"));
+  expect(panel().getByText(/^Relearning/).textContent).toContain("due since");
+  await user.click(button("鸟"));
+  expect(panel().getByText(/^In review/).textContent).toContain("due Mar 4, 2099");
+  await user.click(button("猫"));
+  panel().getByText("New");
 });

@@ -1,21 +1,33 @@
 //! Finds words by their characters, pinyin or meaning.
 
-use super::Word;
+use super::{ScheduledWord, Word};
 use crate::pinyin::without_tones;
 
 /// The words that match, with exact matches first. Otherwise they stay in the order they were in.
 /// A blank query matches everything.
-pub(super) fn search(words: Vec<Word>, query: &str) -> Vec<Word> {
+pub(super) fn search<W: AsRef<Word>>(words: Vec<W>, query: &str) -> Vec<W> {
     if query.trim().is_empty() {
         return words;
     }
     let query = Query::new(query);
     let mut found: Vec<_> = words
         .into_iter()
-        .filter_map(|word| Some((query.compare(&word)?, word)))
+        .filter_map(|word| Some((query.compare(word.as_ref())?, word)))
         .collect();
     found.sort_by_key(|(closeness, _)| *closeness);
     found.into_iter().map(|(_, word)| word).collect()
+}
+
+impl AsRef<Word> for Word {
+    fn as_ref(&self) -> &Word {
+        self
+    }
+}
+
+impl AsRef<Word> for ScheduledWord {
+    fn as_ref(&self) -> &Word {
+        &self.word
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

@@ -122,3 +122,36 @@ test("a choice that can't be saved still counts", async () => {
   await settle();
   expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei" } }]);
 });
+
+test("the words up for review are counted again whenever the screen is shown", async () => {
+  const counts = [
+    { due: 1234, new: 5 },
+    { due: 0, new: 4 },
+    { due: 2, new: 4 },
+  ];
+  fakeBackend({ ...saved, get_up_for_review: () => counts.shift() });
+  const { user } = await openApp();
+  screen.getByText("Up for review: 1,234 due, 5 new");
+
+  await user.click(button("旧的"));
+  await settle();
+  await user.click(button("New story"));
+  await settle();
+  screen.getByText("Up for review: 0 due, 4 new");
+
+  window.dispatchEvent(new Event("focus"));
+  await settle();
+  screen.getByText("Up for review: 2 due, 4 new");
+});
+
+test("a story can be written when the words can't be counted", async () => {
+  fakeBackend({
+    get_up_for_review: () => {
+      throw "locked";
+    },
+  });
+  const { user } = await openApp();
+  expect(screen.getByRole("alert").textContent).toContain("locked");
+  await user.click(button("Write story"));
+  await screen.findByRole("heading", { name: "小猫" });
+});

@@ -1,9 +1,32 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { getUpForReview } from "./api";
   import ModelPicker from "./ModelPicker.svelte";
   import type { Stories } from "./stories.svelte";
 
   let { stories }: { stories: Stories } = $props();
+
+  let up = $state.raw<{ due: number; new: number }>();
+  let upError = $state("");
+
+  async function count() {
+    try {
+      up = await getUpForReview();
+      upError = "";
+    } catch (error) {
+      upError = String(error);
+    }
+  }
+
+  onMount(() => {
+    count();
+    // Words come due while the screen is open, and a new day starts.
+    const timer = setInterval(count, 60_000);
+    return () => clearInterval(timer);
+  });
 </script>
+
+<svelte:window onfocus={count} />
 
 <main>
   <div class="middle">
@@ -16,7 +39,16 @@
           stories.write();
         }}
       >
-        <h1>New story</h1>
+        <div>
+          <h1>New story</h1>
+          {#if upError}
+            <p class="error" role="alert">Couldn’t count the words up for review: {upError}</p>
+          {:else if up}
+            <p class="up">
+              Up for review: {up.due.toLocaleString("en-US")} due, {up.new.toLocaleString("en-US")} new
+            </p>
+          {/if}
+        </div>
 
         {#if stories.storyError}
           <p class="error" role="alert">Couldn’t get a story: {stories.storyError}</p>
@@ -80,6 +112,12 @@
     margin: 0;
     font-size: 2rem;
     font-weight: 600;
+    text-align: center;
+  }
+
+  .up {
+    margin: 0.25rem 0 0;
+    color: var(--muted);
     text-align: center;
   }
 

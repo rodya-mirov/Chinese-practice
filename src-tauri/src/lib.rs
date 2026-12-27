@@ -5,8 +5,8 @@ use std::sync::Arc;
 use chinese_practice_core::{
     ApiKey, Context, Credits, DataState, Day, Dialect, Explanation, History, KeyStore,
     LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider,
-    SavedOptions, Session, SpendingLog, Split, StoryOptions, Study, Summary, Vocabulary, Word,
-    credits, made_up_expenses, summarize,
+    SavedOptions, ScheduledWord, Session, SpendingLog, Split, StoryOptions, Study, Summary,
+    UpForReview, Vocabulary, credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -201,8 +201,15 @@ fn log_lookup(
 fn search_words(
     vocabulary: State<'_, Arc<Vocabulary>>,
     query: String,
-) -> Result<Vec<Word>, String> {
-    vocabulary.search(&query).map_err(|e| e.to_string())
+) -> Result<Vec<ScheduledWord>, String> {
+    let words = vocabulary.search(&query, &Local::now());
+    words.map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn get_up_for_review(vocabulary: State<'_, Arc<Vocabulary>>) -> Result<UpForReview, String> {
+    let words = vocabulary.up_for_review(&Local::now());
+    words.map_err(|e| e.to_string())
 }
 
 /// Returns the words that this changed.
@@ -383,6 +390,7 @@ pub fn run() {
             look_up,
             log_lookup,
             search_words,
+            get_up_for_review,
             ignore_words,
             get_lookups,
             get_credits,

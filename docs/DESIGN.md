@@ -224,6 +224,7 @@ The app opens to a sidebar of past chats beside the new-story screen. Starting t
 
 **The new-story screen** has the options for the next story and the "Write story" button. For now the only option is the [dialect](#dialects). "New story" in the sidebar leads here and asks for nothing by itself.
 
+- **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
 - **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin.
 - **A problem with that file never stops a story.** Whatever can't be read, or isn't known to this version, has its default.
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, the file is `story-options-test.json`.
@@ -246,7 +247,7 @@ Times aren't shown. Deleting, renaming and searching chats aren't built.
 It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added. It opens from the sidebar.
 
 - **One search box** finds characters, pinyin and English. Pinyin can have tone marks or not, and spaces or not. It is matched from the start of a syllable, and English from the start of a word, so "cat" doesn't find "education". Exact matches come first.
-- **Choosing a word** shows when it was looked up. When it is due is added with the scheduler, in milestone 4.
+- **When a word is due** is shown beside it. Choosing a word also shows its [state](#practising-words), the time it is due, and when it was looked up.
 - **Words can be ignored**, one by one or all the selected ones at once, which will leave them out of practice. "Undo" takes back the last change, and only for the words that it changed. Ignored words stay in the list with a label, and can be listed by themselves to stop ignoring them later. They still count as being in the vocabulary in study mode.
 - **Changing the search clears the selection**, so that words out of sight are never ignored by accident.
 - **A long list is drawn in parts** while scrolling, so that thousands of words stay quick. "Select all" still covers all of them.

@@ -156,7 +156,14 @@ export interface SavedWord {
   meaning: string;
   /** Whether it is left out of practice. */
   ignored: boolean;
+  /** A new word was never reviewed. The others follow Anki. */
+  state: "new" | "learning" | "review" | "relearning";
+  /** When it is up for review again. Null for a new word, which always is. */
+  due: string | null;
 }
+
+/** How many words are up for review. */
+export const getUpForReview = () => invoke<{ due: number; new: number }>("get_up_for_review");
 
 /** Finds words by characters, pinyin or English. Every word, if the query is blank. */
 export const searchWords = (query: string) => invoke<SavedWord[]>("search_words", { query });
