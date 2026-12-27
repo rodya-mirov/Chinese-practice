@@ -260,10 +260,6 @@ The first message is a story using HSK 1 words plus conversational glue (the sma
 
 **The prompts are plain text files** in `crates/core/src/prompts/`, one for each piece, and they are built into the app. `prompts.rs` beside that folder puts the pieces together, and the code that calls the model only sends the result. A piece can have named placeholders, such as `{{place}}`, and the tests fail if one is misspelled, missing or left unfilled. To read everything a model is told, run `cargo run -p chinese-practice-core --example prompts`. It needs no key and costs nothing.
 
-**Everything sent to get a story is in Chinese**: the instructions, the request, the premise and the notes on what to return. A fluent speaker said that some stories seemed translated from English, and until 2026-12-26 much of this was in English. Whether the change helps is still to be judged. The conversation keeps its English instructions, because its replies are mostly in English.
-
-The Chinese request for standard Mandarin first made Haiku 5.5's words harder: 25% of the characters were outside a rough HSK 1 list, over 10 stories, against 20% with the English one, over 28. With a firmer rule about words it was 20% again, over 19 stories. One more came back without any text.
-
 Rust adds a random premise (who, where and what happens) to each story request. The request is otherwise the same every time, and without a premise nearly every story was about a grandparent or a pet, even when the prompt asked for variety. This is a small early piece of step 3 in [How a story gets made](#how-a-story-gets-made). It doesn't remember earlier stories.
 
 "HSK 1" in the prompt means the older 150-word list. That only guides the model, and doesn't decide where word lists come from.
@@ -274,7 +270,7 @@ There is no word list and no check yet. Those come in milestone 3, along with mo
 
 A story can be in standard Mandarin or in 东北话, the dialect of the Northeast. Each has a folder in `crates/core/src/prompts/`, with its own story request and its own line on how to write Chinese in the conversation. To add a dialect, add it to `Dialect` in `options.rs` and its files to `prompts.rs`.
 
-- **The 东北话 request is written separately from the standard one.** It asks for a story that is thought up in 东北话, as if told at home, and for plain words wherever a dialect word is doubtful. It gives no list of dialect words.
+- **The 东北话 request is written in Chinese, and separately from the standard one.** It asks for a story that is thought up in 东北话, as if told at home, and for plain words wherever a dialect word is doubtful. It gives no list of dialect words.
 - **It names no HSK level.** It asks for a simple story, short sentences and the commonest words. Milestone 3 has to fit its word lists to this.
 - **The conversation follows the story's dialect**, including after a restart, because the options are saved with the chat.
 - **Every chat welcomes questions about dialect**, also one in standard Mandarin.
@@ -294,6 +290,13 @@ A story can be in standard Mandarin or in 东北话, the dialect of the Northeas
 One story each is little to go on. But the dialect is no longer the main problem, and the logic of the plot is. The request was then extended with advice on that. With it, Sol, Sonnet and Haiku wrote five stories each with random premises, and all 15 were complete. No fluent speaker has judged those.
 
 **Having the model edit its own story didn't help.** It mostly put in more dialect words.
+
+**Putting everything into Chinese didn't help.** The instructions, the premise and the notes on what to return are in English, and so is the whole request for a standard story. Some stories seemed translated, so all of it was tried in Chinese. The speaker compared six pairs of stories blind. Each pair had the same premise and the same model, Sonnet or Sol.
+
+- In 东北话, the stories from the partly English prompts were better in all four pairs. The others had more sentences that weren't idiomatic.
+- In standard Mandarin, each won one of two pairs. The Chinese request also made Haiku's words harder, until its rule about words was made firmer.
+
+Six pairs is a small test, but nothing in it favoured the change, so it was undone.
 
 **Questions about dialect.** Haiku used to decline some: 2 of 20 when another question came first, and 38 of 40 once it had declined before. With the line that welcomes them, it answered 60 of 60, including 20 where it had already declined.
 

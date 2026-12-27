@@ -11,12 +11,7 @@ use serde::Serialize;
 
 use crate::{Dialect, Sender, StoryOptions};
 
-/// For the conversation.
 const SYSTEM: &str = include_str!("prompts/system.txt");
-
-// Everything sent with the request for a story is in Chinese, so that the story doesn't read like
-// a translation.
-const STORY_SYSTEM: &str = include_str!("prompts/story-system.txt");
 const PREMISE: &str = include_str!("prompts/premise.txt");
 const TITLE_DESCRIPTION: &str = include_str!("prompts/story-title.txt");
 const TEXT_DESCRIPTION: &str = include_str!("prompts/story-text.txt");
@@ -73,22 +68,17 @@ pub fn for_story(options: &StoryOptions) -> Vec<Message> {
             ("situation", pick(SITUATIONS)),
         ],
     );
-    let request = story_request(options);
-    vec![
-        Message::new("system", fill(STORY_SYSTEM, &[])),
-        Message::new("user", format!("{request}\n\n{premise}")),
-    ]
+    let mut messages = opening(options);
+    let request = &mut messages[1].content;
+    *request = format!("{request}\n\n{premise}");
+    messages
 }
 
 /// Asks for the next reply. `history` starts with the story and ends with the user's newest
 /// message. The request for the story is replayed in front of it, without the premise, so `options`
 /// have to be those that the story was written with.
 pub fn for_reply(options: &StoryOptions, history: &[crate::Message]) -> Vec<Message> {
-    let chinese = wording(options.dialect).conversation.trim_end();
-    let mut messages = vec![
-        Message::new("system", fill(SYSTEM, &[("chinese", chinese)])),
-        Message::new("user", story_request(options)),
-    ];
+    let mut messages = opening(options);
     messages.extend(history.iter().map(|message| {
         let role = match message.sender {
             Sender::User => "user",
@@ -109,9 +99,13 @@ pub fn text_description() -> String {
     fill(TEXT_DESCRIPTION, &[])
 }
 
-/// Without a premise.
-fn story_request(options: &StoryOptions) -> String {
-    fill(wording(options.dialect).story_request, &[])
+fn opening(options: &StoryOptions) -> Vec<Message> {
+    let wording = wording(options.dialect);
+    let chinese = wording.conversation.trim_end();
+    vec![
+        Message::new("system", fill(SYSTEM, &[("chinese", chinese)])),
+        Message::new("user", fill(wording.story_request, &[])),
+    ]
 }
 
 fn pick(list: &'static str) -> &'static str {
