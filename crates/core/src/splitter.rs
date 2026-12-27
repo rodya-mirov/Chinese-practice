@@ -25,8 +25,6 @@ pub struct Piece<'a> {
 /// be looked up.
 pub struct Splitter {
     jieba: Jieba,
-    /// Given to words that jieba has no frequency for.
-    lowest: usize,
 }
 
 /// Words that begin with a measure word. After a number they aren't words: 两个人 is "two
@@ -56,13 +54,19 @@ impl Splitter {
             let frequency = frequencies.get(word).copied().unwrap_or(lowest);
             jieba.add_word(word, Some(frequency), None);
         }
-        Self { jieba, lowest }
+        Self { jieba }
+    }
+
+    pub fn has_word(&self, word: &str) -> bool {
+        self.jieba.has_word(word)
     }
 
     /// Adds a word that CC-CEDICT may not have. One that is there already stays as it is.
     pub fn add_word(&mut self, word: &str) {
-        if !self.jieba.has_word(word) {
-            self.jieba.add_word(word, Some(self.lowest), None);
+        if !self.has_word(word) {
+            // Without a frequency, jieba makes it just likely enough to be preferred to its parts,
+            // however common those are.
+            self.jieba.add_word(word, None, None);
         }
     }
 

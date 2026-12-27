@@ -142,9 +142,9 @@ Chinese is written without spaces, so finding its words takes a dictionary and s
 - **It doesn't guess at unlisted words.** Guessing finds some names, but also joins words that don't belong together, such as 他长.
 - **A small rule corrects numbers**, where jieba goes wrong most often: 两|个|人 instead of 两|个人, 十|年|前 instead of 十|年前, 第一|个 instead of 第|一个, and 十|分钟 instead of 十分|钟.
 
-The pieces always add up to the original text, and each is marked as a Chinese word or as something else. No model is involved. The words of the [vocabulary database](#data) are added when the app starts, so that ones CC-CEDICT doesn't have are found too.
+The pieces always add up to the original text, and each is marked as a Chinese word or as something else. No model is involved. In study mode, the words of the [vocabulary database](#data) that CC-CEDICT doesn't have are added too, and are preferred to their parts: 打篮球 stays whole if it is in the database.
 
-**Known mistakes:** names come apart (小|明), some words are cut finer than ideal because CC-CEDICT doesn't list them (睡|不|着), and some ambiguous text is split wrongly. Whatever uses the splits should tolerate this. To see how a text is split, pipe it into `cargo run -p chinese-practice-core --example split`.
+**Known mistakes:** names come apart (小|明), some words are cut finer than ideal because CC-CEDICT doesn't list them (睡|不|着), and some ambiguous text is split wrongly. Whatever uses the splits should tolerate this. To see how a text is split, pipe it into `cargo run -p chinese-practice-core --example split`, which doesn't use the vocabulary database.
 
 ## Looking words up
 

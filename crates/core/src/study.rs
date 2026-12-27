@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use serde::Serialize;
 use tokio::sync::OnceCell;
@@ -51,7 +51,8 @@ pub struct Character {
 }
 
 struct Tools {
-    splitter: Splitter,
+    /// Gets the vocabulary's words too.
+    splitter: RwLock<Splitter>,
     dictionary: Dictionary,
 }
 
@@ -114,14 +115,9 @@ impl Study {
                     return Err(StudyError::Data(message));
                 }
                 let data = self.data.clone();
-                let vocabulary = self.vocabulary.clone();
                 let tools = tokio::task::spawn_blocking(move || {
-                    let mut splitter = data.splitter()?;
-                    for word in words(&vocabulary).unwrap_or_default() {
-                        splitter.add_word(&word);
-                    }
                     Ok::<_, io::Error>(Tools {
-                        splitter,
+                        splitter: RwLock::new(data.splitter()?),
                         dictionary: data.dictionary()?,
                     })
                 });
@@ -130,6 +126,12 @@ impl Study {
             })
             .await
     }
+}
+
+/// The vocabulary has them all in one text, which can be empty.
+fn definitions(meaning: &str) -> Vec<String> {
+    let definitions = meaning.split("; ").filter(|text| !text.is_empty());
+    definitions.map(Into::into).collect()
 }
 
 /// Every word in the vocabulary, in simplified form.
@@ -141,8 +143,24 @@ fn words(vocabulary: &Vocabulary) -> Option<HashSet<String>> {
 }
 
 impl Tools {
+    /// So that the splitter finds the vocabulary's words, also ones added while the app is open.
+    fn add_words(&self, saved: &HashSet<String>) {
+        let splitter = self.splitter.read().unwrap();
+        let mut new: Vec<_> = saved.iter().filter(|w| !splitter.has_word(w)).collect();
+        drop(splitter);
+        if !new.is_empty() {
+            // Each one's frequency depends on those before it, so the order is always the same.
+            new.sort();
+            let mut splitter = self.splitter.write().unwrap();
+            new.into_iter().for_each(|word| splitter.add_word(word));
+        }
+    }
+
     fn split(&self, text: &str, saved: &HashSet<String>) -> Vec<Part> {
+        self.add_words(saved);
         self.splitter
+            .read()
+            .unwrap()
             .split(text)
             .into_iter()
             .map(|piece| {
@@ -176,7 +194,7 @@ impl Tools {
             entries.push(Entry {
                 traditional: word.traditional,
                 pinyin: word.pinyin,
-                definitions: word.meaning.split("; ").map(Into::into).collect(),
+                definitions: definitions(&word.meaning),
             });
         }
         Explanation {
@@ -212,7 +230,7 @@ T恤 T恤 [T xu4] /T-shirt/
 
     fn tools() -> Tools {
         Tools {
-            splitter: Splitter::new(CEDICT, ""),
+            splitter: RwLock::new(Splitter::new(CEDICT, "")),
             dictionary: Dictionary::new(CEDICT, ""),
         }
     }
@@ -278,6 +296,12 @@ T恤 T恤 [T xu4] /T-shirt/
         assert_eq!(explanation.saved, Some(true));
         assert_eq!(explanation.entries[0].pinyin, "cháng diàn");
         assert_eq!(explanation.entries[0].definitions, ["one thing", "another"]);
+        let unexplained = Word {
+            meaning: String::new(),
+            ..word("长电")
+        };
+        let explanation = tools().explain("长电", Some(Some(unexplained)));
+        assert!(explanation.entries[0].definitions.is_empty());
         // Otherwise the dictionary knows more.
         let explanation = tools().explain("电脑", Some(Some(word("电脑"))));
         assert_eq!(explanation.entries.len(), 1);
@@ -322,8 +346,9 @@ T恤 T恤 [T xu4] /T-shirt/
         assert_eq!(study.explain("谢谢").await.unwrap().saved, Some(true));
         assert_eq!(study.explain("电脑").await.unwrap().saved, Some(false));
 
-        // Added while the app is open.
-        vocabulary.add_words(&[word("电脑")]).unwrap();
+        // Added while the app is open, one of them only known to the vocabulary.
+        vocabulary.add_words(&[word("电脑"), word("脑长")]).unwrap();
+        assert_eq!(study.split("脑长").await.unwrap().len(), 1);
         assert!(study.split("电脑").await.unwrap()[0].saved);
         assert_eq!(study.explain("电脑").await.unwrap().saved, Some(true));
     }
