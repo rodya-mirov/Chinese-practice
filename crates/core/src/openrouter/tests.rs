@@ -76,6 +76,8 @@ async fn story_asks_for_and_reads_structured_output() {
         "stop",
     ))
     .await;
+    // So that the same premise can be picked again below.
+    fastrand::seed(1);
     let story = provider(&server).story(Model::DEFAULT).await.unwrap();
     assert_eq!(story.title, "猫");
     assert_eq!(story.text, "我有猫。\n\n猫很好。");
@@ -88,10 +90,8 @@ async fn story_asks_for_and_reads_structured_output() {
     let format = &body["response_format"]["json_schema"]["schema"]["properties"];
     assert_eq!(format["title"]["description"], prompts::title_description());
     assert_eq!(format["text"]["description"], prompts::text_description());
-    let messages = body["messages"].as_array().unwrap();
-    assert_eq!(messages.len(), 2);
-    assert_eq!(messages[0]["role"], "system");
-    assert_eq!(messages[1]["role"], "user");
+    fastrand::seed(1);
+    assert_eq!(body["messages"], json!(prompts::for_story()));
 }
 
 #[tokio::test]
