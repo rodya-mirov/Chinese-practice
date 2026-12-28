@@ -315,20 +315,25 @@ impl Tools {
     fn new_word(&self, simplified: &str) -> Option<Word> {
         let all = self.entries(simplified);
         // Surnames and spellings of other words only matter if there is nothing else.
-        let minor = |entry: &&Entry| {
-            entry.pinyin.starts_with(char::is_uppercase)
-                || entry.definitions.iter().all(|d| d.contains("variant of"))
-        };
+        let minor = |entry: &&Entry| entry.is_surname() || entry.is_variant();
         let mut entries: Vec<_> = all.iter().filter(|entry| !minor(entry)).collect();
         if entries.is_empty() {
             entries = all.iter().collect();
         }
         let first = entries.first()?;
+        // Names have a capital letter, as in 东北: "dōng běi", "Dōng běi". That is one reading.
+        let alike = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+        let mut readings: Vec<&str> = Vec::new();
+        for entry in &entries {
+            if !readings.iter().any(|reading| alike(reading, &entry.pinyin)) {
+                readings.push(&entry.pinyin);
+            }
+        }
         let mut meanings = Vec::new();
         for entry in &entries {
             for definition in &entry.definitions {
                 // The first reading goes without saying.
-                let meaning = if entry.pinyin == first.pinyin {
+                let meaning = if alike(&entry.pinyin, &first.pinyin) {
                     definition.clone()
                 } else {
                     format!("{definition} ({})", entry.pinyin)
@@ -342,7 +347,7 @@ impl Tools {
         Some(Word {
             simplified: simplified.into(),
             traditional: distinct(entries.iter().map(|entry| &*entry.traditional)),
-            pinyin: distinct(entries.iter().map(|entry| &*entry.pinyin)),
+            pinyin: distinct(readings.into_iter()),
             meaning: meanings.join("; "),
             ignored: false,
         })
@@ -552,6 +557,12 @@ T恤 T恤 [T xu4] /T-shirt/
 麵 面 [mian4] /flour/face/
 麪 面 [mian4] /variant of 麵|面[mian4]/
 王 王 [Wang2] /surname Wang/
+東北 东北 [Dong1 bei3] /Northeast China/Manchuria/
+東北 东北 [dong1 bei3] /northeast/
+明朝 明朝 [Ming2 chao2] /Ming Dynasty (1368-1644)/
+明朝 明朝 [ming2 zhao1] /tomorrow morning/
+腳 脚 [jiao3] /foot/
+腳 脚 [jue2] /role (variant of 角[jue2])/
 ";
         let tools = Tools {
             splitter: RwLock::new(Splitter::new(cedict, "")),
@@ -565,6 +576,16 @@ T恤 T恤 [T xu4] /T-shirt/
         assert_eq!(word("张"), expected("張", "zhāng", "to open up; sheet"));
         assert_eq!(word("面"), expected("面 / 麵", "miàn", "face; flour"));
         assert_eq!(word("王"), expected("王", "Wáng", "surname Wang"));
+        // Places and dynasties aren't surnames, though they have capital letters too.
+        let northeast = "northeast; Northeast China; Manchuria";
+        assert_eq!(word("东北"), expected("東北", "dōng běi", northeast));
+        let dynasty = "Ming Dynasty (1368-1644); tomorrow morning (míng zhāo)";
+        assert_eq!(
+            word("明朝"),
+            expected("明朝", "Míng cháo / míng zhāo", dynasty)
+        );
+        let foot = "foot; role (variant of 角[jué]) (jué)";
+        assert_eq!(word("脚"), expected("腳", "jiǎo / jué", foot));
     }
 
     #[tokio::test]
