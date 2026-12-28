@@ -97,7 +97,7 @@ test.each(["arrives", "fails"])("a reply that %s after leaving stays with its ch
   fakeBackend({
     get_story: () => stories.shift(),
     list_chats: () => [
-      { date: "2026-01-02", chats: ["第二个", "第一个"].map((id) => ({ id, title: id })) },
+      { date: "2026-01-02", chats: ["第二个", "第一个"].map((id) => ({ id, title: id, practised: false })) },
     ],
     send_message: () => reply.promise,
   });

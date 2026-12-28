@@ -199,14 +199,12 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX word_events_by_word ON word_events (word, at);
 ",
     "
-    -- Each value is JSON. The times are in seconds, except for the maximum interval, in days.
+    -- Each value is JSON.
     CREATE TABLE settings (
         name TEXT PRIMARY KEY NOT NULL,
         value TEXT NOT NULL
     ) STRICT;
     INSERT INTO settings VALUES
-        ('learning_steps', '[60, 600]'),
-        ('relearning_steps', '[600]'),
         ('recall', '0.9'),
         ('day_start', '4'),
         ('maximum_interval', '180'),
@@ -549,13 +547,6 @@ fn read_settings(db: &Connection) -> Result<ScheduleSettings, VocabularyError> {
     }
     let default = ScheduleSettings::default();
     Ok(ScheduleSettings {
-        learning_steps: read(&saved, "learning_steps", |_| true, default.learning_steps),
-        relearning_steps: read(
-            &saved,
-            "relearning_steps",
-            |_| true,
-            default.relearning_steps,
-        ),
         recall: read(
             &saved,
             "recall",

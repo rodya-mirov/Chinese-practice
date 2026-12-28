@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getLookups, ignoreWords, searchWords, type SavedWord } from "./api";
+  import { getLookups, ignoreWords, lookUp, searchWords, type Entry, type SavedWord } from "./api";
+  import Readings from "./Readings.svelte";
 
   let { onback }: { onback: () => void } = $props();
 
@@ -105,6 +106,11 @@
   }
 
   const count = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`;
+
+  /** What the vocabulary itself has, for when the dictionary isn't there. */
+  const own = ({ traditional, pinyin, meaning }: SavedWord): Entry[] => [
+    { traditional, pinyin, definitions: meaning.split("; ").filter(Boolean) },
+  ];
 
   const states = {
     new: "New",
@@ -232,8 +238,13 @@
               {#if shown.traditional && shown.traditional !== shown.simplified}
                 <p class="muted">Traditional: <span lang="zh-Hant">{shown.traditional}</span></p>
               {/if}
-              <p class="pinyin" lang="zh-Latn-pinyin">{shown.pinyin}</p>
-              <p>{shown.meaning}</p>
+              {#await lookUp(shown.simplified)}
+                <Readings entries={own(shown)} />
+              {:then { entries }}
+                <Readings {entries} />
+              {:catch}
+                <Readings entries={own(shown)} />
+              {/await}
               {#if shown.ignored}
                 <p class="muted">Ignored, so it won’t be practised.</p>
               {/if}
@@ -254,7 +265,7 @@
                   {#if lookups.length === 0}
                     <p>Never</p>
                   {:else}
-                    <ul class="lookups">
+                    <ul class="lookups" aria-label="Looked up">
                       {#each lookups as at}<li>{time(at)}</li>{/each}
                     </ul>
                   {/if}
@@ -264,7 +275,7 @@
               </section>
             {/key}
           {:else}
-            <p class="muted">Click a word to see when it was looked up.</p>
+            <p class="muted">Click a word to see its meanings, and when it was looked up.</p>
           {/if}
         </aside>
       </div>
@@ -452,11 +463,6 @@
     font-size: 2rem;
     font-weight: 600;
     line-height: 1.3;
-  }
-
-  aside .pinyin {
-    font-size: 1.2rem;
-    font-weight: 600;
   }
 
   aside > button {

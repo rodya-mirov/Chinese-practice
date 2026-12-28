@@ -61,6 +61,7 @@ export const chat = (title: string, more: Partial<Chat> = {}): Chat => ({
   dialect: null,
   messages: [],
   unanswered: false,
+  practice: "new",
   ...more,
 });
 

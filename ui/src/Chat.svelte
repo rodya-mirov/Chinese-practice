@@ -14,6 +14,12 @@
   const study = $derived(stories.study);
   let picked = $state<Picked>();
 
+  const practiceLabels = {
+    new: "Mark practice",
+    started: "Continue practice",
+    finished: "Practised",
+  };
+
   const paragraphs = (text: string) => text.split(/\n{2,}/);
 
   const reveal = (node: Element) => node.scrollIntoView({ block: "nearest" });
@@ -164,8 +170,11 @@
 
   <footer>
     <button
-      title="Practise the words of this chat that are up for review"
-      onclick={() => (stories.practising = chat.id)}>Mark practice</button>
+      disabled={chat.practice === "finished"}
+      title={chat.practice === "finished"
+        ? undefined
+        : "Practise the words of this chat that are up for review"}
+      onclick={() => (stories.practising = chat.id)}>{practiceLabels[chat.practice]}</button>
     <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
     <ModelPicker focusText={() => composer.focus()} />
   </footer>

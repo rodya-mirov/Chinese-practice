@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { getPractice, gradeWord, type Grade, type OtherWord, type SavedWord } from "./api";
+  import { gradeWord, type Card, type Grade, type OtherWord } from "./api";
   import NewWords from "./NewWords.svelte";
-  import type { LiveChat } from "./stories.svelte";
+  import Readings from "./Readings.svelte";
+  import type { LiveChat, Stories } from "./stories.svelte";
 
-  let { chat, onclose }: { chat: LiveChat; onclose: () => void } = $props();
+  let { chat, stories, onclose }: { chat: LiveChat; stories: Stories; onclose: () => void } =
+    $props();
 
   const grades: { grade: Grade; name: string }[] = [
     { grade: "again", name: "Again" },
@@ -13,14 +15,17 @@
   ];
 
   /** Undefined until they have been found. */
-  let cards = $state.raw<SavedWord[]>();
+  let cards = $state.raw<Card[]>();
   /** Words of the chat that aren't in the vocabulary. */
   let others = $state.raw<OtherWord[]>([]);
   let error = $state("");
 
-  /** How many cards have been graded. */
+  /** How many cards were graded before an interruption. */
+  let before = $state(0);
+  /** How many of these cards have been graded. */
   let done = $state(0);
   const card = $derived(cards?.[done]);
+  const total = $derived(before + (cards?.length ?? 0));
   let answer = $state(false);
   let shownAt = 0;
   let saving = $state(false);
@@ -29,13 +34,23 @@
   async function load() {
     error = "";
     try {
-      ({ cards, others } = await getPractice(chat.id));
+      ({ cards, others, done: before } = await stories.startPractice(chat));
       shownAt = performance.now();
     } catch (e) {
       error = String(e);
     }
   }
   load();
+
+  let finishError = $state("");
+
+  async function finish() {
+    try {
+      await stories.finishPractice(chat);
+    } catch (e) {
+      finishError = String(e);
+    }
+  }
 
   async function choose(grade: Grade) {
     if (!card || !answer || saving) return;
@@ -64,7 +79,8 @@
     if (chosen) choose(chosen.grade);
   }
 
-  const focus = (node: HTMLElement) => node.focus();
+  // Without scrolling, so that a long answer is seen from its start.
+  const focus = (node: HTMLElement) => node.focus({ preventScroll: true });
 </script>
 
 <svelte:window {onkeydown} />
@@ -74,7 +90,7 @@
     <button onclick={onclose}>← Back to the story</button>
     <h1 lang="zh-Hans">{chat.title}</h1>
     {#if cards && card}
-      <span class="progress">{done + 1} of {cards.length}</span>
+      <span class="progress">{before + done + 1} of {total}</span>
     {/if}
   </header>
 
@@ -92,23 +108,24 @@
           <h2 lang="zh-Hans">{card.simplified}</h2>
           {#if answer}
             <div class="answer" aria-live="polite">
-              <p class="pinyin" lang="zh-Latn-pinyin">{card.pinyin}</p>
-              <p>{card.meaning}</p>
+              <Readings entries={card.entries} />
             </div>
-            <div class="grades" role="group" aria-label="How well did you remember it?">
-              {#each grades as { grade, name }, place (grade)}
-                <button
-                  aria-disabled={saving}
-                  title="{name} ({place + 1})"
-                  onclick={() => choose(grade)}
-                  {@attach (node) => {
-                    if (grade === "good") focus(node);
-                  }}>{name}</button>
-              {/each}
+            <div class="bottom">
+              {#if gradeError}
+                <p class="error" role="alert">Couldn’t save the answer: {gradeError}</p>
+              {/if}
+              <div class="grades" role="group" aria-label="How well did you remember it?">
+                {#each grades as { grade, name }, place (grade)}
+                  <button
+                    aria-disabled={saving}
+                    title="{name} ({place + 1})"
+                    onclick={() => choose(grade)}
+                    {@attach (node) => {
+                      if (grade === "good") focus(node);
+                    }}>{name}</button>
+                {/each}
+              </div>
             </div>
-            {#if gradeError}
-              <p class="error" role="alert">Couldn’t save the answer: {gradeError}</p>
-            {/if}
           {:else}
             <button class="primary" onclick={() => (answer = true)} {@attach focus}>
               Show pinyin and meaning
@@ -117,18 +134,22 @@
         </section>
       {/key}
     {:else}
-      <div class="end">
+      <!-- Not on "Finish", which would close the chat if Return were pressed once too often. -->
+      <div class="end" tabindex="-1" {@attach focus}>
         <div role="status">
-          {#if cards.length === 0}
+          {#if total === 0}
             <p>None of this chat’s words are up for review.</p>
           {:else}
-            <p>Done. You practised {cards.length} {cards.length === 1 ? "word" : "words"}.</p>
+            <p>Done. You practised {total} {total === 1 ? "word" : "words"}.</p>
           {/if}
         </div>
         {#if others.length > 0}
           <NewWords words={others} />
         {/if}
-        <button class="primary" onclick={onclose}>Finish</button>
+        {#if finishError}
+          <p class="error" role="alert">Couldn’t finish: {finishError}</p>
+        {/if}
+        <button class="primary" onclick={finish}>Finish</button>
       </div>
     {/if}
   </div>
@@ -206,15 +227,21 @@
     margin: 0;
   }
 
+  /* As wide as it needs to be, so that a short one is still in the middle. */
   .answer {
-    margin-bottom: 1.5rem;
+    max-width: 100%;
+    margin: -0.5rem 0 0.75rem;
+    text-align: left;
+    --pinyin-size: 1.5rem;
   }
 
-  .pinyin {
-    margin-bottom: 0.25rem;
-    color: var(--accent);
-    font-size: 1.5rem;
-    font-weight: 600;
+  /* Some words have a long answer, and the grades stay in reach below it. */
+  .bottom {
+    position: sticky;
+    bottom: -1.5rem;
+    width: 100%;
+    padding: 0.75rem 0 1.5rem;
+    background: var(--bg);
   }
 
   .grades {
@@ -229,6 +256,7 @@
   }
 
   .end {
+    outline: none;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -237,7 +265,7 @@
   }
 
   .error {
-    margin-top: 1rem;
+    margin-bottom: 0.5rem;
     color: var(--error);
   }
 

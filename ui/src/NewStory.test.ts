@@ -5,7 +5,7 @@ import App from "./App.svelte";
 import { chat, fakeBackend, later, settle } from "./testing/backend";
 
 const saved = {
-  list_chats: () => [{ date: "2025-12-24", chats: [{ id: "旧的", title: "旧的" }] }],
+  list_chats: () => [{ date: "2025-12-24", chats: [{ id: "旧的", title: "旧的", practised: false }] }],
   open_chat: () => chat("旧的", { dialect: "东北话" }),
 };
 

@@ -1,5 +1,6 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import {
+  finishPractice,
   getStory,
   getStoryOptions,
   listChats,
@@ -8,6 +9,7 @@ import {
   retry,
   saveStoryOptions,
   sendMessage,
+  startPractice,
   takeBack,
   type Chat,
   type Day,
@@ -26,6 +28,7 @@ export class LiveChat {
   messages = $state<Message[]>([]);
   /** Whether the last message has no reply yet. */
   unanswered = $state(false);
+  practice = $state<Chat["practice"]>("new");
   waiting = $state(false);
   /** Why there is no reply, if it is known. */
   error = $state("");
@@ -35,13 +38,14 @@ export class LiveChat {
   scroll: number | undefined;
   #takingBack = false;
 
-  constructor({ id, title, text, dialect, messages, unanswered }: Chat) {
+  constructor({ id, title, text, dialect, messages, unanswered, practice }: Chat) {
     this.id = id;
     this.title = title;
     this.text = text;
     this.dialect = dialect;
     this.messages = messages;
     this.unanswered = unanswered;
+    this.practice = practice;
   }
 
   get canSend() {
@@ -157,6 +161,21 @@ export class Stories {
     } catch (error) {
       if (this.showing === id) this.openError = String(error);
     }
+  }
+
+  /** Finds what there is to practise in a chat, or what is left of it. */
+  async startPractice(chat: LiveChat) {
+    const practice = await startPractice(chat.id);
+    // Without cards it hasn't started, because later messages may still bring some.
+    if (practice.done + practice.cards.length > 0) chat.practice = "started";
+    return practice;
+  }
+
+  async finishPractice(chat: LiveChat) {
+    await finishPractice(chat.id);
+    chat.practice = "finished";
+    this.practising = undefined;
+    this.list();
   }
 
   async loadOptions() {

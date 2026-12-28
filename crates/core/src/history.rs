@@ -17,7 +17,8 @@ use crate::{Dialect, Message, Model, Sender, Story, StoryOptions, StoryRequest, 
 ///
 /// 2 added the story options. Chats without them are in standard Mandarin.
 /// 3 added the words to practise.
-const FORMAT: u32 = 3;
+/// 4 added the practising of a chat.
+const FORMAT: u32 = 4;
 
 /// A story and the conversation about it, as it is stored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +31,9 @@ pub(crate) struct Chat {
     /// The words to practise that the story was asked to use.
     #[serde(default)]
     pub words: Vec<String>,
+    /// The one time that its words are practised. None until that starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub practice: Option<SavedPractice>,
     pub story: SavedStory,
     pub messages: Vec<SavedMessage>,
 }
@@ -40,6 +44,16 @@ fn first_options() -> StoryOptions {
         dialect: Dialect::Standard,
         review_words: 0,
     }
+}
+
+/// The practising of a chat, which can be interrupted.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedPractice {
+    pub started: DateTime<Utc>,
+    /// The words that got a card, in order. Which of them are done is in the vocabulary's reviews.
+    pub cards: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finished: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,6 +85,7 @@ impl Chat {
             id: Uuid::new_v4(),
             options: request.options,
             words: request.words,
+            practice: None,
             story: SavedStory {
                 id: Uuid::new_v4(),
                 at: Utc::now(),
@@ -80,6 +95,17 @@ impl Chat {
             },
             messages: Vec::new(),
         }
+    }
+
+    /// Does nothing if it was started before.
+    pub fn start_practice(&mut self, started: DateTime<Utc>, cards: Vec<String>) {
+        self.practice.get_or_insert(SavedPractice {
+            started,
+            cards,
+            finished: None,
+        });
+        // An older app would lose this if it saved the chat.
+        self.format = FORMAT;
     }
 
     pub fn add_user_message(&mut self, text: String) {
@@ -98,6 +124,11 @@ impl Chat {
             model,
             text,
         });
+    }
+
+    pub fn practised(&self) -> bool {
+        let practice = self.practice.as_ref();
+        practice.is_some_and(|practice| practice.finished.is_some())
     }
 
     /// Whether the last message is the user's and has no reply yet.

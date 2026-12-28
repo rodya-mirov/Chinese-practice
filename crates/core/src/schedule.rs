@@ -1,6 +1,8 @@
-//! Works out from a word's reviews what state it is in and when it is due, in the way Anki does.
+//! Works out from a word's reviews what state it is in and when it is due, much as Anki does.
 //!
-//! FSRS models the memory. The short steps of learning, and the days, are worked out here.
+//! FSRS models the memory. The days are worked out here. Anki's short steps of a few minutes are left
+//! out, because a word is only shown once in a session: "again" leaves it up for review, and every
+//! other grade is good for at least a day.
 
 #[cfg(test)]
 mod tests;
@@ -16,10 +18,6 @@ const DAY: u32 = 24 * 60 * 60;
 /// Kept in the vocabulary database.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScheduleSettings {
-    /// How long a word waits after each step of learning it, in seconds.
-    pub learning_steps: Vec<u32>,
-    /// The same for a word that was forgotten.
-    pub relearning_steps: Vec<u32>,
     /// A word is due when the chance of remembering it has fallen to this.
     pub recall: f32,
     /// The hour at which a new day starts, in local time.
@@ -34,8 +32,6 @@ impl Default for ScheduleSettings {
     /// Anki's, except for the maximum interval, which is a hundred years there.
     fn default() -> Self {
         Self {
-            learning_steps: vec![60, 600],
-            relearning_steps: vec![600],
             recall: 0.9,
             day_start: 4,
             maximum_interval: 180,
@@ -50,11 +46,11 @@ pub enum State {
     /// Never reviewed.
     #[default]
     New,
-    /// Not yet through the short steps.
+    /// Only ever graded "again".
     Learning,
-    /// Due after days, not minutes.
+    /// Remembered at the last review.
     Review,
-    /// Forgotten, and going through short steps again.
+    /// Forgotten after it had been learned.
     Relearning,
 }
 
@@ -74,23 +70,18 @@ pub struct Schedule {
     pub interval: Option<u32>,
     #[serde(skip)]
     pub last_grade: Option<Grade>,
+    #[serde(skip)]
+    pub last_review: Option<DateTime<Utc>>,
 }
 
 /// What reviews have made of a word so far.
 struct Progress {
     state: State,
-    /// Which of the short steps it is at.
-    step: usize,
     memory: MemoryState,
     at: DateTime<Utc>,
-    wait: Wait,
+    /// In days. 0 if it is due at once.
+    wait: u32,
     grade: Grade,
-}
-
-#[derive(Clone, Copy)]
-enum Wait {
-    Seconds(u32),
-    Days(u32),
 }
 
 pub struct Scheduler<Tz: TimeZone> {
@@ -131,15 +122,9 @@ impl<Tz: TimeZone> Scheduler<Tz> {
         let Some(progress) = progress else {
             return Schedule::default();
         };
-        let (due, interval) = match progress.wait {
-            Wait::Seconds(seconds) => {
-                let wait = TimeDelta::seconds(seconds.into());
-                (progress.at + wait, seconds)
-            }
-            Wait::Days(days) => {
-                let day = self.day(progress.at) + Days::new(days.into());
-                (self.start(day), days.saturating_mul(DAY))
-            }
+        let due = match progress.wait {
+            0 => progress.at,
+            days => self.start(self.day(progress.at) + Days::new(days.into())),
         };
         let elapsed = self.days_between(progress.at, now);
         let recall = self.fsrs.current_retrievability(progress.memory, elapsed);
@@ -149,8 +134,9 @@ impl<Tz: TimeZone> Scheduler<Tz> {
             difficulty: Some(progress.memory.difficulty),
             recall: Some(recall),
             due: Some(due),
-            interval: Some(interval),
+            interval: Some(progress.wait.saturating_mul(DAY)),
             last_grade: Some(progress.grade),
+            last_review: Some(progress.at),
         }
     }
 
@@ -167,9 +153,7 @@ impl<Tz: TimeZone> Scheduler<Tz> {
             )
             .expect("valid parameters give valid states");
 
-        let (state, step) = before
-            .as_ref()
-            .map_or((State::New, 0), |before| (before.state, before.step));
+        let state = before.as_ref().map_or(State::New, |before| before.state);
         // At least a day, and a better grade never comes back sooner than a worse one.
         let days = |interval: f32| (interval.round() as u32).max(1);
         let hard = days(next.hard.interval);
@@ -185,39 +169,13 @@ impl<Tz: TimeZone> Scheduler<Tz> {
             Grade::Easy => (next.easy.memory, easy),
         };
 
-        let (steps, short) = match state {
-            State::New | State::Learning => (&self.settings.learning_steps, State::Learning),
-            State::Review | State::Relearning => {
-                (&self.settings.relearning_steps, State::Relearning)
-            }
-        };
-        let stays = match (state, grade) {
-            (_, Grade::Again) => Some(0),
-            (State::Review, _) | (_, Grade::Easy) => None,
-            (_, Grade::Hard) => Some(step),
-            (_, Grade::Good) => Some(step + 1),
-        };
-        let wait = stays.and_then(|step| {
-            let wait = *steps.get(step)?;
-            Some(match (step, grade) {
-                // Between "again" and "good".
-                (0, Grade::Hard) => match steps.get(1) {
-                    Some(next) => wait.midpoint(*next),
-                    None => wait.saturating_mul(3) / 2,
-                },
-                _ => wait,
-            })
-        });
-        let (state, step, wait) = match wait {
-            Some(seconds) => (short, stays.unwrap_or(0), Wait::Seconds(seconds)),
-            None => {
-                let days = days.min(self.settings.maximum_interval);
-                (State::Review, 0, Wait::Days(days))
-            }
+        let (state, wait) = match (grade, state) {
+            (Grade::Again, State::New | State::Learning) => (State::Learning, 0),
+            (Grade::Again, State::Review | State::Relearning) => (State::Relearning, 0),
+            _ => (State::Review, days.min(self.settings.maximum_interval)),
         };
         Progress {
             state,
-            step,
             memory,
             at,
             wait,

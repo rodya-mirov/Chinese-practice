@@ -64,6 +64,7 @@ fn reads_the_first_format() {
     assert_eq!(chat.options.dialect, Dialect::Standard);
     assert_eq!(chat.options.review_words, 0);
     assert!(chat.words.is_empty());
+    assert!(chat.practice.is_none());
     assert!(!chat.unanswered());
     assert_eq!(chat.messages[1].model.as_deref(), Some("maker/model"));
 }
@@ -87,4 +88,26 @@ fn reads_the_second_format() {
     let chat: Chat = serde_json::from_str(json).unwrap();
     assert_eq!(chat.options.dialect, Dialect::Dongbei);
     assert!(chat.words.is_empty());
+}
+
+/// It has words to practise, but not whether they were practised.
+#[test]
+fn reads_the_third_format() {
+    let json = r#"{
+        "format": 3,
+        "id": "00000000-0000-4000-8000-000000000001",
+        "options": { "dialect": "standard", "review_words": 5 },
+        "words": ["猫"],
+        "story": {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "at": "2026-12-26T14:40:17.250Z",
+            "model": "maker/model",
+            "title": "小猫",
+            "text": "我有一只小猫。"
+        },
+        "messages": []
+    }"#;
+    let chat: Chat = serde_json::from_str(json).unwrap();
+    assert_eq!(chat.words, ["猫"]);
+    assert_eq!(chat.practice, None);
 }

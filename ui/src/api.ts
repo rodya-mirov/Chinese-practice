@@ -11,6 +11,8 @@ export interface Chat {
   messages: Message[];
   /** Whether the last message has no reply. */
   unanswered: boolean;
+  /** How far the practising of its words has come, which is only done once. */
+  practice: "new" | "started" | "finished";
 }
 
 export interface Message {
@@ -21,7 +23,7 @@ export interface Message {
 /** The chats that started on one day, such as "2026-12-24". */
 export interface Day {
   date: string;
-  chats: { id: string; title: string }[];
+  chats: { id: string; title: string; practised: boolean }[];
 }
 
 /** Newest first. */
@@ -177,15 +179,20 @@ export const ignoreWords = (words: string[], ignored: boolean) =>
 /** When a word was looked up, newest first. */
 export const getLookups = (word: string) => invoke<string[]>("get_lookups", { word });
 
-/** A word that isn't in the vocabulary, as it would be added. */
-export type OtherWord = Pick<SavedWord, "simplified" | "traditional" | "pinyin" | "meaning">;
+/** A word that is up for review, with the same entries as in study mode. */
+export type Card = SavedWord & { entries: Entry[] };
+/** A word that isn't in the vocabulary. */
+export type OtherWord = Pick<Card, "simplified" | "entries">;
 
 /**
  * `cards` are the words of a chat that are up for review, each once. `others` are those that aren't
- * in the vocabulary.
+ * in the vocabulary. If this was interrupted before, it goes on from there, and `done` is how many
+ * cards were done.
  */
-export const getPractice = (chat: string) =>
-  invoke<{ cards: SavedWord[]; others: OtherWord[] }>("get_practice", { chat });
+export const startPractice = (chat: string) =>
+  invoke<{ cards: Card[]; others: OtherWord[]; done: number }>("start_practice", { chat });
+/** Closes the chat for practice. */
+export const finishPractice = (chat: string) => invoke("finish_practice", { chat });
 /** Adds a word to the vocabulary as a new one. */
 export const addWord = (word: string) => invoke("add_word", { word });
 

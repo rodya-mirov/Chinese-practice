@@ -36,7 +36,7 @@
       <!-- Drawn anew for each chat, so that nothing carries over from the last one. -->
       {#key stories.chat}
         {#if stories.practising === stories.chat.id}
-          <Practice chat={stories.chat} onclose={() => (stories.practising = undefined)} />
+          <Practice chat={stories.chat} {stories} onclose={() => (stories.practising = undefined)} />
         {:else}
           <Chat chat={stories.chat} {stories} />
         {/if}

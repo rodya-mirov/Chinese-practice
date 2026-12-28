@@ -475,7 +475,7 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
     std::fs::write(file("11", bad), "{").unwrap();
     let json = std::fs::read_to_string(file("12", newer)).unwrap();
-    let json = json.replace("\"format\": 3", "\"format\": 4");
+    let json = json.replace("\"format\": 4", "\"format\": 5");
     std::fs::write(file("12", newer), json).unwrap();
     std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
     std::fs::write(month.join(".DS_Store"), "").unwrap();
@@ -595,6 +595,62 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
     assert_eq!(session.words(chat).unwrap(), ["猫", "狗"]);
     session.send_message(chat, "你好".into()).await.unwrap();
     assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
+}
+
+#[tokio::test]
+async fn a_chat_remembers_how_far_its_practice_has_come() {
+    let setup = setup();
+    let chat = setup.session.get_story(StoryOptions::default()).await;
+    let chat = chat.unwrap();
+    assert_eq!(chat.practice, ChatPractice::New);
+    let listed = |session: &Session| session.chats(&Utc).unwrap()[0].chats[0].practised;
+    assert!(!listed(&setup.session));
+
+    let started = Utc::now();
+    let words = vec!["猫".to_string(), "狗".to_string()];
+    setup
+        .session
+        .start_practice(chat.id, started, words.clone())
+        .unwrap();
+    assert!(!listed(&setup.session));
+
+    // After a restart, and when the chat goes on. Starting again changes nothing.
+    let session = open_in(setup.folder.path(), &setup.script);
+    let open = session.open(chat.id).unwrap();
+    assert_eq!(open.practice, ChatPractice::Started);
+    session.send_message(chat.id, "你好".into()).await.unwrap();
+    session
+        .start_practice(chat.id, Utc::now(), Vec::new())
+        .unwrap();
+    let practice = session.practice(chat.id).unwrap().unwrap();
+    assert_eq!((practice.started, practice.cards), (started, words));
+
+    session.finish_practice(chat.id).unwrap();
+    assert!(listed(&session));
+    let session = open_in(setup.folder.path(), &setup.script);
+    assert!(listed(&session));
+    let open = session.open(chat.id).unwrap();
+    assert_eq!(open.practice, ChatPractice::Finished);
+
+    let unknown = session.finish_practice(Uuid::new_v4());
+    assert!(matches!(unknown, Err(SessionError::UnknownChat)));
+}
+
+#[tokio::test]
+async fn practice_without_cards_can_be_finished_but_doesnt_start() {
+    let setup = setup();
+    let chat = setup.session.get_story(StoryOptions::default()).await;
+    let chat = chat.unwrap().id;
+    let session = &setup.session;
+    session
+        .start_practice(chat, Utc::now(), Vec::new())
+        .unwrap();
+    // Later messages may still have words to practise.
+    assert_eq!(session.practice(chat).unwrap(), None);
+
+    session.finish_practice(chat).unwrap();
+    let open = session.open(chat).unwrap();
+    assert_eq!(open.practice, ChatPractice::Finished);
 }
 
 #[tokio::test]

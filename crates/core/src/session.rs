@@ -3,12 +3,14 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, Mutex};
 
-use chrono::{NaiveDate, TimeZone};
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::history::Chat;
-use crate::{Dialect, History, Message, Model, Provider, ProviderError, Story, StoryRequest};
+use crate::{
+    Dialect, History, Message, Model, Provider, ProviderError, SavedPractice, Story, StoryRequest,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
@@ -43,6 +45,16 @@ pub struct OpenChat {
     /// Whether the last message has no reply. One may still be on its way, and then the message
     /// can't be taken back yet.
     pub unanswered: bool,
+    pub practice: ChatPractice,
+}
+
+/// How far the practising of a chat's words has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatPractice {
+    New,
+    Started,
+    Finished,
 }
 
 impl From<&Chat> for OpenChat {
@@ -59,6 +71,11 @@ impl From<&Chat> for OpenChat {
             },
             messages: chat.messages().collect(),
             unanswered: chat.unanswered(),
+            practice: match &chat.practice {
+                None => ChatPractice::New,
+                Some(_) if chat.practised() => ChatPractice::Finished,
+                Some(_) => ChatPractice::Started,
+            },
         }
     }
 }
@@ -75,6 +92,8 @@ pub struct Day {
 pub struct ListedChat {
     pub id: Uuid,
     pub title: String,
+    /// Whether the practising of its words is finished.
+    pub practised: bool,
 }
 
 /// A chat that has been started or opened since the app started.
@@ -148,8 +167,12 @@ impl Session {
     /// Every chat, by the day it started in this time zone. The newest comes first.
     pub fn chats<Tz: TimeZone>(&self, zone: &Tz) -> Result<Vec<Day>, SessionError> {
         let listed = |chat: &Chat| {
-            let title = chat.story.title.clone();
-            (chat.story.at, ListedChat { id: chat.id, title })
+            let listed = ListedChat {
+                id: chat.id,
+                title: chat.story.title.clone(),
+                practised: chat.practised(),
+            };
+            (chat.story.at, listed)
         };
         let saved = self.history.all()?;
         let mut all: HashMap<_, _> = saved.iter().map(|chat| (chat.id, listed(chat))).collect();
@@ -264,6 +287,44 @@ impl Session {
         let live = self.live(chat)?;
         let chat = live.chat.lock().unwrap();
         Ok(chat.words.clone())
+    }
+
+    /// The practising of a chat, if it was started before.
+    pub fn practice(&self, chat: Uuid) -> Result<Option<SavedPractice>, SessionError> {
+        let live = self.live(chat)?;
+        let chat = live.chat.lock().unwrap();
+        Ok(chat.practice.clone())
+    }
+
+    /// Remembers which words got a card, so that the practising can go on after an interruption.
+    /// Without any it hasn't started, because the rest of the conversation may still bring some.
+    pub fn start_practice(
+        &self,
+        chat: Uuid,
+        started: DateTime<Utc>,
+        cards: Vec<String>,
+    ) -> Result<(), SessionError> {
+        let live = self.live(chat)?;
+        if cards.is_empty() {
+            return Ok(());
+        }
+        let mut chat = live.chat.lock().unwrap();
+        chat.start_practice(started, cards);
+        self.save(&chat);
+        Ok(())
+    }
+
+    /// Closes a chat for practice. It can still be continued.
+    pub fn finish_practice(&self, chat: Uuid) -> Result<(), SessionError> {
+        let live = self.live(chat)?;
+        let mut chat = live.chat.lock().unwrap();
+        // It can be finished without any cards, and then it never started.
+        chat.start_practice(Utc::now(), Vec::new());
+        if let Some(practice) = &mut chat.practice {
+            practice.finished.get_or_insert_with(Utc::now);
+            self.save(&chat);
+        }
+        Ok(())
     }
 
     /// The id of a message in a chat, by its place after the story, or of the story itself.
