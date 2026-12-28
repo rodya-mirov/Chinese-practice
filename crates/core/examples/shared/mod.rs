@@ -21,6 +21,11 @@ pub fn provider() -> OpenRouterProvider {
     let keys = Arc::new(MemoryKeyStore::default());
     keys.save(&key).unwrap();
 
+    OpenRouterProvider::new(keys, spending(), Context::TestUsage)
+}
+
+/// Where [`provider`] records what is spent.
+pub fn spending() -> Arc<SpendingLog> {
     // SQLite would accept an empty path, and then keep nothing.
     let named = std::env::var_os("CHINESE_PRACTICE_SPENDING").filter(|path| !path.is_empty());
     let spending = named.map_or_else(
@@ -36,5 +41,5 @@ pub fn provider() -> OpenRouterProvider {
     let spending = Arc::new(SpendingLog::new(spending));
     // Now, because a failure to record a request is only logged.
     spending.expenses().expect("the spending record works");
-    OpenRouterProvider::new(keys, spending, Context::TestUsage)
+    spending
 }

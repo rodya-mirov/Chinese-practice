@@ -358,7 +358,7 @@ The two at $2 / $10 don't cost the same in practice. On 2026-12-26 each wrote fi
 
 Sonnet reasons for 700 to 1,100 tokens before a story, where Sol didn't at all. It also counts the same prompt as more tokens, and writes longer replies. With one story and 10 replies a day, and replies that cost more as the chat grows, that comes to about $1.90 a month for Sonnet and $0.90 for Sol. The table above assumes longer calls.
 
-Once stories are given review words in milestone 4, compare several models on the same requests: read the stories blind, and measure how often each one uses every word at least twice. Record actual tokens and cost. Include at least one model that isn't Claude. Claude drafted this document, so its preference shouldn't count for much.
+Stories are given review words since milestone 4. The next comparison is of several models on the same premises and words, with 5 words and with 10. The example `review_words` runs it: it measures how often each one uses every word at least twice, and saves the stories without names, to be read blind. Record actual tokens and cost. Include at least one model that isn't Claude. Claude drafted this document, so its preference shouldn't count for much.
 
 ### What the model is asked for in milestone 2
 

@@ -92,6 +92,14 @@ cargo run -p chinese-practice-core --example stories -- 10
 
 A dialect and parts of models' names can be added, such as `-- 10 dongbei sonnet sol`. Each model writes that many, and the key is read only once.
 
+To compare how well models work the words to practise into a story, with 5 words and with 10:
+
+```bash
+cargo run -p chinese-practice-core --example review_words
+```
+
+It writes 8 stories with every model on the list. Parts of models' names, a dialect and a smaller number can be added, such as `-- sonnet sol 2`. The stories go to `data/review-words`, and who wrote them is in a separate file, so that they can be judged first. With `-- mock` it uses canned text, without a key or any cost.
+
 ### Adding a model
 
 The models in the dropdown are listed in `crates/core/src/model.rs`. After adding one, get a story and a reply from every model on the list, using the app's saved key. This costs a few cents:
