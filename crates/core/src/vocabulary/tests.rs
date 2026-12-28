@@ -423,3 +423,43 @@ fn stays_quick_with_thousands_of_words() {
     println!("{took:?}");
     assert!(took < std::time::Duration::from_secs(5), "{took:?}");
 }
+
+#[test]
+fn due_and_new_words_are_counted_separately() {
+    let (_folder, vocabulary) = temporary();
+    let count = |now: &str| {
+        let now: DateTime<Utc> = now.parse().unwrap();
+        let up = vocabulary.up_for_review(&now).unwrap();
+        (up.due, up.new)
+    };
+    assert_eq!(count("2027-01-01T12:00:00Z"), (0, 0));
+
+    let words = ["一", "二", "三"].map(word);
+    vocabulary.add_words(&words).unwrap();
+    let review = graded("一", "2027-01-01T12:00:00Z", Some(Grade::Easy));
+    vocabulary.add_review(&review).unwrap();
+    assert_eq!(count("2027-01-01T12:01:00Z"), (0, 2));
+    // A new day starts at four.
+    assert_eq!(count("2027-01-09T03:59:00Z"), (0, 2));
+    assert_eq!(count("2027-01-09T04:00:00Z"), (1, 2));
+
+    let ignored = ["一", "二"].map(String::from);
+    vocabulary.set_ignored(&ignored, true).unwrap();
+    assert_eq!(count("2027-01-09T04:00:00Z"), (0, 1));
+}
+
+#[test]
+fn a_word_that_is_found_says_when_it_is_due() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary.add_words(&["一", "二"].map(word)).unwrap();
+    let review = graded("二", "2027-01-01T12:00:00Z", Some(Grade::Easy));
+    vocabulary.add_review(&review).unwrap();
+    let now: DateTime<Utc> = "2027-01-01T12:00:00Z".parse().unwrap();
+    let found = vocabulary.search("二", &now).unwrap();
+    assert_eq!(found.len(), 1);
+    // As the interface gets it.
+    let json = serde_json::to_value(&found[0]).unwrap();
+    assert_eq!(json["simplified"], "二");
+    assert_eq!(json["state"], "review");
+    assert_eq!(json["due"], "2027-01-09T04:00:00Z");
+}

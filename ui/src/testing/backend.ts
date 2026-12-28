@@ -39,6 +39,7 @@ export function fakeBackend(commands: Record<string, Command> = {}) {
     },
     get_story: () => chat("小猫", { id: "cat", text: "我有一只小猫。\n\n它很小。" }),
     log_lookup: () => null,
+    get_up_for_review: () => ({ due: 0, new: 0 }),
     ...commands,
   };
   mockIPC((name, args) => {

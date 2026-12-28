@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::database::{self, OpenError};
-use crate::schedule::{Schedule, ScheduleSettings, Scheduler};
+use crate::schedule::{Schedule, ScheduleSettings, Scheduler, State};
 
 /// A written word. One with several readings, such as 长, is still one word.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -39,6 +39,13 @@ pub struct ScheduledWord {
     pub schedule: Schedule,
     /// Whether it is up for review: new or due, and not ignored.
     pub up: bool,
+}
+
+/// How many words are up for review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct UpForReview {
+    pub due: usize,
+    pub new: usize,
 }
 
 /// How well a word was remembered, on Anki's scale.
@@ -256,8 +263,28 @@ impl Vocabulary {
 
     /// The words that match by their characters, pinyin (with or without tones) or meaning. Exact
     /// matches come first. A blank query finds every word.
-    pub fn search(&self, query: &str) -> Result<Vec<Word>, VocabularyError> {
-        Ok(search::search(self.words()?, query))
+    pub fn search<Tz: TimeZone>(
+        &self,
+        query: &str,
+        now: &DateTime<Tz>,
+    ) -> Result<Vec<ScheduledWord>, VocabularyError> {
+        Ok(search::search(self.schedule(now)?, query))
+    }
+
+    /// How much there is to practise.
+    pub fn up_for_review<Tz: TimeZone>(
+        &self,
+        now: &DateTime<Tz>,
+    ) -> Result<UpForReview, VocabularyError> {
+        let words = self.schedule(now)?;
+        let (new, due): (Vec<_>, Vec<_>) = words
+            .iter()
+            .filter(|word| word.up)
+            .partition(|word| word.schedule.state == State::New);
+        Ok(UpForReview {
+            due: due.len(),
+            new: new.len(),
+        })
     }
 
     /// Sets whether the user wants to leave these words out of practice. Returns the ones that this

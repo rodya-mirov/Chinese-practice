@@ -106,6 +106,22 @@
 
   const count = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`;
 
+  const states = {
+    new: "New",
+    learning: "Learning",
+    review: "In review",
+    relearning: "Relearning",
+  };
+
+  /** When a word is due, for the list. */
+  function due({ due }: SavedWord) {
+    if (!due) return "New";
+    const at = new Date(due);
+    if (at <= new Date()) return "Due";
+    const year = at.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+    return `Due ${at.toLocaleDateString("en-US", { month: "short", day: "numeric", year })}`;
+  }
+
   const time = (at: string) =>
     new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 </script>
@@ -199,7 +215,11 @@
                   onclick={() => (picked = word.simplified)}>{word.simplified}</button>
                 <span class="pinyin" lang="zh-Latn-pinyin">{word.pinyin}</span>
                 <span class="meaning">{word.meaning}</span>
-                {#if word.ignored}<span class="mark">Ignored</span>{/if}
+                {#if word.ignored}
+                  <span class="mark">Ignored</span>
+                {:else}
+                  <span class="due">{due(word)}</span>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -217,6 +237,11 @@
               {#if shown.ignored}
                 <p class="muted">Ignored, so it won’t be practised.</p>
               {/if}
+              <p>
+                {states[shown.state]}{#if shown.due}, {new Date(shown.due) <= new Date()
+                    ? "due since"
+                    : "due"} {time(shown.due)}{/if}
+              </p>
               <button
                 disabled={changing}
                 onclick={() => shown && ignore([shown.simplified], !shown.ignored)}>
@@ -406,6 +431,11 @@
     border-radius: 1rem;
     color: var(--muted);
     font-size: 0.75rem;
+  }
+
+  .due {
+    color: var(--muted);
+    font-size: 0.8125rem;
   }
 
   aside {
