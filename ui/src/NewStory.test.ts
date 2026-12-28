@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import App from "./App.svelte";
 import { chat, fakeBackend, later, settle } from "./testing/backend";
 
@@ -142,6 +142,24 @@ test("the words up for review are counted again whenever the screen is shown", a
   window.dispatchEvent(new Event("focus"));
   await settle();
   screen.getByText("Up for review: 2 due, 4 new");
+});
+
+test("the words up for review are counted again every minute", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    const counts = [
+      { due: 0, new: 4 },
+      { due: 3, new: 4 },
+    ];
+    fakeBackend({ ...saved, get_up_for_review: () => counts.shift() });
+    await openApp();
+    screen.getByText("Up for review: 0 due, 4 new");
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    screen.getByText("Up for review: 3 due, 4 new");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("a story can be written when the words can't be counted", async () => {

@@ -12,13 +12,13 @@ We build that loop with canned text first, then connect a real model, then make 
 
 **Not planned yet:** speech, iOS, syncing between devices, accounts.
 
-**Decided so far:** simplified characters, and Anki stays. Anki does memorization, and this app does context. More may move into this app over time, and it could eventually replace Anki.
+**Decided so far:** simplified characters, and Anki stays. Anki does most of the memorization, and this app does context, with flashcards for the words met in its stories. More may move into this app over time, and it could eventually replace Anki.
 
 ## The main idea
 
 Three jobs are easy to blur together, so the design keeps them apart:
 
-1. **Rust chooses the words.** It picks which of your words are due for practice.
+1. **Rust chooses the words.** It picks which of your words to practise, from those that are up for review.
 2. **The model writes.** It gets a level, a premise and those few words, and returns a story.
 3. **Rust looks at the result.** It splits the text into words and compares them with the database.
 
@@ -72,7 +72,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 - **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list after the cards and the [words page](#the-words-page) do the same.
 - **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
 - **The words that aren't in the vocabulary come last**, in one list with their pinyin and meaning. "Add" saves a word at once, as a new one. Leaving the list skips the rest.
-- **An added word has all its readings**, as the words from Anki do: 长 is one word, "cháng / zhǎng". Surnames and mere variants are left out if the word means anything else. Words that the dictionary doesn't have aren't offered.
+- **An added word has all its readings**, as the words from Anki do: 长 is one word, "cháng / zhǎng". Surnames and mere variants are left out if the word means anything else. Places, peoples and dynasties are kept: 东北 is also "Northeast China". Words that the dictionary doesn't have aren't offered.
 - **It needs the language data**, for splitting the text, and waits for the download if it isn't there yet.
 
 `Study` in `core` finds the words, and `Vocabulary` records the grades, with the time taken up to a minute.
@@ -116,7 +116,7 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 
 **Looking a word up is logged from milestone 3 on**, before anything uses it, because it can't be recovered later. Words seen aren't logged, because nothing uses them, and they can be filled in from the [history](#history) later. Neither one changes a word's strength.
 
-**Seeing a word is not evidence that you know it.** The log separates `seen`, `used` and `looked_up` for that reason. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
+**Seeing a word is not evidence that you know it.** The log has separate kinds for `seen`, `used` and `looked_up` for that reason, though only `looked_up` is written so far. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
 
 **Known limitation:** one row per written form means 长 (cháng / zhǎng) counts as one word. This is accepted for now, because telling them apart needs context the word splitter doesn't have.
 
@@ -180,7 +180,7 @@ Splitting text into words and looking words up need free data, which the app dow
 | jieba's `dict.txt`, from GitHub | Word frequencies, for choosing between possible splits | One fixed commit |
 
 - **It is downloaded in the background when the app starts**, if it isn't there yet. The app works without it, and only features that need the data wait for it.
-- **After a failure**, the app tries again at the next start or when [study mode](#study-mode) is turned on, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
+- **After a failure**, the app tries again at the next start, when [study mode](#study-mode) is turned on, or when a story with review words arrives, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
 - **A file is saved under its real name only once it is complete and checked.** Unihan and jieba's list must match a known checksum. CC-CEDICT changes nearly every day, so it relies on the checksum inside its gzip file.
 - **There are no automatic updates yet.** Deleting the `language` folder in the app's data directory fetches everything again.
 
@@ -242,7 +242,7 @@ The app opens to a sidebar of past chats beside the new-story screen. Starting t
 **The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects) and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
 
 - **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
-- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin.
+- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with 5 review words.
 - **A problem with that file never stops a story.** Whatever can't be read, or isn't known to this version, has its default.
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, the file is `story-options-test.json`.
 - **A chat keeps the options its story was written with.** One in a dialect says so under its title.
