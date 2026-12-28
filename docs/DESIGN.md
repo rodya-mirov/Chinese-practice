@@ -12,13 +12,13 @@ We build that loop with canned text first, then connect a real model, then make 
 
 **Not planned yet:** speech, iOS, syncing between devices, accounts.
 
-**Decided so far:** simplified characters, and Anki stays. Anki does memorization, and this app does context. More may move into this app over time, and it could eventually replace Anki.
+**Decided so far:** simplified characters, and Anki stays. Anki does most of the memorization, and this app does context, with flashcards for the words met in its stories. More may move into this app over time, and it could eventually replace Anki.
 
 ## The main idea
 
 Three jobs are easy to blur together, so the design keeps them apart:
 
-1. **Rust chooses the words.** It picks which of your words are due for practice.
+1. **Rust chooses the words.** It picks which of your words to practise, from those that are up for review.
 2. **The model writes.** It gets a level, a premise and those few words, and returns a story.
 3. **Rust looks at the result.** It splits the text into words and compares them with the database.
 
@@ -26,16 +26,39 @@ The third job exists because models don't reliably do what they are asked. It sh
 
 ## How a story gets made
 
-This is the target for milestone 4. The numbers and the scheduling are still to be decided there.
+This is the target for milestone 4. How words are chosen and practised is under [Practising words](#practising-words).
 
-1. **Pick review words.** Choose a few words from the database that are due for practice.
+1. **Pick review words.** Choose a few words from the database that are [up for review](#practising-words).
 2. **Pick a premise.** Rust draws a genre, setting and situation at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
 3. **Generate.** The prompt stays simple: write at roughly this HSK level, with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
-4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Everything in the story can count as practice, not only the chosen words. How is a milestone 4 decision.
+4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Every word that is up for review can be practised afterwards, not only the chosen ones.
 
 An unfamiliar word is not an error, and a story is never rewritten or refused because of one. This matters most for 东北话, whose words are mostly not in the database.
 
 **Prior work.** [SRS-Stories](https://arxiv.org/abs/2512.18362) (EMNLP 2025) tested this idea in English, Polish and Chinese. For Chinese, simple prompting did better than elaborate planning. Its rewrite strategies met most of the new-word targets (about 79%, against 19% for plain prompting) but let in more unknown words (6–7%, against 1.7%). That is one more reason to ask for a level and a few words instead of enforcing a list. Their stories were much longer than ours, and their models are now old.
+
+## Practising words
+
+Decided on 2026-12-27, for milestone 4. It works like Anki, except that the words come from stories.
+
+**A word is up for review if it is new or due.** New means never reviewed, and every imported or added word starts that way. The two are counted separately. Ignored words are never up for review.
+
+**Each word is in one of Anki's states**, worked out from the review log and never stored: new, learning, review or relearning. Leeches are left out.
+
+**A story asks for 5 review words**, or any number from 0 to 10. Words last graded "again" come first, then other due words, starting with those closest to being forgotten, and then new ones in the order they were added. The model may leave some out, and that is fine.
+
+**After the story come flashcards.** A button at the bottom of the chat collects the words of the story and of every message after it:
+
+| Word | What happens |
+|---|---|
+| In the database, not up for review | Nothing. It comes up in a later story, once it is due |
+| In the database, up for review | A card shows the word, then its pinyin and meaning, and the user grades it again, hard, good or easy |
+| Not in the database | After the cards, it can be added as a new word, or skipped. A skipped word is offered again after the next story that has it |
+
+- **Only a graded card changes a word's schedule.** Seeing, using or looking up a word doesn't.
+- **Each word is shown once per session.** Unlike in Anki, "again" doesn't bring the card back until the user gets it right. The word stays up for review, and a later story can pick it up.
+- **Grades may run high**, because the word was just read in context. That is accepted.
+- **Rare words may pile up**, because they mostly appear only when they are chosen. Whether that needs an answer will show once the app has been used for a while.
 
 ## Data
 
@@ -62,9 +85,9 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 
 **No word is ever finished.** There is no `known` status that takes a word out of practice, because even a well-known word is forgotten if it is never used. A strong word only comes up less often, and still every six months or so. What matters is when a word is due next.
 
-**Looking a word up is logged from milestone 3 on**, before anything uses it, because it can't be recovered later. Words seen can be filled in from the [history](#history). What either one does to a word's strength is a milestone 4 decision.
+**Looking a word up is logged from milestone 3 on**, before anything uses it, because it can't be recovered later. Words seen aren't logged, because nothing uses them, and they can be filled in from the [history](#history) later. Neither one changes a word's strength.
 
-**Seeing a word is not evidence that you know it.** The log separates `seen`, `used` and `looked_up` for that reason. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
+**Seeing a word is not evidence that you know it.** The log has separate kinds for `seen`, `used` and `looked_up` for that reason, though only `looked_up` is written so far. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
 
 **Known limitation:** one row per written form means 长 (cháng / zhǎng) counts as one word. This is accepted for now, because telling them apart needs context the word splitter doesn't have.
 
@@ -375,9 +398,7 @@ Six pairs is a small test, but nothing in it favoured the change, so it was undo
 
 | Question | Proposal | Decide in |
 |---|---|---|
-| Does the conversation move into Chinese? | None yet | Milestone 4 |
-| How many review words does a story get? | None yet | Milestone 4 |
-| How do words get refreshed, and what do reading, using and looking up a word do to its strength? | Choose the words closest to being forgotten. Reading isn't a graded review, because nothing was tested | Milestone 4 |
+| Does the conversation move into Chinese? | None yet | Later |
 | How should it correct you? | The reply stays in character, with corrections shown separately beneath your message | Later |
 
 ## Project workflow
@@ -401,6 +422,6 @@ GitHub holds the current issues. This is the overview.
    **2.6. Story history.** Keep [every story and its conversation](#history). A sidebar lists past chats by day, and any of them can be reopened and continued.
    **2.7. Story creation options.** Choose what kind of story to get, starting with standard Mandarin or 东北 dialect. The [prompts](#what-the-model-is-asked-for-in-milestone-2) move into template files first.
 3. **Word lists.** Build the [vocabulary database](#data), fill it [once](#filling-the-database) from Anki decks, and add a page for looking through the words. Show which words of a story are in it.
-4. **Word scheduling.** Decide how words are chosen and kept fresh, then build it. Stories get review words, and reading and using words counts as practice.
+4. **Word scheduling.** Work out which words are [up for review](#practising-words), and ask for a few of them in each story. Afterwards, flashcards go through the story's words, and words that aren't in the database can be added.
 
 **After that, in no fixed order:** corrections, listening and speaking, iOS, and sync.
