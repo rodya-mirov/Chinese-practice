@@ -17,7 +17,8 @@ use crate::{Dialect, Message, Model, Sender, Story, StoryOptions, StoryRequest, 
 ///
 /// 2 added the story options. Chats without them are in standard Mandarin.
 /// 3 added the words to practise.
-const FORMAT: u32 = 3;
+/// 4 added when they were practised.
+const FORMAT: u32 = 4;
 
 /// A story and the conversation about it, as it is stored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +31,9 @@ pub(crate) struct Chat {
     /// The words to practise that the story was asked to use.
     #[serde(default)]
     pub words: Vec<String>,
+    /// When its words were practised, which is only done once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub practised: Option<DateTime<Utc>>,
     pub story: SavedStory,
     pub messages: Vec<SavedMessage>,
 }
@@ -71,6 +75,7 @@ impl Chat {
             id: Uuid::new_v4(),
             options: request.options,
             words: request.words,
+            practised: None,
             story: SavedStory {
                 id: Uuid::new_v4(),
                 at: Utc::now(),
@@ -80,6 +85,13 @@ impl Chat {
             },
             messages: Vec::new(),
         }
+    }
+
+    /// The first time counts.
+    pub fn mark_practised(&mut self) {
+        self.practised.get_or_insert_with(Utc::now);
+        // An older app would lose this if it saved the chat.
+        self.format = FORMAT;
     }
 
     pub fn add_user_message(&mut self, text: String) {

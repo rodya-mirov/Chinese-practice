@@ -1,6 +1,7 @@
 <script lang="ts">
   import { SvelteMap } from "svelte/reactivity";
   import { addWord, type OtherWord } from "./api";
+  import Readings from "./Readings.svelte";
 
   let { words }: { words: OtherWord[] } = $props();
 
@@ -31,11 +32,10 @@
   <h2 id="new-words">Not in your vocabulary</h2>
   <p class="muted">Add the ones you want to learn. The rest are skipped.</p>
   <ul>
-    {#each words as { simplified, pinyin, meaning } (simplified)}
+    {#each words as { simplified, entries } (simplified)}
       <li>
         <span class="word" lang="zh-Hans">{simplified}</span>
-        <span class="pinyin" lang="zh-Latn-pinyin">{pinyin}</span>
-        <span class="meaning" title={meaning}>{meaning}</span>
+        <div class="readings"><Readings {entries} /></div>
         <!-- Not disabled, so that the keyboard keeps its place in the list. -->
         <button
           class={{ added: isAdded(simplified) }}
@@ -79,38 +79,27 @@
   li {
     display: grid;
     grid-template-columns: minmax(4rem, auto) minmax(0, 1fr) 5.5rem;
-    align-items: center;
+    align-items: start;
     column-gap: 1rem;
     padding: 0.5rem 0;
     border-bottom: 1px solid var(--line);
   }
 
   .word {
-    grid-row: 1 / 3;
     min-width: 6rem;
     font-size: 1.5rem;
   }
 
-  .pinyin {
-    grid-area: 1 / 2;
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  /* Some have dozens of meanings. */
-  .meaning {
-    display: -webkit-box;
-    grid-area: 2 / 2;
-    overflow: hidden;
+  .readings {
+    min-width: 0;
     font-size: 0.9375rem;
     overflow-wrap: anywhere;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    --reading-gap: 0.25rem;
+    --pinyin-size: 1.125rem;
   }
 
   button {
-    grid-area: 1 / 3 / 3 / 4;
+    margin-top: 0.25rem;
     padding: 0.375rem 0.5rem;
   }
 

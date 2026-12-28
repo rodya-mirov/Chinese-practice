@@ -164,8 +164,9 @@
 
   <footer>
     <button
-      title="Practise the words of this chat that are up for review"
-      onclick={() => (stories.practising = chat.id)}>Mark practice</button>
+      disabled={chat.practised}
+      title={chat.practised ? undefined : "Practise the words of this chat that are up for review"}
+      onclick={() => (stories.practising = chat.id)}>{chat.practised ? "Practised" : "Mark practice"}</button>
     <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
     <ModelPicker focusText={() => composer.focus()} />
   </footer>

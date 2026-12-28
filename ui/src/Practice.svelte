@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { getPractice, gradeWord, type Grade, type OtherWord, type SavedWord } from "./api";
+  import { gradeWord, type Card, type Grade, type OtherWord } from "./api";
   import NewWords from "./NewWords.svelte";
-  import type { LiveChat } from "./stories.svelte";
+  import Readings from "./Readings.svelte";
+  import type { LiveChat, Stories } from "./stories.svelte";
 
-  let { chat, onclose }: { chat: LiveChat; onclose: () => void } = $props();
+  let { chat, stories, onclose }: { chat: LiveChat; stories: Stories; onclose: () => void } =
+    $props();
 
   const grades: { grade: Grade; name: string }[] = [
     { grade: "again", name: "Again" },
@@ -13,7 +15,7 @@
   ];
 
   /** Undefined until they have been found. */
-  let cards = $state.raw<SavedWord[]>();
+  let cards = $state.raw<Card[]>();
   /** Words of the chat that aren't in the vocabulary. */
   let others = $state.raw<OtherWord[]>([]);
   let error = $state("");
@@ -29,7 +31,7 @@
   async function load() {
     error = "";
     try {
-      ({ cards, others } = await getPractice(chat.id));
+      ({ cards, others } = await stories.startPractice(chat));
       shownAt = performance.now();
     } catch (e) {
       error = String(e);
@@ -64,7 +66,8 @@
     if (chosen) choose(chosen.grade);
   }
 
-  const focus = (node: HTMLElement) => node.focus();
+  // Without scrolling, so that a long answer is seen from its start.
+  const focus = (node: HTMLElement) => node.focus({ preventScroll: true });
 </script>
 
 <svelte:window {onkeydown} />
@@ -92,23 +95,24 @@
           <h2 lang="zh-Hans">{card.simplified}</h2>
           {#if answer}
             <div class="answer" aria-live="polite">
-              <p class="pinyin" lang="zh-Latn-pinyin">{card.pinyin}</p>
-              <p>{card.meaning}</p>
+              <Readings entries={card.entries} />
             </div>
-            <div class="grades" role="group" aria-label="How well did you remember it?">
-              {#each grades as { grade, name }, place (grade)}
-                <button
-                  aria-disabled={saving}
-                  title="{name} ({place + 1})"
-                  onclick={() => choose(grade)}
-                  {@attach (node) => {
-                    if (grade === "good") focus(node);
-                  }}>{name}</button>
-              {/each}
+            <div class="bottom">
+              {#if gradeError}
+                <p class="error" role="alert">Couldn’t save the answer: {gradeError}</p>
+              {/if}
+              <div class="grades" role="group" aria-label="How well did you remember it?">
+                {#each grades as { grade, name }, place (grade)}
+                  <button
+                    aria-disabled={saving}
+                    title="{name} ({place + 1})"
+                    onclick={() => choose(grade)}
+                    {@attach (node) => {
+                      if (grade === "good") focus(node);
+                    }}>{name}</button>
+                {/each}
+              </div>
             </div>
-            {#if gradeError}
-              <p class="error" role="alert">Couldn’t save the answer: {gradeError}</p>
-            {/if}
           {:else}
             <button class="primary" onclick={() => (answer = true)} {@attach focus}>
               Show pinyin and meaning
@@ -206,15 +210,21 @@
     margin: 0;
   }
 
+  /* As wide as it needs to be, so that a short one is still in the middle. */
   .answer {
-    margin-bottom: 1.5rem;
+    max-width: 100%;
+    margin: -0.5rem 0 0.75rem;
+    text-align: left;
+    --pinyin-size: 1.5rem;
   }
 
-  .pinyin {
-    margin-bottom: 0.25rem;
-    color: var(--accent);
-    font-size: 1.5rem;
-    font-weight: 600;
+  /* Some words have a long answer, and the grades stay in reach below it. */
+  .bottom {
+    position: sticky;
+    bottom: -1.5rem;
+    width: 100%;
+    padding: 0.75rem 0 1.5rem;
+    background: var(--bg);
   }
 
   .grades {
@@ -237,7 +247,7 @@
   }
 
   .error {
-    margin-top: 1rem;
+    margin-bottom: 0.5rem;
     color: var(--error);
   }
 

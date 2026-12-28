@@ -8,6 +8,7 @@ import {
   retry,
   saveStoryOptions,
   sendMessage,
+  startPractice,
   takeBack,
   type Chat,
   type Day,
@@ -26,6 +27,7 @@ export class LiveChat {
   messages = $state<Message[]>([]);
   /** Whether the last message has no reply yet. */
   unanswered = $state(false);
+  practised = $state(false);
   waiting = $state(false);
   /** Why there is no reply, if it is known. */
   error = $state("");
@@ -35,13 +37,14 @@ export class LiveChat {
   scroll: number | undefined;
   #takingBack = false;
 
-  constructor({ id, title, text, dialect, messages, unanswered }: Chat) {
+  constructor({ id, title, text, dialect, messages, unanswered, practised }: Chat) {
     this.id = id;
     this.title = title;
     this.text = text;
     this.dialect = dialect;
     this.messages = messages;
     this.unanswered = unanswered;
+    this.practised = practised;
   }
 
   get canSend() {
@@ -157,6 +160,14 @@ export class Stories {
     } catch (error) {
       if (this.showing === id) this.openError = String(error);
     }
+  }
+
+  /** Finds what there is to practise in a chat, which marks it as practised. */
+  async startPractice(chat: LiveChat) {
+    const practice = await startPractice(chat.id);
+    chat.practised = true;
+    this.list();
+    return practice;
   }
 
   async loadOptions() {

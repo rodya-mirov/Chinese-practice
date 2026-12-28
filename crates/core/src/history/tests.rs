@@ -64,6 +64,7 @@ fn reads_the_first_format() {
     assert_eq!(chat.options.dialect, Dialect::Standard);
     assert_eq!(chat.options.review_words, 0);
     assert!(chat.words.is_empty());
+    assert!(chat.practised.is_none());
     assert!(!chat.unanswered());
     assert_eq!(chat.messages[1].model.as_deref(), Some("maker/model"));
 }

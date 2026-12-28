@@ -30,6 +30,11 @@ const vocabulary = {
     return changed.map((w) => w.simplified);
   },
   get_lookups: () => [],
+  look_up: ({ word }: { word: string }) => ({
+    entries: [{ traditional: word, pinyin: "yī", definitions: [`${word} one`, `${word} two`] }],
+    characters: [],
+    saved: true,
+  }),
 };
 
 async function openPage() {
@@ -107,12 +112,34 @@ test("a word shows when it was looked up", async () => {
   await user.click(button("猫"));
   await settle();
   expect(calls("get_lookups")).toEqual([{ word: "猫" }]);
-  const times = panel().getAllByRole("listitem");
+  const lookups = within(panel().getByRole("list", { name: "Looked up" }));
+  const times = lookups.getAllByRole("listitem");
   expect(times.map((time) => time.textContent?.split(", 2026")[0])).toEqual(["Dec 27", "Dec 25"]);
 
   await user.click(button("狗"));
   await settle();
   panel().getByText("Never");
+});
+
+test("a word has its meanings one by one, from the dictionary if it can be read", async () => {
+  saved[1].meaning = "dog; hound";
+  fakeBackend({
+    ...vocabulary,
+    look_up: (args) => {
+      if (args.word === "狗") throw "no internet";
+      return vocabulary.look_up(args);
+    },
+  });
+  const user = await openPage();
+  const meanings = () => panel().getAllByRole("listitem").map((item) => item.textContent);
+
+  await user.click(button("猫"));
+  await settle();
+  expect(meanings()).toEqual(["猫 one", "猫 two"]);
+  await user.click(button("狗"));
+  await settle();
+  expect(meanings()).toEqual(["dog", "hound"]);
+  panel().getByText("gǒu");
 });
 
 test("one word can be ignored, and that can be undone", async () => {

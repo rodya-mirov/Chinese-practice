@@ -147,14 +147,18 @@
             </h2>
             {#if !stories.collapsed.has(date)}
               <ul>
-                {#each chats as { id, title } (id)}
+                {#each chats as { id, title, practised } (id)}
                   <li>
                     <button
-                      class="row"
-                      lang="zh-Hans"
+                      class={["row", "chat", { practised }]}
                       {title}
                       aria-current={stories.showing === id ? "true" : undefined}
-                      onclick={() => show(id)}>{title}</button>
+                      onclick={() => show(id)}>
+                      <span class="title" lang="zh-Hans">{title}</span>
+                      {#if practised}
+                        <span class="done"><Icon name="check" /><span class="hidden">practised</span></span>
+                      {/if}
+                    </button>
                   </li>
                 {/each}
               </ul>
@@ -263,8 +267,35 @@
     white-space: nowrap;
   }
 
-  .row:lang(zh-Hans) {
+  .chat {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
     font-size: 1rem;
+    text-overflow: ellipsis;
+  }
+
+  .practised .title {
+    color: var(--muted);
+  }
+
+  .done {
+    position: relative;
+    color: var(--accent);
+  }
+
+  .hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .row[aria-current] {

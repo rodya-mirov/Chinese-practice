@@ -66,7 +66,9 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 "Mark practice", below the box for typing, replaces the chat with its flashcards until they are done or the user goes back to the story.
 
 - **Due words come before new ones**, and otherwise they are in the order of the chat, so that stopping early skips the least.
-- **An answer is saved as soon as it is given.** Stopping partway loses nothing, and practising the same chat again shows only what is up for review by then.
+- **An answer is saved as soon as it is given.** Stopping partway keeps the answers so far.
+- **A chat is practised once.** From the moment its cards appear, the button is disabled and the chat has a check mark in the sidebar, so that the ones still to do stand out. This also goes for a session that was left partway: its other words are still up for review, and come back with later stories. The conversation can go on, but its words are no longer collected. If the words couldn't be found, the chat isn't marked.
+- **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list after the cards and the [words page](#the-words-page) do the same.
 - **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
 - **The words that aren't in the vocabulary come last**, in one list with their pinyin and meaning. "Add" saves a word at once, as a new one. Leaving the list skips the rest.
 - **An added word has all its readings**, as the words from Anki do: 长 is one word, "cháng / zhǎng". Surnames and mere variants are left out if the word means anything else. Words that the dictionary doesn't have aren't offered.
@@ -145,7 +147,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
-- **The format has a version number**, in each file. The options made it 2, and the review words that the story was asked for made it 3. Premises and summaries can be added when they are needed.
+- **The format has a version number**, in each file. The options made it 2, the review words that the story was asked for made it 3, and the time its words were practised made it 4. Premises and summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -245,7 +247,7 @@ The app opens to a sidebar of past chats beside the new-story screen. Starting t
 - **A chat keeps the options its story was written with.** One in a dialect says so under its title.
 - **If a story fails**, the error is shown here, and the options can be changed before trying again.
 
-**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. [Words](#the-words-page), Settings and Quit are at the bottom.
+**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. A chat whose words have been [practised](#the-flashcards) has a check mark and a fainter title. [Words](#the-words-page), Settings and Quit are at the bottom.
 
 - **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place says so and leads back to the new-story screen.
 - **Hiding the sidebar leaves a thin strip of icons**, for showing it again, New story, Words, Settings and Quit. In a narrow window it is always the strip, and the full sidebar opens over the text.
@@ -261,7 +263,7 @@ Times aren't shown. Deleting, renaming and searching chats aren't built.
 It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added. It opens from the sidebar.
 
 - **One search box** finds characters, pinyin and English. Pinyin can have tone marks or not, and spaces or not. It is matched from the start of a syllable, and English from the start of a word, so "cat" doesn't find "education". Exact matches come first.
-- **When a word is due** is shown beside it. Choosing a word also shows its [state](#practising-words), the time it is due, and when it was looked up.
+- **When a word is due** is shown beside it. Choosing a word also shows its readings and meanings as in [study mode](#study-mode), its [state](#practising-words), the time it is due, and when it was looked up.
 - **Words can be ignored**, one by one or all the selected ones at once, which will leave them out of practice. "Undo" takes back the last change, and only for the words that it changed. Ignored words stay in the list with a label, and can be listed by themselves to stop ignoring them later. They still count as being in the vocabulary in study mode.
 - **Changing the search clears the selection**, so that words out of sight are never ignored by accident.
 - **A long list is drawn in parts** while scrolling, so that thousands of words stay quick. "Select all" still covers all of them.

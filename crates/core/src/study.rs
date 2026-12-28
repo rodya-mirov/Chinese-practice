@@ -61,9 +61,18 @@ pub struct Character {
 pub struct Practice {
     /// Its words that are up for review, each once. Due ones come before new ones. Otherwise they
     /// are in the order of the chat.
-    pub cards: Vec<ScheduledWord>,
+    pub cards: Vec<Explained<ScheduledWord>>,
     /// Its words that aren't in the vocabulary, as they would be added, in the order of the chat.
-    pub others: Vec<Word>,
+    pub others: Vec<Explained<Word>>,
+}
+
+/// A word together with its entries, which are the same as in study mode.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Explained<T> {
+    #[serde(flatten)]
+    pub word: T,
+    /// Likeliest first. From the user's vocabulary if the dictionary doesn't have the word.
+    pub entries: Vec<Entry>,
 }
 
 struct Tools {
@@ -136,15 +145,21 @@ impl Study {
                 let start = end;
                 end += part.text.len();
                 if part.word && !part.saved && met.insert(part.text.clone()) {
-                    others.extend(tools.new_word(&part.text));
+                    let entries = tools.entries(&part.text);
+                    let word = tools.new_word(&part.text);
+                    others.extend(word.map(|word| Explained { word, entries }));
                 }
                 found.push((Some(start), part.text));
             }
             found.sort_by_key(|(place, _)| *place);
             // Taken out when it is first met, so each is there once.
-            cards.extend(found.iter().filter_map(|(_, word)| up.remove(word)));
+            cards.extend(found.iter().filter_map(|(_, word)| {
+                let word = up.remove(word)?;
+                let entries = tools.entries_or_saved(&word.word.simplified, Some(&word.word));
+                Some(Explained { word, entries })
+            }));
         }
-        cards.sort_by_key(|card| card.schedule.state == State::New);
+        cards.sort_by_key(|card| card.word.schedule.state == State::New);
         Ok(Practice { cards, others })
     }
 
@@ -292,22 +307,26 @@ impl Tools {
                 }
             }
         }
+        Explanation {
+            entries: self.entries_or_saved(word, saved.as_ref().and_then(Option::as_ref)),
+            characters,
+            saved: saved.as_ref().map(Option::is_some),
+        }
+    }
+
+    /// What the dictionary has for a word, or else what the vocabulary has.
+    fn entries_or_saved(&self, word: &str, saved: Option<&Word>) -> Vec<Entry> {
         let mut entries = self.entries(word);
-        let in_vocabulary = saved.as_ref().map(Option::is_some);
         if entries.is_empty()
-            && let Some(Some(word)) = saved
+            && let Some(word) = saved
         {
             entries.push(Entry {
-                traditional: word.traditional,
-                pinyin: word.pinyin,
+                traditional: word.traditional.clone(),
+                pinyin: word.pinyin.clone(),
                 definitions: definitions(&word.meaning),
             });
         }
-        Explanation {
-            entries,
-            characters,
-            saved: in_vocabulary,
-        }
+        entries
     }
 
     /// A word as it would be added to the vocabulary: one, with all its readings. `None` if the
@@ -526,7 +545,9 @@ T恤 T恤 [T xu4] /T-shirt/
         let practice = async |now| {
             let practice = study.practice(&texts, &[], time(now)).await.unwrap();
             let cards = practice.cards.into_iter();
-            cards.map(|card| card.word.simplified).collect::<Vec<_>>()
+            cards
+                .map(|card| card.word.word.simplified)
+                .collect::<Vec<_>>()
         };
         // The due one comes first. 脑 is only in another word.
         assert_eq!(practice("2027-02-01T13:00:00Z").await, ["长", "电脑"]);
@@ -577,8 +598,14 @@ T恤 T恤 [T xu4] /T-shirt/
         let texts = ["长，谢谢，囧。", "电脑很长。"].map(String::from);
         let practice = async || {
             let practice = study.practice(&texts, &[], Utc::now()).await.unwrap();
-            let cards = practice.cards.into_iter().map(|card| card.word.simplified);
-            let others = practice.others.into_iter().map(|word| word.simplified);
+            let cards = practice
+                .cards
+                .into_iter()
+                .map(|card| card.word.word.simplified);
+            let others = practice
+                .others
+                .into_iter()
+                .map(|other| other.word.simplified);
             (cards.collect::<Vec<_>>(), others.collect::<Vec<_>>())
         };
         // Without what the dictionary doesn't have. Asking changes nothing.
@@ -623,13 +650,45 @@ T恤 T恤 [T xu4] /T-shirt/
         let practice = async || {
             let practice = study.practice(&texts, &asked, Utc::now()).await.unwrap();
             let cards = practice.cards.into_iter();
-            cards.map(|card| card.word.simplified).collect::<Vec<_>>()
+            cards
+                .map(|card| card.word.word.simplified)
+                .collect::<Vec<_>>()
         };
         // The longer word has its own card. 电 wasn't asked for, and 谢谢 isn't there at all.
         assert_eq!(practice().await, ["长", "电脑", "脑"]);
         let now = Utc::now();
         vocabulary.grade("脑", Grade::Easy, 1_000, &now).unwrap();
         assert_eq!(practice().await, ["长", "电脑"]);
+    }
+
+    #[tokio::test]
+    async fn practice_explains_words_as_study_mode_does() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("words.sqlite");
+        // The dictionary doesn't have the second one.
+        let mine = Word {
+            pinyin: "jiǒng jiǒng".into(),
+            meaning: "one; two".into(),
+            ..word("囧囧")
+        };
+        let vocabulary = Vocabulary::new(&path);
+        vocabulary.add_words(&[word("长"), mine]).unwrap();
+        let study = study(folder.path(), Vocabulary::new(&path));
+        let texts = ["长，囧囧，电脑。".into()];
+        let practice = study.practice(&texts, &[], Utc::now());
+        let Practice { cards, others } = practice.await.unwrap();
+
+        let entries = [&cards[0].entries, &cards[1].entries, &others[0].entries];
+        for (word, entries) in ["长", "囧囧", "电脑"].into_iter().zip(entries) {
+            assert_eq!(*entries, study.explain(word).await.unwrap().entries);
+        }
+        assert_eq!(cards[0].entries.len(), 2);
+        assert_eq!(cards[1].entries[0].definitions, ["one", "two"]);
+        // The interface gets everything about a word in one object.
+        let json = serde_json::to_value(&cards[0]).unwrap();
+        assert_eq!(json["simplified"], "长");
+        assert_eq!(json["state"], "new");
+        assert_eq!(json["entries"][0]["pinyin"], "cháng");
     }
 
     #[tokio::test]

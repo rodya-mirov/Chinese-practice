@@ -475,7 +475,7 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
     std::fs::write(file("11", bad), "{").unwrap();
     let json = std::fs::read_to_string(file("12", newer)).unwrap();
-    let json = json.replace("\"format\": 3", "\"format\": 4");
+    let json = json.replace("\"format\": 4", "\"format\": 5");
     std::fs::write(file("12", newer), json).unwrap();
     std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
     std::fs::write(month.join(".DS_Store"), "").unwrap();
@@ -595,6 +595,27 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
     assert_eq!(session.words(chat).unwrap(), ["猫", "狗"]);
     session.send_message(chat, "你好".into()).await.unwrap();
     assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
+}
+
+#[tokio::test]
+async fn a_practised_chat_stays_marked() {
+    let setup = setup();
+    let chat = setup.session.get_story(StoryOptions::default()).await;
+    let chat = chat.unwrap();
+    assert!(!chat.practised);
+    setup.session.mark_practised(chat.id).unwrap();
+    let first = setup.saved()[0].practised.unwrap();
+
+    // Also after a restart, and when the chat goes on.
+    let session = open_in(setup.folder.path(), &setup.script);
+    assert!(session.chats(&chrono::Utc).unwrap()[0].chats[0].practised);
+    assert!(session.open(chat.id).unwrap().practised);
+    session.send_message(chat.id, "你好".into()).await.unwrap();
+    session.mark_practised(chat.id).unwrap();
+    assert_eq!(setup.saved()[0].practised, Some(first));
+
+    let unknown = session.mark_practised(Uuid::new_v4());
+    assert!(matches!(unknown, Err(SessionError::UnknownChat)));
 }
 
 #[tokio::test]

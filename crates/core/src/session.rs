@@ -43,6 +43,8 @@ pub struct OpenChat {
     /// Whether the last message has no reply. One may still be on its way, and then the message
     /// can't be taken back yet.
     pub unanswered: bool,
+    /// Whether its words have been practised.
+    pub practised: bool,
 }
 
 impl From<&Chat> for OpenChat {
@@ -59,6 +61,7 @@ impl From<&Chat> for OpenChat {
             },
             messages: chat.messages().collect(),
             unanswered: chat.unanswered(),
+            practised: chat.practised.is_some(),
         }
     }
 }
@@ -75,6 +78,8 @@ pub struct Day {
 pub struct ListedChat {
     pub id: Uuid,
     pub title: String,
+    /// Whether its words have been practised.
+    pub practised: bool,
 }
 
 /// A chat that has been started or opened since the app started.
@@ -148,8 +153,12 @@ impl Session {
     /// Every chat, by the day it started in this time zone. The newest comes first.
     pub fn chats<Tz: TimeZone>(&self, zone: &Tz) -> Result<Vec<Day>, SessionError> {
         let listed = |chat: &Chat| {
-            let title = chat.story.title.clone();
-            (chat.story.at, ListedChat { id: chat.id, title })
+            let listed = ListedChat {
+                id: chat.id,
+                title: chat.story.title.clone(),
+                practised: chat.practised.is_some(),
+            };
+            (chat.story.at, listed)
         };
         let saved = self.history.all()?;
         let mut all: HashMap<_, _> = saved.iter().map(|chat| (chat.id, listed(chat))).collect();
@@ -264,6 +273,15 @@ impl Session {
         let live = self.live(chat)?;
         let chat = live.chat.lock().unwrap();
         Ok(chat.words.clone())
+    }
+
+    /// Remembers that the words of a chat have been practised. It can still be continued.
+    pub fn mark_practised(&self, chat: Uuid) -> Result<(), SessionError> {
+        let live = self.live(chat)?;
+        let mut chat = live.chat.lock().unwrap();
+        chat.mark_practised();
+        self.save(&chat);
+        Ok(())
     }
 
     /// The id of a message in a chat, by its place after the story, or of the story itself.

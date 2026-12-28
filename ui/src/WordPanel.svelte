@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { lookUp, type Entry } from "./api";
+  import { lookUp } from "./api";
+  import Readings from "./Readings.svelte";
 
   interface Props {
     /** Whether words can be looked up yet. */
@@ -12,19 +13,6 @@
 
   let { ready, error, word, onretry }: Props = $props();
 </script>
-
-{#snippet readings(entries: Entry[])}
-  {#each entries as entry}
-    <div class="reading">
-      <p class="pinyin" lang="zh-Latn-pinyin">{entry.pinyin}</p>
-      <ul>
-        {#each entry.definitions as definition}
-          <li>{definition}</li>
-        {/each}
-      </ul>
-    </div>
-  {/each}
-{/snippet}
 
 <aside aria-label="Word">
   {#if error}
@@ -51,7 +39,7 @@
             <p class="saved">{saved ? "In your vocabulary" : "Not in your vocabulary"}</p>
           {/if}
           {#if entries.length > 0}
-            {@render readings(entries)}
+            <Readings {entries} />
           {:else}
             <p class="hint">The dictionary only has this word’s characters.</p>
           {/if}
@@ -60,7 +48,7 @@
               <h3>Characters</h3>
               {#each characters as { character, entries } (character)}
                 <h4 lang="zh-Hans">{character}</h4>
-                {@render readings(entries)}
+                <Readings {entries} />
               {/each}
             </section>
           {/if}
@@ -127,26 +115,13 @@
     margin-bottom: 0.5rem;
   }
 
-  .reading {
-    margin-top: 0.5rem;
-  }
-
-  .pinyin {
-    color: var(--accent);
-    font-size: 1.2rem;
-    font-weight: 600;
-  }
-
-  ul {
-    margin: 0;
-    padding-left: 1.1rem;
-  }
-
   section {
     margin-top: 1.25rem;
     padding-top: 0.75rem;
     border-top: 1px solid var(--line);
     font-size: 0.875rem;
+    --reading-gap: 0.125rem;
+    --pinyin-size: 1rem;
   }
 
   h3 {
@@ -161,13 +136,5 @@
     font-size: 1.25rem;
     font-weight: 600;
     line-height: 1.3;
-  }
-
-  section .reading {
-    margin-top: 0.125rem;
-  }
-
-  section .pinyin {
-    font-size: 1rem;
   }
 </style>
