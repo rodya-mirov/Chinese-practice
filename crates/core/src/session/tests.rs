@@ -592,6 +592,7 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
     // Also after it goes on in another session.
     let session = open_in(setup.folder.path(), &setup.script);
     session.open(chat).unwrap();
+    assert_eq!(session.words(chat).unwrap(), ["猫", "狗"]);
     session.send_message(chat, "你好".into()).await.unwrap();
     assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
 }

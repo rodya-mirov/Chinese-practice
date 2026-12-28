@@ -259,6 +259,13 @@ impl Session {
         Ok(story.into_iter().chain(messages).collect())
     }
 
+    /// The words to practise that the story of a chat was asked for.
+    pub fn words(&self, chat: Uuid) -> Result<Vec<String>, SessionError> {
+        let live = self.live(chat)?;
+        let chat = live.chat.lock().unwrap();
+        Ok(chat.words.clone())
+    }
+
     /// The id of a message in a chat, by its place after the story, or of the story itself.
     pub fn message_id(&self, chat: Uuid, place: Option<usize>) -> Option<Uuid> {
         let live = self.live(chat).ok()?;

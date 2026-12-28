@@ -224,7 +224,8 @@ async fn get_practice(
     chat: Uuid,
 ) -> Result<Practice, String> {
     let texts = session.texts(chat).map_err(|e| e.to_string())?;
-    let practice = study.practice(&texts, Local::now()).await;
+    let asked = session.words(chat).map_err(|e| e.to_string())?;
+    let practice = study.practice(&texts, &asked, Local::now()).await;
     practice.map_err(|e| e.to_string())
 }
 

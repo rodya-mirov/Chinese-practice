@@ -102,10 +102,13 @@ impl Study {
         Ok(tools.split(text, &saved.unwrap_or_default()))
     }
 
-    /// Finds what there is to practise in the texts of a chat.
+    /// Finds what there is to practise in the texts of a chat. The words that its story was asked
+    /// for count even inside a longer word, such as 雪 in 下雪. Otherwise they could be asked for
+    /// again and again without ever getting a card.
     pub async fn practice<Tz>(
         &self,
         texts: &[String],
+        asked: &[String],
         now: DateTime<Tz>,
     ) -> Result<Practice, StudyError>
     where
@@ -125,15 +128,21 @@ impl Study {
         let mut cards = Vec::new();
         let mut others = Vec::new();
         let mut met = HashSet::new();
-        for part in texts.iter().flat_map(|text| tools.split(text, &saved)) {
-            if !part.word || !met.insert(part.text.clone()) {
-                continue;
+        for text in texts {
+            let places = asked.iter().map(|word| (text.find(&**word), word.clone()));
+            let mut found: Vec<_> = places.filter(|(place, _)| place.is_some()).collect();
+            let mut end = 0;
+            for part in tools.split(text, &saved) {
+                let start = end;
+                end += part.text.len();
+                if part.word && !part.saved && met.insert(part.text.clone()) {
+                    others.extend(tools.new_word(&part.text));
+                }
+                found.push((Some(start), part.text));
             }
-            if part.saved {
-                cards.extend(up.remove(&part.text));
-            } else {
-                others.extend(tools.new_word(&part.text));
-            }
+            found.sort_by_key(|(place, _)| *place);
+            // Taken out when it is first met, so each is there once.
+            cards.extend(found.iter().filter_map(|(_, word)| up.remove(word)));
         }
         cards.sort_by_key(|card| card.schedule.state == State::New);
         Ok(Practice { cards, others })
@@ -515,7 +524,7 @@ T恤 T恤 [T xu4] /T-shirt/
 
         let texts = ["电脑", "谢谢，电脑很长。恤。", "Is 长 here?"].map(String::from);
         let practice = async |now| {
-            let practice = study.practice(&texts, time(now)).await.unwrap();
+            let practice = study.practice(&texts, &[], time(now)).await.unwrap();
             let cards = practice.cards.into_iter();
             cards.map(|card| card.word.simplified).collect::<Vec<_>>()
         };
@@ -567,7 +576,7 @@ T恤 T恤 [T xu4] /T-shirt/
         let study = study(folder.path(), Vocabulary::new(&path));
         let texts = ["长，谢谢，囧。", "电脑很长。"].map(String::from);
         let practice = async || {
-            let practice = study.practice(&texts, Utc::now()).await.unwrap();
+            let practice = study.practice(&texts, &[], Utc::now()).await.unwrap();
             let cards = practice.cards.into_iter().map(|card| card.word.simplified);
             let others = practice.others.into_iter().map(|word| word.simplified);
             (cards.collect::<Vec<_>>(), others.collect::<Vec<_>>())
@@ -595,10 +604,39 @@ T恤 T恤 [T xu4] /T-shirt/
     }
 
     #[tokio::test]
+    async fn practice_finds_words_that_were_asked_for_inside_longer_ones() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("words.sqlite");
+        let vocabulary = Vocabulary::new(&path);
+        let words = [
+            word("长"),
+            word("脑"),
+            word("电"),
+            word("电脑"),
+            word("谢谢"),
+        ];
+        vocabulary.add_words(&words).unwrap();
+        let study = study(folder.path(), Vocabulary::new(&path));
+
+        let texts = ["长。", "电脑，电脑。"].map(String::from);
+        let asked = ["脑", "谢谢"].map(String::from);
+        let practice = async || {
+            let practice = study.practice(&texts, &asked, Utc::now()).await.unwrap();
+            let cards = practice.cards.into_iter();
+            cards.map(|card| card.word.simplified).collect::<Vec<_>>()
+        };
+        // The longer word has its own card. 电 wasn't asked for, and 谢谢 isn't there at all.
+        assert_eq!(practice().await, ["长", "电脑", "脑"]);
+        let now = Utc::now();
+        vocabulary.grade("脑", Grade::Easy, 1_000, &now).unwrap();
+        assert_eq!(practice().await, ["长", "电脑"]);
+    }
+
+    #[tokio::test]
     async fn practice_needs_the_vocabulary() {
         let folder = tempfile::tempdir().unwrap();
         let study = study(folder.path(), Vocabulary::new(folder.path()));
-        let practice = study.practice(&["电脑".into()], Utc::now()).await;
+        let practice = study.practice(&["电脑".into()], &[], Utc::now()).await;
         assert!(matches!(practice, Err(StudyError::Vocabulary(_))));
     }
 
