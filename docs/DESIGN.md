@@ -163,7 +163,7 @@ Splitting text into words and looking words up need free data, which the app dow
 | jieba's `dict.txt`, from GitHub | Word frequencies, for choosing between possible splits | One fixed commit |
 
 - **It is downloaded in the background when the app starts**, if it isn't there yet. The app works without it, and only features that need the data wait for it.
-- **After a failure**, the app tries again at the next start or when [study mode](#study-mode) is turned on, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
+- **After a failure**, the app tries again at the next start, when [study mode](#study-mode) is turned on, or when a story with review words arrives, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
 - **A file is saved under its real name only once it is complete and checked.** Unihan and jieba's list must match a known checksum. CC-CEDICT changes nearly every day, so it relies on the checksum inside its gzip file.
 - **There are no automatic updates yet.** Deleting the `language` folder in the app's data directory fetches everything again.
 
@@ -225,7 +225,7 @@ The app opens to a sidebar of past chats beside the new-story screen. Starting t
 **The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects) and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
 
 - **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
-- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin.
+- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with 5 review words.
 - **A problem with that file never stops a story.** Whatever can't be read, or isn't known to this version, has its default.
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, the file is `story-options-test.json`.
 - **A chat keeps the options its story was written with.** One in a dialect says so under its title.
