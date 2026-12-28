@@ -5,8 +5,8 @@ use std::sync::Arc;
 use chinese_practice_core::{
     ApiKey, Context, Credits, DataState, Day, Dialect, Explanation, History, KeyStore,
     LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Provider,
-    SavedOptions, ScheduledWord, Session, SpendingLog, Split, StoryOptions, Study, Summary,
-    UpForReview, Vocabulary, credits, made_up_expenses, summarize,
+    SavedOptions, ScheduledWord, Session, SpendingLog, Split, StoryOptions, StoryRequest, Study,
+    Summary, UpForReview, Vocabulary, credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -17,9 +17,28 @@ use uuid::Uuid;
 type Keys = Arc<dyn KeyStore>;
 
 #[tauri::command]
-async fn get_story(session: State<'_, Session>, options: StoryOptions) -> Result<OpenChat, String> {
-    let chat = session.get_story(options).await;
-    chat.map_err(|e| e.to_string())
+async fn get_story(
+    app: AppHandle,
+    session: State<'_, Session>,
+    vocabulary: State<'_, Arc<Vocabulary>>,
+    options: StoryOptions,
+) -> Result<OpenChat, String> {
+    let vocabulary = vocabulary.inner().clone();
+    let count = options.review_words;
+    let words =
+        tauri::async_runtime::spawn_blocking(move || vocabulary.for_story(count, &Local::now()));
+    let words = words.await.unwrap_or_default();
+    let request = StoryRequest::new(options, words.clone());
+    let chat = session
+        .get_story(request)
+        .await
+        .map_err(|e| e.to_string())?;
+    let text = chat.story.text.clone();
+    // On its own, because it may have to wait for the language data.
+    tauri::async_runtime::spawn(async move {
+        app.state::<Study>().log_uses(&words, &text).await;
+    });
+    Ok(chat)
 }
 
 #[derive(Serialize)]
@@ -31,6 +50,7 @@ struct Choice {
 #[derive(Serialize)]
 struct StoryChoices {
     dialects: Vec<Choice>,
+    most_review_words: usize,
     /// What was chosen last.
     chosen: StoryOptions,
 }
@@ -43,6 +63,7 @@ fn get_story_options(saved: State<'_, SavedOptions>) -> StoryChoices {
     });
     StoryChoices {
         dialects: dialects.collect(),
+        most_review_words: StoryOptions::MOST_REVIEW_WORDS,
         chosen: saved.load(),
     }
 }

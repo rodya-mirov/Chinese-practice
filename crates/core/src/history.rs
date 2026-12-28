@@ -11,12 +11,13 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Message, Model, Sender, Story, StoryOptions, files};
+use crate::{Dialect, Message, Model, Sender, Story, StoryOptions, StoryRequest, files};
 
 /// The version of the file format that this app writes, and the newest it can read.
 ///
 /// 2 added the story options. Chats without them are in standard Mandarin.
-const FORMAT: u32 = 2;
+/// 3 added the words to practise.
+const FORMAT: u32 = 3;
 
 /// A story and the conversation about it, as it is stored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,10 +25,21 @@ pub(crate) struct Chat {
     format: u32,
     pub id: Uuid,
     /// What the story was asked to be like.
-    #[serde(default)]
+    #[serde(default = "first_options")]
     pub options: StoryOptions,
+    /// The words to practise that the story was asked to use.
+    #[serde(default)]
+    pub words: Vec<String>,
     pub story: SavedStory,
     pub messages: Vec<SavedMessage>,
+}
+
+/// Those of chats from before there were any.
+fn first_options() -> StoryOptions {
+    StoryOptions {
+        dialect: Dialect::Standard,
+        review_words: 0,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,11 +65,12 @@ pub(crate) struct SavedMessage {
 }
 
 impl Chat {
-    pub fn new(story: Story, options: StoryOptions, model: Model) -> Self {
+    pub fn new(story: Story, request: StoryRequest, model: Model) -> Self {
         Self {
             format: FORMAT,
             id: Uuid::new_v4(),
-            options,
+            options: request.options,
+            words: request.words,
             story: SavedStory {
                 id: Uuid::new_v4(),
                 at: Utc::now(),

@@ -113,6 +113,7 @@ export class Stories {
   storyError = $state("");
 
   dialects = $state.raw<Dialect[]>([]);
+  mostReviewWords = $state(0);
   /** What the next story should be like. Undefined until the last choice has been read. */
   options = $state.raw<StoryOptions>();
   /** Why the last choice couldn't be saved. */
@@ -156,8 +157,9 @@ export class Stories {
   }
 
   async loadOptions() {
-    const { dialects, chosen } = await getStoryOptions();
+    const { dialects, most_review_words, chosen } = await getStoryOptions();
     this.dialects = dialects;
+    this.mostReviewWords = most_review_words;
     this.options = chosen;
   }
 

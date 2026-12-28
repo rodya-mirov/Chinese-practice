@@ -31,7 +31,7 @@ pub use mock::{MockProvider, made_up_expenses};
 pub use model::Model;
 pub use openrouter::OpenRouterProvider;
 pub use options::{Dialect, SavedOptions, StoryOptions};
-pub use provider::{Message, Provider, ProviderError, Sender, Story};
+pub use provider::{Message, Provider, ProviderError, Sender, Story, StoryRequest};
 pub use schedule::{Schedule, ScheduleSettings, Scheduler, State};
 pub use session::{Day, ListedChat, OpenChat, Session, SessionError};
 pub use spending::{

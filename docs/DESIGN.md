@@ -131,7 +131,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
-- **The format has a version number**, in each file. The options made it 2. Premises, summaries and target words can be added when milestones 3 and 4 need them.
+- **The format has a version number**, in each file. The options made it 2, and the review words that the story was asked for made it 3. Premises and summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -163,7 +163,7 @@ Splitting text into words and looking words up need free data, which the app dow
 | jieba's `dict.txt`, from GitHub | Word frequencies, for choosing between possible splits | One fixed commit |
 
 - **It is downloaded in the background when the app starts**, if it isn't there yet. The app works without it, and only features that need the data wait for it.
-- **After a failure**, the app tries again at the next start or when [study mode](#study-mode) is turned on, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
+- **After a failure**, the app tries again at the next start, when [study mode](#study-mode) is turned on, or when a story with review words arrives, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
 - **A file is saved under its real name only once it is complete and checked.** Unihan and jieba's list must match a known checksum. CC-CEDICT changes nearly every day, so it relies on the checksum inside its gzip file.
 - **There are no automatic updates yet.** Deleting the `language` folder in the app's data directory fetches everything again.
 
@@ -222,10 +222,10 @@ How it works:
 
 The app opens to a sidebar of past chats beside the new-story screen. Starting the app never asks for a story, because that takes time and money. Only "Write story" does.
 
-**The new-story screen** has the options for the next story and the "Write story" button. For now the only option is the [dialect](#dialects). "New story" in the sidebar leads here and asks for nothing by itself.
+**The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects) and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
 
 - **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
-- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin.
+- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with 5 review words.
 - **A problem with that file never stops a story.** Whatever can't be read, or isn't known to this version, has its default.
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, the file is `story-options-test.json`.
 - **A chat keeps the options its story was written with.** One in a dialect says so under its title.
@@ -356,14 +356,14 @@ Rust adds a random premise (who, where and what happens) to each story request. 
 
 "HSK 1" in the prompt means the older 150-word list. That only guides the model, and doesn't decide where word lists come from.
 
-No review words are asked for yet. That comes in milestone 4.
+**The review words** are a paragraph of their own between the request and the premise, in the language of the request. It asks for each word at least twice, and says that they don't count towards the limit on harder words. The conversation isn't told about them. The app's log says how often the story used each one. No fluent speaker has read the 东北话 version of the paragraph yet.
 
 ### Dialects
 
 A story can be in standard Mandarin or in 东北话, the dialect of the Northeast. Each has a folder in `crates/core/src/prompts/`, with its own story request and its own line on how to write Chinese in the conversation. To add a dialect, add it to `Dialect` in `options.rs` and its files to `prompts.rs`.
 
 - **The 东北话 request is written in Chinese, and separately from the standard one.** It asks for a story that is thought up in 东北话, as if told at home, and for plain words wherever a dialect word is doubtful. It gives no list of dialect words.
-- **It names no HSK level.** It asks for a simple story, short sentences and the commonest words. Milestone 4 has to fit its request for a level to this.
+- **It names no HSK level.** It asks for a simple story, short sentences and the commonest words. The review words are asked for in the same way as in a standard story.
 - **The conversation follows the story's dialect**, including after a restart, because the options are saved with the chat.
 - **Every chat welcomes questions about dialect**, also one in standard Mandarin.
 

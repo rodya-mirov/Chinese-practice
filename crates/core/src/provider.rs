@@ -3,6 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+use crate::prompts::Premise;
 use crate::{Model, StoryOptions};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -24,6 +25,33 @@ pub struct Message {
     pub text: String,
 }
 
+/// What a new story should be like.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoryRequest {
+    pub options: StoryOptions,
+    /// Words to practise, which the story should use.
+    pub words: Vec<String>,
+    pub premise: Premise,
+}
+
+impl StoryRequest {
+    /// With a random premise.
+    pub fn new(options: StoryOptions, words: Vec<String>) -> Self {
+        Self {
+            options,
+            words,
+            premise: Premise::random(),
+        }
+    }
+}
+
+/// Without any words to practise.
+impl From<StoryOptions> for StoryRequest {
+    fn from(options: StoryOptions) -> Self {
+        Self::new(options, Vec::new())
+    }
+}
+
 /// The message is shown to the user as it is.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -32,7 +60,7 @@ pub struct ProviderError(pub String);
 /// Whatever writes the stories and replies.
 #[async_trait]
 pub trait Provider: Send + Sync {
-    async fn story(&self, model: Model, options: &StoryOptions) -> Result<Story, ProviderError>;
+    async fn story(&self, model: Model, request: &StoryRequest) -> Result<Story, ProviderError>;
 
     /// `history` ends with the user's newest message. `options` are those of the story.
     async fn reply(
@@ -46,8 +74,8 @@ pub trait Provider: Send + Sync {
 /// Lets several sessions share one.
 #[async_trait]
 impl<P: Provider> Provider for Arc<P> {
-    async fn story(&self, model: Model, options: &StoryOptions) -> Result<Story, ProviderError> {
-        (**self).story(model, options).await
+    async fn story(&self, model: Model, request: &StoryRequest) -> Result<Story, ProviderError> {
+        (**self).story(model, request).await
     }
 
     async fn reply(

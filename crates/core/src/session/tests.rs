@@ -6,7 +6,7 @@ use tempfile::TempDir;
 use tokio::sync::Notify;
 
 use super::*;
-use crate::{Message, Sender};
+use crate::{Message, Sender, StoryOptions};
 
 #[derive(Default)]
 struct Script {
@@ -39,9 +39,9 @@ impl Scripted {
 
 #[async_trait]
 impl Provider for Scripted {
-    async fn story(&self, model: Model, options: &StoryOptions) -> Result<Story, ProviderError> {
+    async fn story(&self, model: Model, request: &StoryRequest) -> Result<Story, ProviderError> {
         self.0.models.lock().unwrap().push(model);
-        self.0.options.lock().unwrap().push(options.clone());
+        self.0.options.lock().unwrap().push(request.options.clone());
         if self.0.hold_stories.load(Ordering::Relaxed) {
             self.0.story_started.notify_one();
             self.0.release_story.notified().await;
@@ -359,7 +359,7 @@ fn earlier(folder: &Path, at: &str, title: &str) -> Uuid {
         title: title.into(),
         text: "从前……".into(),
     };
-    let mut chat = Chat::new(story, StoryOptions::default(), Model::DEFAULT);
+    let mut chat = Chat::new(story, StoryOptions::default().into(), Model::DEFAULT);
     chat.story.at = at.parse().unwrap();
     History::new(folder).save(&chat).unwrap();
     chat.id
@@ -475,7 +475,7 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
     std::fs::write(file("11", bad), "{").unwrap();
     let json = std::fs::read_to_string(file("12", newer)).unwrap();
-    let json = json.replace("\"format\": 2", "\"format\": 3");
+    let json = json.replace("\"format\": 3", "\"format\": 4");
     std::fs::write(file("12", newer), json).unwrap();
     std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
     std::fs::write(month.join(".DS_Store"), "").unwrap();
@@ -547,6 +547,7 @@ async fn a_chat_keeps_the_options_of_its_story() {
     let setup = setup();
     let dongbei = StoryOptions {
         dialect: Dialect::Dongbei,
+        ..StoryOptions::default()
     };
     let chat = setup.session.get_story(dongbei.clone()).await.unwrap();
     assert_eq!(chat.dialect, Some("东北话"));
@@ -579,4 +580,18 @@ async fn messages_are_found_by_their_place() {
     }
     assert_eq!(session.message_id(chat, Some(2)), None);
     assert_eq!(session.message_id(Uuid::new_v4(), None), None);
+}
+
+#[tokio::test]
+async fn a_chat_keeps_the_words_its_story_was_asked_for() {
+    let setup = setup();
+    let request = StoryRequest::new(StoryOptions::default(), vec!["猫".into(), "狗".into()]);
+    let chat = setup.session.get_story(request).await.unwrap().id;
+    assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
+
+    // Also after it goes on in another session.
+    let session = open_in(setup.folder.path(), &setup.script);
+    session.open(chat).unwrap();
+    session.send_message(chat, "你好".into()).await.unwrap();
+    assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
 }

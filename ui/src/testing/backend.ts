@@ -26,14 +26,14 @@ export const unexpected: string[] = [];
 export function fakeBackend(commands: Record<string, Command> = {}) {
   const calls: { name: string; args: unknown }[] = [];
   let chosen = models[0].id;
-  let options = { dialect: dialects[0].id };
+  let options = { dialect: dialects[0].id, review_words: 5 };
   const all: Record<string, Command> = {
     get_models: () => ({ all: models, chosen }),
     list_chats: () => [],
     choose_model: ({ id }) => {
       chosen = id;
     },
-    get_story_options: () => ({ dialects, chosen: options }),
+    get_story_options: () => ({ dialects, most_review_words: 10, chosen: options }),
     save_story_options: (args) => {
       options = args.options;
     },

@@ -69,6 +69,19 @@
             </label>
           {/each}
         </fieldset>
+        {#if stories.options}
+          <label class="number">
+            Review words
+            <select
+              value={stories.options.review_words}
+              onchange={(event) => stories.choose({ review_words: Number(event.currentTarget.value) })}
+            >
+              {#each { length: stories.mostReviewWords + 1 }, count}
+                <option value={count}>{count}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
         {#if stories.optionsError}
           <p class="error" role="alert">
             This choice won’t be remembered: {stories.optionsError}
@@ -136,7 +149,24 @@
     font-size: 0.9375rem;
   }
 
-  label {
+  .number {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  select {
+    font: inherit;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--control-line);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  fieldset label {
     display: grid;
     flex: 1;
     place-items: center;
@@ -148,13 +178,13 @@
     cursor: pointer;
   }
 
-  label:has(:checked) {
+  fieldset label:has(:checked) {
     border-color: var(--accent);
     background: var(--user);
     box-shadow: inset 0 0 0 1px var(--accent);
   }
 
-  label:has(:focus-visible) {
+  fieldset label:has(:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }

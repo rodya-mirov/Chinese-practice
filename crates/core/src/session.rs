@@ -8,7 +8,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::history::Chat;
-use crate::{Dialect, History, Message, Model, Provider, ProviderError, Story, StoryOptions};
+use crate::{Dialect, History, Message, Model, Provider, ProviderError, Story, StoryRequest};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
@@ -130,10 +130,14 @@ impl Session {
     }
 
     /// Starts a new chat with a story. The others aren't affected.
-    pub async fn get_story(&self, options: StoryOptions) -> Result<OpenChat, SessionError> {
+    pub async fn get_story(
+        &self,
+        request: impl Into<StoryRequest>,
+    ) -> Result<OpenChat, SessionError> {
+        let request = request.into();
         let model = self.model();
-        let story = self.provider.story(model, &options).await?;
-        let chat = Chat::new(story, options, model);
+        let story = self.provider.story(model, &request).await?;
+        let chat = Chat::new(story, request, model);
         self.save(&chat);
         let open = OpenChat::from(&chat);
         let mut chats = self.chats.lock().unwrap();

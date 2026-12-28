@@ -80,10 +80,9 @@ async fn story_asks_for_and_reads_structured_output() {
         "stop",
     ))
     .await;
-    // So that the same premise can be picked again below.
-    fastrand::seed(1);
+    let request = StoryRequest::new(standard(), vec!["猫".into()]);
     let story = provider(&server)
-        .story(Model::DEFAULT, &standard())
+        .story(Model::DEFAULT, &request)
         .await
         .unwrap();
     assert_eq!(story.title, "猫");
@@ -97,8 +96,7 @@ async fn story_asks_for_and_reads_structured_output() {
     let format = &body["response_format"]["json_schema"]["schema"]["properties"];
     assert_eq!(format["title"]["description"], prompts::title_description());
     assert_eq!(format["text"]["description"], prompts::text_description());
-    fastrand::seed(1);
-    assert_eq!(body["messages"], json!(prompts::for_story(&standard())));
+    assert_eq!(body["messages"], json!(prompts::for_story(&request)));
 }
 
 #[tokio::test]
@@ -148,7 +146,7 @@ async fn missing_key_says_where_to_add_one() {
         Duration::from_secs(5),
     );
     let error = provider
-        .story(Model::DEFAULT, &standard())
+        .story(Model::DEFAULT, &standard().into())
         .await
         .unwrap_err()
         .0;
@@ -253,7 +251,7 @@ async fn unusable_stories_are_errors() {
     ] {
         let server = serve(answer(content, "stop")).await;
         let error = provider(&server)
-            .story(Model::DEFAULT, &standard())
+            .story(Model::DEFAULT, &standard().into())
             .await
             .unwrap_err()
             .0;
@@ -266,7 +264,7 @@ async fn a_slow_answer_times_out() {
     let server = serve(answer("late", "stop").set_delay(Duration::from_secs(5))).await;
     let provider = OpenRouterProvider::with(keys(), None, server.uri(), Duration::from_millis(50));
     let error = provider
-        .story(Model::DEFAULT, &standard())
+        .story(Model::DEFAULT, &standard().into())
         .await
         .unwrap_err()
         .0;
@@ -279,7 +277,7 @@ async fn no_connection_is_explained() {
     let url = "http://127.0.0.1:1".into();
     let provider = OpenRouterProvider::with(keys(), None, url, Duration::from_secs(5));
     let error = provider
-        .story(Model::DEFAULT, &standard())
+        .story(Model::DEFAULT, &standard().into())
         .await
         .unwrap_err()
         .0;
@@ -354,7 +352,10 @@ async fn records_the_cost_of_stories_and_replies() {
     let server = serve(answer(r#"{"title":"猫","text":"我有猫。"}"#, "stop")).await;
     let (provider, log, _folder) = recording(server.uri());
     let before = Utc::now();
-    provider.story(Model::DEFAULT, &standard()).await.unwrap();
+    provider
+        .story(Model::DEFAULT, &standard().into())
+        .await
+        .unwrap();
     provider
         .reply(Model::DEFAULT, &standard(), &[])
         .await
@@ -429,7 +430,7 @@ async fn records_the_cost_of_unusable_answers() {
         let server = serve(response).await;
         let (provider, log, _folder) = recording(server.uri());
         provider
-            .story(Model::DEFAULT, &standard())
+            .story(Model::DEFAULT, &standard().into())
             .await
             .unwrap_err();
         let costs: Vec<_> = log.expenses().unwrap().iter().map(|e| e.cost).collect();
@@ -449,7 +450,7 @@ async fn records_nothing_for_requests_that_were_turned_away() {
         let server = serve(response).await;
         let (provider, log, _folder) = recording(server.uri());
         provider
-            .story(Model::DEFAULT, &standard())
+            .story(Model::DEFAULT, &standard().into())
             .await
             .unwrap_err();
         assert_eq!(log.expenses().unwrap(), []);
@@ -457,7 +458,7 @@ async fn records_nothing_for_requests_that_were_turned_away() {
     // Nothing listens on port 1.
     let (provider, log, _folder) = recording("http://127.0.0.1:1".into());
     provider
-        .story(Model::DEFAULT, &standard())
+        .story(Model::DEFAULT, &standard().into())
         .await
         .unwrap_err();
     assert_eq!(log.expenses().unwrap(), []);

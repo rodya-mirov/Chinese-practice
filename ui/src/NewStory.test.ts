@@ -29,7 +29,7 @@ test("a story is asked for with the options that are showing", async () => {
   await user.click(button("Write story"));
   await settle();
 
-  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei" } }]);
+  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei", review_words: 5 } }]);
   within(screen.getByRole("log")).getByText("东北话");
 });
 
@@ -67,7 +67,7 @@ test("a choice is remembered, and leaves a chat that is open alone", async () =>
   const calls = fakeBackend(saved);
   const { user, app } = await openApp();
   await user.click(dialect("东北话"));
-  expect(calls("save_story_options")).toEqual([{ options: { dialect: "dongbei" } }]);
+  expect(calls("save_story_options")).toEqual([{ options: { dialect: "dongbei", review_words: 5 } }]);
   app.unmount();
 
   const again = await openApp();
@@ -84,7 +84,7 @@ test("options can be chosen with the keyboard", async () => {
   dialect("Standard Mandarin").focus();
   await user.keyboard("{ArrowRight}{Enter}");
   await settle();
-  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei" } }]);
+  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei", review_words: 5 } }]);
 });
 
 test("after a failure the options are still there, and can be changed", async () => {
@@ -106,7 +106,7 @@ test("after a failure the options are still there, and can be changed", async ()
   await user.click(button("Write story"));
 
   await screen.findByRole("heading", { name: "好了" });
-  expect(calls("get_story")[1]).toEqual({ options: { dialect: "standard" } });
+  expect(calls("get_story")[1]).toEqual({ options: { dialect: "standard", review_words: 5 } });
 });
 
 test("a choice that can't be saved still counts", async () => {
@@ -120,7 +120,7 @@ test("a choice that can't be saved still counts", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("disk full");
   await user.click(button("Write story"));
   await settle();
-  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei" } }]);
+  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei", review_words: 5 } }]);
 });
 
 test("the words up for review are counted again whenever the screen is shown", async () => {
@@ -172,4 +172,22 @@ test("a story can be written when the words can't be counted", async () => {
   expect(screen.getByRole("alert").textContent).toContain("locked");
   await user.click(button("Write story"));
   await screen.findByRole("heading", { name: "小猫" });
+});
+
+test("the number of review words can be chosen, and is remembered", async () => {
+  const calls = fakeBackend();
+  const { user, app } = await openApp();
+  const number = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Review words" });
+  expect(number().value).toBe("5");
+  expect([...number().options].map((option) => option.value)).toEqual(
+    Array.from({ length: 11 }, (_, count) => String(count)),
+  );
+
+  await user.selectOptions(number(), "0");
+  app.unmount();
+  const again = await openApp();
+  expect(number().value).toBe("0");
+  await again.user.click(button("Write story"));
+  await settle();
+  expect(calls("get_story")).toEqual([{ options: { dialect: "standard", review_words: 0 } }]);
 });

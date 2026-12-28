@@ -10,10 +10,26 @@ use serde_json::Value;
 use crate::files;
 
 /// Kept with each chat too, so that its replies follow the same instructions as its story.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoryOptions {
     #[serde(default)]
     pub dialect: Dialect,
+    /// How many words to practise the story should have. None in chats from before there were any.
+    #[serde(default)]
+    pub review_words: usize,
+}
+
+impl StoryOptions {
+    pub const MOST_REVIEW_WORDS: usize = 10;
+}
+
+impl Default for StoryOptions {
+    fn default() -> Self {
+        Self {
+            dialect: Dialect::default(),
+            review_words: 5,
+        }
+    }
 }
 
 /// To add one, add it here, and its wording in `prompts.rs`.
@@ -72,8 +88,12 @@ impl SavedOptions {
             log::warn!("Couldn’t read the saved story options: {error}");
             Value::Null
         });
+        let default = StoryOptions::default();
         StoryOptions {
-            dialect: known(&saved, "dialect"),
+            dialect: known(&saved, "dialect").unwrap_or(default.dialect),
+            review_words: known(&saved, "review_words")
+                .filter(|&count| count <= StoryOptions::MOST_REVIEW_WORDS)
+                .unwrap_or(default.review_words),
         }
     }
 
@@ -84,11 +104,9 @@ impl SavedOptions {
     }
 }
 
-fn known<T: DeserializeOwned + Default>(saved: &Value, name: &str) -> T {
+fn known<T: DeserializeOwned>(saved: &Value, name: &str) -> Option<T> {
     let value = saved.get(name).cloned();
-    value
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default()
+    value.and_then(|value| serde_json::from_value(value).ok())
 }
 
 #[cfg(test)]
@@ -101,6 +119,7 @@ mod tests {
         let path = folder.path().join("not made yet").join("options.json");
         let options = StoryOptions {
             dialect: Dialect::Dongbei,
+            review_words: 0,
         };
         assert_eq!(SavedOptions::new(&path).load(), StoryOptions::default());
         SavedOptions::new(&path).save(&options).unwrap();
@@ -111,9 +130,16 @@ mod tests {
     fn what_cannot_be_read_has_its_default() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("options.json");
-        for json in ["", "{", "[]", "{}", r#"{"dialect": "martian"}"#] {
+        for json in [
+            "",
+            "{",
+            "[]",
+            "{}",
+            r#"{"dialect": "martian", "review_words": 11}"#,
+            r#"{"review_words": -1}"#,
+        ] {
             std::fs::write(&path, json).unwrap();
-            assert_eq!(SavedOptions::new(&path).load().dialect, Dialect::Standard);
+            assert_eq!(SavedOptions::new(&path).load(), StoryOptions::default());
         }
         // From a newer version, with an option that this one doesn't have.
         std::fs::write(&path, r#"{"length": 9, "dialect": "dongbei"}"#).unwrap();
