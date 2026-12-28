@@ -23,6 +23,8 @@ pub enum StudyError {
     Read(#[from] io::Error),
     #[error(transparent)]
     Vocabulary(#[from] VocabularyError),
+    #[error("The dictionary doesn’t have that word.")]
+    UnknownWord,
 }
 
 /// Part of a text. Joining all of a text's parts gives it back exactly.
@@ -60,6 +62,8 @@ pub struct Practice {
     /// Its words that are up for review, each once. Due ones come before new ones. Otherwise they
     /// are in the order of the chat.
     pub cards: Vec<ScheduledWord>,
+    /// Its words that aren't in the vocabulary, as they would be added, in the order of the chat.
+    pub others: Vec<Word>,
 }
 
 struct Tools {
@@ -122,6 +126,8 @@ impl Study {
             .map(|word| (word.word.simplified.clone(), word))
             .collect();
         let mut cards = Vec::new();
+        let mut others = Vec::new();
+        let mut met = HashSet::new();
         for text in texts {
             let places = asked.iter().map(|word| (text.find(&**word), word.clone()));
             let mut found: Vec<_> = places.filter(|(place, _)| place.is_some()).collect();
@@ -129,6 +135,9 @@ impl Study {
             for part in tools.split(text, &saved) {
                 let start = end;
                 end += part.text.len();
+                if part.word && !part.saved && met.insert(part.text.clone()) {
+                    others.extend(tools.new_word(&part.text));
+                }
                 found.push((Some(start), part.text));
             }
             found.sort_by_key(|(place, _)| *place);
@@ -136,7 +145,18 @@ impl Study {
             cards.extend(found.iter().filter_map(|(_, word)| up.remove(word)));
         }
         cards.sort_by_key(|card| card.schedule.state == State::New);
-        Ok(Practice { cards })
+        Ok(Practice { cards, others })
+    }
+
+    /// Adds a word to the vocabulary, with what the dictionary says about it. Does nothing if it is
+    /// there already.
+    pub async fn add(&self, word: &str) -> Result<(), StudyError> {
+        let tools = self.tools().await?;
+        let word = tools.new_word(word).ok_or(StudyError::UnknownWord)?;
+        let vocabulary = self.vocabulary.clone();
+        let added = tokio::task::spawn_blocking(move || vocabulary.add_words(&[word]));
+        added.await.map_err(io::Error::other)??;
+        Ok(())
     }
 
     /// How often each of these words is in a text, in the same order.
@@ -201,6 +221,17 @@ impl Study {
             })
             .await
     }
+}
+
+/// In one text, without repeating any.
+fn distinct<'a>(texts: impl Iterator<Item = &'a str>) -> String {
+    let mut distinct = Vec::new();
+    for text in texts {
+        if !distinct.contains(&text) {
+            distinct.push(text);
+        }
+    }
+    distinct.join(" / ")
 }
 
 /// The vocabulary has them all in one text, which can be empty.
@@ -277,6 +308,49 @@ impl Tools {
             characters,
             saved: in_vocabulary,
         }
+    }
+
+    /// A word as it would be added to the vocabulary: one, with all its readings. `None` if the
+    /// dictionary only has its characters.
+    fn new_word(&self, simplified: &str) -> Option<Word> {
+        let all = self.entries(simplified);
+        // Surnames and spellings of other words only matter if there is nothing else.
+        let minor = |entry: &&Entry| entry.is_surname() || entry.is_variant();
+        let mut entries: Vec<_> = all.iter().filter(|entry| !minor(entry)).collect();
+        if entries.is_empty() {
+            entries = all.iter().collect();
+        }
+        let first = entries.first()?;
+        // Names have a capital letter, as in 东北: "dōng běi", "Dōng běi". That is one reading.
+        let alike = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+        let mut readings: Vec<&str> = Vec::new();
+        for entry in &entries {
+            if !readings.iter().any(|reading| alike(reading, &entry.pinyin)) {
+                readings.push(&entry.pinyin);
+            }
+        }
+        let mut meanings = Vec::new();
+        for entry in &entries {
+            for definition in &entry.definitions {
+                // The first reading goes without saying.
+                let meaning = if alike(&entry.pinyin, &first.pinyin) {
+                    definition.clone()
+                } else {
+                    format!("{definition} ({})", entry.pinyin)
+                };
+                // Such as 那里, which has two traditional spellings.
+                if !meanings.contains(&meaning) {
+                    meanings.push(meaning);
+                }
+            }
+        }
+        Some(Word {
+            simplified: simplified.into(),
+            traditional: distinct(entries.iter().map(|entry| &*entry.traditional)),
+            pinyin: distinct(readings.into_iter()),
+            meaning: meanings.join("; "),
+            ignored: false,
+        })
     }
 
     fn entries(&self, word: &str) -> Vec<Entry> {
@@ -466,6 +540,88 @@ T恤 T恤 [T xu4] /T-shirt/
         grade("电脑", Grade::Again, "2027-02-01T13:00:00Z");
         assert!(practice("2027-02-01T13:00:30Z").await.is_empty());
         assert_eq!(practice("2027-02-01T13:01:00Z").await, ["电脑"]);
+    }
+
+    #[test]
+    fn a_new_word_has_all_its_readings() {
+        let long = tools().new_word("长").unwrap();
+        assert_eq!(long.traditional, "長");
+        assert_eq!(long.pinyin, "cháng / zhǎng");
+        assert_eq!(long.meaning, "long; to grow (zhǎng)");
+        assert!(!long.ignored);
+
+        let cedict = "\
+張 张 [zhang1] /to open up/sheet/
+張 张 [Zhang1] /surname Zhang/
+面 面 [mian4] /face/
+麵 面 [mian4] /flour/face/
+麪 面 [mian4] /variant of 麵|面[mian4]/
+王 王 [Wang2] /surname Wang/
+東北 东北 [Dong1 bei3] /Northeast China/Manchuria/
+東北 东北 [dong1 bei3] /northeast/
+明朝 明朝 [Ming2 chao2] /Ming Dynasty (1368-1644)/
+明朝 明朝 [ming2 zhao1] /tomorrow morning/
+腳 脚 [jiao3] /foot/
+腳 脚 [jue2] /role (variant of 角[jue2])/
+";
+        let tools = Tools {
+            splitter: RwLock::new(Splitter::new(cedict, "")),
+            dictionary: Dictionary::new(cedict, ""),
+        };
+        let word = |word| {
+            let word = tools.new_word(word).unwrap();
+            (word.traditional, word.pinyin, word.meaning)
+        };
+        let expected = |a: &str, b: &str, c: &str| (a.into(), b.into(), c.into());
+        assert_eq!(word("张"), expected("張", "zhāng", "to open up; sheet"));
+        assert_eq!(word("面"), expected("面 / 麵", "miàn", "face; flour"));
+        assert_eq!(word("王"), expected("王", "Wáng", "surname Wang"));
+        // Places and dynasties aren't surnames, though they have capital letters too.
+        let northeast = "northeast; Northeast China; Manchuria";
+        assert_eq!(word("东北"), expected("東北", "dōng běi", northeast));
+        let dynasty = "Ming Dynasty (1368-1644); tomorrow morning (míng zhāo)";
+        assert_eq!(
+            word("明朝"),
+            expected("明朝", "Míng cháo / míng zhāo", dynasty)
+        );
+        let foot = "foot; role (variant of 角[jué]) (jué)";
+        assert_eq!(word("脚"), expected("腳", "jiǎo / jué", foot));
+    }
+
+    #[tokio::test]
+    async fn words_outside_the_vocabulary_can_be_added() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("words.sqlite");
+        let vocabulary = Vocabulary::new(&path);
+        vocabulary.add_words(&[word("谢谢")]).unwrap();
+        let study = study(folder.path(), Vocabulary::new(&path));
+        let texts = ["长，谢谢，囧。", "电脑很长。"].map(String::from);
+        let practice = async || {
+            let practice = study.practice(&texts, &[], Utc::now()).await.unwrap();
+            let cards = practice.cards.into_iter().map(|card| card.word.simplified);
+            let others = practice.others.into_iter().map(|word| word.simplified);
+            (cards.collect::<Vec<_>>(), others.collect::<Vec<_>>())
+        };
+        // Without what the dictionary doesn't have. Asking changes nothing.
+        for _ in 0..2 {
+            assert_eq!(
+                practice().await,
+                (vec!["谢谢".into()], vec!["长".into(), "电脑".into()])
+            );
+        }
+
+        study.add("电脑").await.unwrap();
+        study.add("电脑").await.unwrap();
+        let added = vocabulary.word("电脑").unwrap().unwrap();
+        assert_eq!(added.meaning, "computer");
+        assert!(vocabulary.reviews("电脑").unwrap().is_empty());
+        // It is new, and the skipped one is offered again.
+        assert_eq!(
+            practice().await,
+            (vec!["谢谢".into(), "电脑".into()], vec!["长".into()])
+        );
+        let unknown = study.add("囧").await;
+        assert!(matches!(unknown, Err(StudyError::UnknownWord)));
     }
 
     #[tokio::test]

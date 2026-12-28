@@ -20,6 +20,18 @@ pub struct Entry {
     pub definitions: Vec<String>,
 }
 
+impl Entry {
+    /// Whether it is only a surname. Places, peoples and dynasties have capital letters too.
+    pub(crate) fn is_surname(&self) -> bool {
+        self.definitions.iter().all(|d| d.starts_with("surname "))
+    }
+
+    /// Whether it only points to another way of writing the same word.
+    pub(crate) fn is_variant(&self) -> bool {
+        only_variants(self.definitions.iter().map(String::as_str))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lookup<'a> {
     /// Every entry of the word, likeliest first.
@@ -151,7 +163,11 @@ fn is_name(line: &Line) -> bool {
 
 /// Whether the entry only points to another way of writing the same word.
 fn is_variant(line: &Line) -> bool {
-    line.definitions.split('/').all(|definition| {
+    only_variants(line.definitions.split('/'))
+}
+
+fn only_variants<'a>(mut definitions: impl Iterator<Item = &'a str>) -> bool {
+    definitions.all(|definition| {
         // Such as "old variant of" or "(literary) variant of", but not "to weigh (variant of".
         definition
             .split_once("variant of ")

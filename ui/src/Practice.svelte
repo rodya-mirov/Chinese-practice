@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getPractice, gradeWord, type Grade, type SavedWord } from "./api";
+  import { getPractice, gradeWord, type Grade, type OtherWord, type SavedWord } from "./api";
+  import NewWords from "./NewWords.svelte";
   import type { LiveChat } from "./stories.svelte";
 
   let { chat, onclose }: { chat: LiveChat; onclose: () => void } = $props();
@@ -13,6 +14,8 @@
 
   /** Undefined until they have been found. */
   let cards = $state.raw<SavedWord[]>();
+  /** Words of the chat that aren't in the vocabulary. */
+  let others = $state.raw<OtherWord[]>([]);
   let error = $state("");
 
   /** How many cards have been graded. */
@@ -26,7 +29,7 @@
   async function load() {
     error = "";
     try {
-      ({ cards } = await getPractice(chat.id));
+      ({ cards, others } = await getPractice(chat.id));
       shownAt = performance.now();
     } catch (e) {
       error = String(e);
@@ -114,12 +117,18 @@
         </section>
       {/key}
     {:else}
-      <div class="end" role="status">
-        {#if cards.length === 0}
-          <p>None of this chat’s words are up for review.</p>
-        {:else}
-          <p>Done. You practised {cards.length} {cards.length === 1 ? "word" : "words"}.</p>
+      <div class="end">
+        <div role="status">
+          {#if cards.length === 0}
+            <p>None of this chat’s words are up for review.</p>
+          {:else}
+            <p>Done. You practised {cards.length} {cards.length === 1 ? "word" : "words"}.</p>
+          {/if}
+        </div>
+        {#if others.length > 0}
+          <NewWords words={others} />
         {/if}
+        <button class="primary" onclick={onclose}>Finish</button>
       </div>
     {/if}
   </div>
@@ -220,7 +229,11 @@
   }
 
   .end {
-    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.5rem;
+    width: min(44rem, 100%);
   }
 
   .error {
