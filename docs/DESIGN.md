@@ -12,13 +12,13 @@ We build that loop with canned text first, then connect a real model, then make 
 
 **Not planned yet:** speech, iOS, syncing between devices, accounts.
 
-**Decided so far:** simplified characters, and Anki stays. Anki does memorization, and this app does context. More may move into this app over time, and it could eventually replace Anki.
+**Decided so far:** simplified characters, and Anki stays. Anki does most of the memorization, and this app does context, with flashcards for the words met in its stories. More may move into this app over time, and it could eventually replace Anki.
 
 ## The main idea
 
 Three jobs are easy to blur together, so the design keeps them apart:
 
-1. **Rust chooses the words.** It picks which of your words are due for practice.
+1. **Rust chooses the words.** It picks which of your words to practise, from those that are up for review.
 2. **The model writes.** It gets a level, a premise and those few words, and returns a story.
 3. **Rust looks at the result.** It splits the text into words and compares them with the database.
 
@@ -87,7 +87,7 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 
 **Looking a word up is logged from milestone 3 on**, before anything uses it, because it can't be recovered later. Words seen aren't logged, because nothing uses them, and they can be filled in from the [history](#history) later. Neither one changes a word's strength.
 
-**Seeing a word is not evidence that you know it.** The log separates `seen`, `used` and `looked_up` for that reason. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
+**Seeing a word is not evidence that you know it.** The log has separate kinds for `seen`, `used` and `looked_up` for that reason, though only `looked_up` is written so far. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
 
 **Known limitation:** one row per written form means 长 (cháng / zhǎng) counts as one word. This is accepted for now, because telling them apart needs context the word splitter doesn't have.
 
