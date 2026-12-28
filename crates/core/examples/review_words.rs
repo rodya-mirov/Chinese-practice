@@ -7,12 +7,9 @@
 //! stories for each model and number of words can be given: `-- sonnet sol dongbei 4`. With `mock`
 //! it uses canned stories, to try out the comparison itself without a key or any cost.
 //!
-//! The stories go to `data/review-words`, which isn't in git, without saying who wrote them. That is
+//! The stories go to `data/review-words` in the repo, which isn't in git, without saying who wrote them. That is
 //! in a file beside them.
 
-#[cfg(target_vendor = "apple")]
-#[path = "shared/language.rs"]
-mod language;
 #[cfg(target_vendor = "apple")]
 mod shared;
 
@@ -51,7 +48,8 @@ async fn main() {
 
     use chinese_practice_core::prompts::Premise;
     use chinese_practice_core::{
-        Dialect, MockProvider, Model, Provider, SpendingLog, StoryOptions, StoryRequest,
+        Action, Context, Dialect, MockProvider, Model, Provider, SpendingLog, StoryOptions,
+        StoryRequest,
     };
     use chrono::Utc;
     use tokio::task::JoinSet;
@@ -77,14 +75,6 @@ async fn main() {
         models.extend(Model::ALL);
     }
 
-    let mut splitter = language::data()
-        .splitter()
-        .expect("the app has downloaded the language data");
-    for word in WORDS.as_flattened() {
-        if !splitter.has_word(word) {
-            splitter.add_word(word);
-        }
-    }
     let (provider, spending): (Arc<dyn Provider>, Option<Arc<SpendingLog>>) = if mock {
         let provider = MockProvider::new(Duration::from_millis(50), None);
         (Arc::new(provider), None)
@@ -97,6 +87,12 @@ async fn main() {
         "| Model | Words | Stories | Words used twice | Stories with all of them | Time | Cost |\n\
          |---|---|---|---|---|---|---|\n",
     );
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/review-words");
+    let folder = std::path::Path::new(folder);
+    std::fs::create_dir_all(folder).unwrap();
+    let name = Utc::now().format("%Y-%m-%dT%H-%M-%SZ");
+    let stories_file = folder.join(format!("{name} stories.md"));
+    let who = folder.join(format!("{name} who wrote them.md"));
     let mut written = Vec::new();
     // One number after the other, because the spending record can't tell them apart.
     for count in [5, 10] {
@@ -125,9 +121,9 @@ async fn main() {
             let (model, words, story, took) = result.unwrap();
             match story {
                 Ok(story) => {
-                    let pieces = splitter.split(&story.text);
+                    // Also inside a longer word, such as 雪 in 下雪, because it gets a card then too.
                     let uses = words.into_iter().map(|word| {
-                        let uses = pieces.iter().filter(|piece| piece.text == word).count();
+                        let uses = story.text.matches(&word).count();
                         (word, uses)
                     });
                     finished.push((model, uses.collect::<Vec<_>>(), story, took));
@@ -145,11 +141,15 @@ async fn main() {
             let all = of_model.iter().filter(|(_, uses, ..)| twice(uses) == count);
             let all = all.count();
             let time: Duration = of_model.iter().map(|(.., took)| *took).sum();
-            let cost: Option<f64> = expenses.as_ref().map(|expenses| {
-                let mine = expenses
-                    .iter()
-                    .filter(|expense| expense.at >= started && expense.model == model.id);
-                mine.filter_map(|expense| expense.cost).sum()
+            // Leaves out what the app itself spends meanwhile.
+            let costs: Option<Vec<_>> = expenses.as_ref().map(|expenses| {
+                let mine = expenses.iter().filter(|expense| {
+                    expense.at >= started
+                        && expense.model == model.id
+                        && expense.context == Context::TestUsage.name()
+                        && expense.action == Action::InitialStory.name()
+                });
+                mine.map(|expense| expense.cost).collect()
             });
             writeln!(
                 table,
@@ -158,38 +158,40 @@ async fn main() {
                 done * count,
                 time.as_secs_f32() / done.max(1) as f32,
                 // Of every request, because one that failed costs money too.
-                cost.map_or("none".into(), |cost| format!(
-                    "${:.4}",
-                    cost / stories as f64
-                )),
+                costs.map_or("none".into(), |costs| {
+                    let known: f64 = costs.iter().flatten().sum();
+                    let unknown = costs.iter().filter(|cost| cost.is_none()).count();
+                    let cost = format!("${:.4}", known / stories as f64);
+                    match unknown {
+                        0 => cost,
+                        _ => format!("{cost}, without {unknown} of unknown cost"),
+                    }
+                }),
             )
             .unwrap();
         }
         written.extend(finished);
+
+        // After each number, so that stopping early keeps what was paid for.
+        fastrand::shuffle(&mut written);
+        let mut texts = String::new();
+        let mut key = String::from("| Story | Model | Uses of each word |\n|---|---|---|\n");
+        for (number, (model, uses, story, _)) in (1..).zip(&written) {
+            writeln!(texts, "## {number}. {}\n\n{}\n", story.title, story.text).unwrap();
+            let uses: Vec<_> = uses
+                .iter()
+                .map(|(word, n)| format!("{word} {n}×"))
+                .collect();
+            writeln!(key, "| {number} | {} | {} |", model.name, uses.join(", ")).unwrap();
+        }
+        std::fs::write(&stories_file, texts).unwrap();
+        std::fs::write(&who, format!("{table}\n{key}")).unwrap();
     }
 
-    fastrand::shuffle(&mut written);
-    let mut texts = String::new();
-    let mut key = String::from("| Story | Model | Uses of each word |\n|---|---|---|\n");
-    for (number, (model, uses, story, _)) in (1..).zip(&written) {
-        writeln!(texts, "## {number}. {}\n\n{}\n", story.title, story.text).unwrap();
-        let uses: Vec<_> = uses
-            .iter()
-            .map(|(word, n)| format!("{word} {n}×"))
-            .collect();
-        writeln!(key, "| {number} | {} | {} |", model.name, uses.join(", ")).unwrap();
-    }
-    let folder = std::path::Path::new("data/review-words");
-    std::fs::create_dir_all(folder).unwrap();
-    let name = Utc::now().format("%Y-%m-%dT%H-%M-%SZ");
-    let stories = folder.join(format!("{name} stories.md"));
-    let who = folder.join(format!("{name} who wrote them.md"));
-    std::fs::write(&stories, texts).unwrap();
-    std::fs::write(&who, format!("{table}\n{key}")).unwrap();
     println!("{table}");
     println!(
         "To read them without knowing who wrote them: {}",
-        stories.display()
+        stories_file.display()
     );
     println!("Afterwards: {}", who.display());
 }
