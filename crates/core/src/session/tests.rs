@@ -592,6 +592,23 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
     // Also after it goes on in another session.
     let session = open_in(setup.folder.path(), &setup.script);
     session.open(chat).unwrap();
+    assert_eq!(session.words(chat).unwrap(), ["猫", "狗"]);
     session.send_message(chat, "你好".into()).await.unwrap();
     assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
+}
+
+#[tokio::test]
+async fn the_texts_of_a_chat_include_its_title_and_every_message() {
+    let setup = setup();
+    let chat = setup.session.get_story(StoryOptions::default()).await;
+    let chat = chat.unwrap().id;
+    setup
+        .session
+        .send_message(chat, "你好".into())
+        .await
+        .unwrap();
+    let texts = setup.session.texts(chat).unwrap();
+    assert_eq!(texts, ["title 1", "story 1", "你好", "re: 你好"]);
+    let unknown = setup.session.texts(Uuid::new_v4());
+    assert!(matches!(unknown, Err(SessionError::UnknownChat)));
 }

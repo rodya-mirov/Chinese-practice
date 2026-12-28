@@ -56,9 +56,21 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 | Not in the database | After the cards, it can be added as a new word, or skipped. A skipped word is offered again after the next story that has it |
 
 - **Only a graded card changes a word's schedule.** Seeing, using or looking up a word doesn't.
+- **A review word gets a card even if it is only inside a longer word**, such as 雪 in 下雪. Otherwise it could be asked for in story after story without ever being practised. The longer word is still a word of its own. Words that the story wasn't asked for only count on their own.
 - **Each word is shown once per session.** Unlike in Anki, "again" doesn't bring the card back until the user gets it right. The word stays up for review, and a later story can pick it up.
 - **Grades may run high**, because the word was just read in context. That is accepted.
 - **Rare words may pile up**, because they mostly appear only when they are chosen. Whether that needs an answer will show once the app has been used for a while.
+
+### The flashcards
+
+"Mark practice", below the box for typing, replaces the chat with its flashcards until they are done or the user goes back to the story.
+
+- **Due words come before new ones**, and otherwise they are in the order of the chat, so that stopping early skips the least.
+- **An answer is saved as soon as it is given.** Stopping partway loses nothing, and practising the same chat again shows only what is up for review by then.
+- **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
+- **It needs the language data**, for splitting the text, and waits for the download if it isn't there yet.
+
+`Study` in `core` finds the words, and `Vocabulary` records the grades, with the time taken up to a minute.
 
 ### When a word is due
 

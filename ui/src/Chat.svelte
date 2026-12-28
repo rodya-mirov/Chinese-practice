@@ -163,6 +163,9 @@
   </form>
 
   <footer>
+    <button
+      title="Practise the words of this chat that are up for review"
+      onclick={() => (stories.practising = chat.id)}>Mark practice</button>
     <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
     <ModelPicker focusText={() => composer.focus()} />
   </footer>
@@ -300,8 +303,16 @@
   }
 
   footer {
-    justify-self: end;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
     padding: 0 1rem 0.5rem;
+  }
+
+  footer button {
+    padding: 0.25rem 0.75rem;
+    font-size: 0.9375rem;
   }
 
   textarea {

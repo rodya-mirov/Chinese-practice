@@ -2,6 +2,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import Chat from "./Chat.svelte";
   import NewStory from "./NewStory.svelte";
+  import Practice from "./Practice.svelte";
   import Sidebar from "./Sidebar.svelte";
   import type { Stories } from "./stories.svelte";
 
@@ -34,7 +35,11 @@
     {#if stories.chat}
       <!-- Drawn anew for each chat, so that nothing carries over from the last one. -->
       {#key stories.chat}
-        <Chat chat={stories.chat} {stories} />
+        {#if stories.practising === stories.chat.id}
+          <Practice chat={stories.chat} onclose={() => (stories.practising = undefined)} />
+        {:else}
+          <Chat chat={stories.chat} {stories} />
+        {/if}
       {/key}
     {:else if stories.showing === "new"}
       <NewStory {stories} />

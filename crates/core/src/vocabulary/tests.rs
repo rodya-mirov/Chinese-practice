@@ -510,3 +510,35 @@ fn a_story_has_no_words_if_the_vocabulary_cannot_be_read() {
             .is_empty()
     );
 }
+
+#[test]
+fn grading_a_word_records_what_it_did() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary.add_words(&[word("做")]).unwrap();
+    for (at, grade) in [
+        ("2027-01-01T12:00:00Z", Grade::Good),
+        ("2027-01-01T12:20:00Z", Grade::Easy),
+        ("2027-03-01T12:00:00Z", Grade::Again),
+        ("2027-03-01T12:20:00Z", Grade::Good),
+    ] {
+        let at: DateTime<Utc> = at.parse().unwrap();
+        vocabulary.grade("做", grade, 90_000, &at).unwrap();
+    }
+    let reviews = vocabulary.reviews("做").unwrap();
+    let kinds: Vec<_> = reviews.iter().map(|review| review.kind).collect();
+    use ReviewKind::{Learning, Relearning};
+    assert_eq!(kinds, [Learning, Learning, ReviewKind::Review, Relearning]);
+    assert_eq!(reviews[0].interval_before, None);
+    assert_eq!(reviews[0].interval_after, Some(600));
+    for pair in reviews.windows(2) {
+        assert_eq!(pair[0].interval_after, pair[1].interval_before);
+    }
+    assert_eq!(reviews[0].took_ms, Some(60_000));
+}
+
+#[test]
+fn only_saved_words_can_be_graded() {
+    let (_folder, vocabulary) = temporary();
+    let graded = vocabulary.grade("瞅", Grade::Good, 1_000, &Utc::now());
+    assert!(graded.is_err());
+}

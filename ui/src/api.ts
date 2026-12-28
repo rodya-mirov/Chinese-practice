@@ -177,6 +177,16 @@ export const ignoreWords = (words: string[], ignored: boolean) =>
 /** When a word was looked up, newest first. */
 export const getLookups = (word: string) => invoke<string[]>("get_lookups", { word });
 
+/** `cards` are the words of a chat that are up for review, each once. */
+export const getPractice = (chat: string) =>
+  invoke<{ cards: SavedWord[] }>("get_practice", { chat });
+
+export type Grade = "again" | "hard" | "good" | "easy";
+
+/** Records how well a word was remembered, after this many milliseconds. */
+export const gradeWord = (word: string, grade: Grade, tookMs: number) =>
+  invoke("grade_word", { word, grade, tookMs });
+
 export interface Credit {
   name: string;
   used_for: string;
