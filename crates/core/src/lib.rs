@@ -13,6 +13,7 @@ mod options;
 mod pinyin;
 pub mod prompts;
 mod provider;
+mod schedule;
 mod session;
 mod spending;
 mod splitter;
@@ -31,6 +32,7 @@ pub use model::Model;
 pub use openrouter::OpenRouterProvider;
 pub use options::{Dialect, SavedOptions, StoryOptions};
 pub use provider::{Message, Provider, ProviderError, Sender, Story};
+pub use schedule::{Schedule, ScheduleSettings, Scheduler, State};
 pub use session::{Day, ListedChat, OpenChat, Session, SessionError};
 pub use spending::{
     Action, Bar, Context, Expense, Period, Series, SpendingError, SpendingLog, Split, Summary,
@@ -39,5 +41,6 @@ pub use spending::{
 pub use splitter::{Piece, PieceKind, Splitter};
 pub use study::{Character, Explanation, Part, Study, StudyError};
 pub use vocabulary::{
-    EventKind, Grade, Review, ReviewKind, Vocabulary, VocabularyError, Word, WordEvent,
+    EventKind, Grade, Review, ReviewKind, ScheduledWord, Vocabulary, VocabularyError, Word,
+    WordEvent,
 };

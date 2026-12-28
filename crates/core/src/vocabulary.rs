@@ -4,15 +4,18 @@ mod search;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeZone, Utc};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::database::{self, OpenError};
+use crate::schedule::{Schedule, ScheduleSettings, Scheduler};
 
 /// A written word. One with several readings, such as 长, is still one word.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -25,6 +28,17 @@ pub struct Word {
     pub meaning: String,
     /// The user doesn't want to practise it.
     pub ignored: bool,
+}
+
+/// A word, and where it stands now.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ScheduledWord {
+    #[serde(flatten)]
+    pub word: Word,
+    #[serde(flatten)]
+    pub schedule: Schedule,
+    /// Whether it is up for review: new or due, and not ignored.
+    pub up: bool,
 }
 
 /// How well a word was remembered, on Anki's scale.
@@ -143,7 +157,8 @@ impl From<OpenError> for VocabularyError {
 /// Only ever add to the end.
 ///
 /// The ids of words only keep the order in which they were added.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE words (
         id INTEGER PRIMARY KEY,
         simplified TEXT NOT NULL UNIQUE CHECK (simplified <> ''),
@@ -173,7 +188,22 @@ const MIGRATIONS: &[&str] = &["
         kind TEXT NOT NULL
     ) STRICT;
     CREATE INDEX word_events_by_word ON word_events (word, at);
-"];
+",
+    "
+    -- Each value is JSON. The times are in seconds, except for the maximum interval, in days.
+    CREATE TABLE settings (
+        name TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+    ) STRICT;
+    INSERT INTO settings VALUES
+        ('learning_steps', '[60, 600]'),
+        ('relearning_steps', '[600]'),
+        ('recall', '0.9'),
+        ('day_start', '4'),
+        ('maximum_interval', '180'),
+        ('parameters', '[]');
+",
+];
 
 /// The file is opened for each use, so a problem with it can clear up without a restart.
 pub struct Vocabulary {
@@ -306,6 +336,42 @@ impl Vocabulary {
         Ok(reviews.collect::<Result<_, _>>()?)
     }
 
+    /// Every word, in the order they were added, with where it stands now.
+    pub fn schedule<Tz: TimeZone>(
+        &self,
+        now: &DateTime<Tz>,
+    ) -> Result<Vec<ScheduledWord>, VocabularyError> {
+        let db = self.open()?;
+        let scheduler = Scheduler::new(read_settings(&db)?, now.timezone());
+        let now = now.to_utc();
+        let mut reviews: HashMap<String, Vec<(DateTime<Utc>, Grade)>> = HashMap::new();
+        // One without a grade was no test, so it says nothing about the memory.
+        let mut query =
+            db.prepare("SELECT word, at, grade FROM reviews WHERE grade IS NOT NULL")?;
+        let mut rows = query.query([])?;
+        while let Some(row) = rows.next()? {
+            let grade: u8 = row.get(2)?;
+            let grade = find(2, Grade::ALL, |known| known as u8 == grade)?;
+            let word = reviews.entry(row.get(0)?).or_default();
+            word.push((row.get(1)?, grade));
+        }
+        let mut query = db.prepare(&format!("SELECT {WORD} FROM words ORDER BY id"))?;
+        let words = query.query_map([], read_word)?;
+        words
+            .map(|word| {
+                let word = word?;
+                let mut reviews = reviews.remove(&word.simplified).unwrap_or_default();
+                reviews.sort_by_key(|(at, _)| *at);
+                let schedule = scheduler.schedule(reviews, now);
+                Ok(ScheduledWord {
+                    up: !word.ignored && schedule.due.is_none_or(|due| due <= now),
+                    word,
+                    schedule,
+                })
+            })
+            .collect()
+    }
+
     /// Does nothing if an event with this id is there already.
     pub fn add_event(&self, event: &WordEvent) -> Result<(), VocabularyError> {
         self.open()?.execute(
@@ -366,6 +432,51 @@ impl Vocabulary {
     fn open(&self) -> Result<Connection, VocabularyError> {
         Ok(database::open(&self.path, MIGRATIONS)?)
     }
+}
+
+/// A setting that is missing or makes no sense has its default.
+fn read_settings(db: &Connection) -> Result<ScheduleSettings, VocabularyError> {
+    let mut query = db.prepare("SELECT name, value FROM settings")?;
+    let saved = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let saved: HashMap<String, String> = saved.collect::<Result<_, _>>()?;
+    fn read<T: DeserializeOwned>(
+        saved: &HashMap<String, String>,
+        name: &str,
+        makes_sense: impl Fn(&T) -> bool,
+        default: T,
+    ) -> T {
+        let value = saved
+            .get(name)
+            .and_then(|json| serde_json::from_str(json).ok());
+        value.filter(makes_sense).unwrap_or_else(|| {
+            log::warn!("The vocabulary’s setting “{name}” can’t be used, so it has its default.");
+            default
+        })
+    }
+    let default = ScheduleSettings::default();
+    Ok(ScheduleSettings {
+        learning_steps: read(&saved, "learning_steps", |_| true, default.learning_steps),
+        relearning_steps: read(
+            &saved,
+            "relearning_steps",
+            |_| true,
+            default.relearning_steps,
+        ),
+        recall: read(
+            &saved,
+            "recall",
+            |r| (0.7..=0.99).contains(r),
+            default.recall,
+        ),
+        day_start: read(&saved, "day_start", |hour| *hour < 24, default.day_start),
+        maximum_interval: read(
+            &saved,
+            "maximum_interval",
+            |days| (1..=36_500).contains(days),
+            default.maximum_interval,
+        ),
+        parameters: read(&saved, "parameters", |_| true, default.parameters),
+    })
 }
 
 /// The columns that [`read_word`] expects.
