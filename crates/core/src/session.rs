@@ -297,6 +297,7 @@ impl Session {
     }
 
     /// Remembers which words got a card, so that the practising can go on after an interruption.
+    /// Without any it hasn't started, because the rest of the conversation may still bring some.
     pub fn start_practice(
         &self,
         chat: Uuid,
@@ -304,6 +305,9 @@ impl Session {
         cards: Vec<String>,
     ) -> Result<(), SessionError> {
         let live = self.live(chat)?;
+        if cards.is_empty() {
+            return Ok(());
+        }
         let mut chat = live.chat.lock().unwrap();
         chat.start_practice(started, cards);
         self.save(&chat);
@@ -314,6 +318,8 @@ impl Session {
     pub fn finish_practice(&self, chat: Uuid) -> Result<(), SessionError> {
         let live = self.live(chat)?;
         let mut chat = live.chat.lock().unwrap();
+        // It can be finished without any cards, and then it never started.
+        chat.start_practice(Utc::now(), Vec::new());
         if let Some(practice) = &mut chat.practice {
             practice.finished.get_or_insert_with(Utc::now);
             self.save(&chat);

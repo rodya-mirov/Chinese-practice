@@ -133,8 +133,11 @@ test("two quick answers count once", async () => {
 
 test("a chat with nothing to practise says so", async () => {
   fakeBackend({ ...backend, start_practice: () => ({ cards: [], others: [], done: 0 }) });
-  await practise();
+  const user = await practise();
   screen.getByText("None of this chat’s words are up for review.");
+  // Later messages may still bring some.
+  await user.click(button("← Back to the story"));
+  button("Mark practice");
 });
 
 test("a failure to find the words can be tried again", async () => {
@@ -246,6 +249,11 @@ test("a chat is marked and closed for practice when it is finished", async () =>
   }
   screen.getByText("Done. You practised 2 words.");
   button("旧的");
+  // Return doesn't close the chat, but the button is the next thing the keyboard reaches.
+  await user.keyboard("{Enter}");
+  button("旧的");
+  await user.tab();
+  expect(document.activeElement).toBe(button("Finish"));
 
   await user.click(button("Finish"));
   await settle();

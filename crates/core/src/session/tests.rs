@@ -604,8 +604,6 @@ async fn a_chat_remembers_how_far_its_practice_has_come() {
     let chat = chat.unwrap();
     assert_eq!(chat.practice, ChatPractice::New);
     let listed = |session: &Session| session.chats(&Utc).unwrap()[0].chats[0].practised;
-    // It hasn't been started.
-    setup.session.finish_practice(chat.id).unwrap();
     assert!(!listed(&setup.session));
 
     let started = Utc::now();
@@ -636,6 +634,23 @@ async fn a_chat_remembers_how_far_its_practice_has_come() {
 
     let unknown = session.finish_practice(Uuid::new_v4());
     assert!(matches!(unknown, Err(SessionError::UnknownChat)));
+}
+
+#[tokio::test]
+async fn practice_without_cards_can_be_finished_but_doesnt_start() {
+    let setup = setup();
+    let chat = setup.session.get_story(StoryOptions::default()).await;
+    let chat = chat.unwrap().id;
+    let session = &setup.session;
+    session
+        .start_practice(chat, Utc::now(), Vec::new())
+        .unwrap();
+    // Later messages may still have words to practise.
+    assert_eq!(session.practice(chat).unwrap(), None);
+
+    session.finish_practice(chat).unwrap();
+    let open = session.open(chat).unwrap();
+    assert_eq!(open.practice, ChatPractice::Finished);
 }
 
 #[tokio::test]

@@ -134,7 +134,8 @@
         </section>
       {/key}
     {:else}
-      <div class="end">
+      <!-- Not on "Finish", which would close the chat if Return were pressed once too often. -->
+      <div class="end" tabindex="-1" {@attach focus}>
         <div role="status">
           {#if total === 0}
             <p>None of this chat’s words are up for review.</p>
@@ -255,6 +256,7 @@
   }
 
   .end {
+    outline: none;
     display: flex;
     flex-direction: column;
     align-items: center;

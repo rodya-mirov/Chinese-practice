@@ -166,7 +166,8 @@ export class Stories {
   /** Finds what there is to practise in a chat, or what is left of it. */
   async startPractice(chat: LiveChat) {
     const practice = await startPractice(chat.id);
-    chat.practice = "started";
+    // Without cards it hasn't started, because later messages may still bring some.
+    if (practice.done + practice.cards.length > 0) chat.practice = "started";
     return practice;
   }
 

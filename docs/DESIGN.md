@@ -47,7 +47,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 **A story asks for 5 review words**, or any number from 0 to 10. Words last graded "again" come first, then other due words, starting with those closest to being forgotten, and then new ones in the order they were added. The model may leave some out, and that is fine.
 
-**After the story come flashcards.** A button at the bottom of the chat collects the words of the story and of every message after it:
+**After the story come flashcards.** A button at the bottom of the chat collects the words of the story and of every message so far:
 
 | Word | What happens |
 |---|---|
@@ -67,7 +67,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 - **Due words come before new ones**, and otherwise they are in the order of the chat, so that stopping early skips the least.
 - **An answer is saved as soon as it is given.** Stopping partway keeps the answers so far.
-- **Practice can be interrupted**, by looking at another page, going back to the story or quitting the app. The button then says "Continue practice", and goes on with the next card and the same count. The words are settled when it starts, and each one graded since then is done, also with "again". To know this, the chat keeps when it started and which words got a card.
+- **Practice can be interrupted**, by looking at another page, going back to the story or quitting the app. The button then says "Continue practice", and goes on with the next card and the same count. The words are settled when it starts, so later messages add no cards, and each one graded since then is done, also with "again". If no word is up for review, it hasn't started and can be tried again later. To know this, the chat keeps when it started and which words got a card.
 - **A chat is practised once.** "Finish", after the last card and the list of other words, closes it: the button is disabled and the chat has a check mark in the sidebar, so that the ones still to do stand out. The conversation can go on, but its words are no longer collected.
 - **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list after the cards and the [words page](#the-words-page) do the same.
 - **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
