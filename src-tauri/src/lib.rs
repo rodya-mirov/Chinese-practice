@@ -217,7 +217,7 @@ fn log_lookup(
     vocabulary.log_lookup(word, session.message_id(chat, message));
 }
 
-/// Finds the words of a chat to practise, and marks it as practised.
+/// Finds the words of a chat to practise. If that was interrupted before, it goes on from there.
 #[tauri::command]
 async fn start_practice(
     session: State<'_, Session>,
@@ -226,11 +226,21 @@ async fn start_practice(
 ) -> Result<Practice, String> {
     let texts = session.texts(chat).map_err(|e| e.to_string())?;
     let asked = session.words(chat).map_err(|e| e.to_string())?;
-    let practice = study.practice(&texts, &asked, Local::now()).await;
+    let started = session.practice(chat).map_err(|e| e.to_string())?;
+    let now = Local::now();
+    let practice = study.practice(&texts, &asked, started.as_ref(), now).await;
     let practice = practice.map_err(|e| e.to_string())?;
-    // Only now, so that it can be tried again if the words couldn't be found.
-    session.mark_practised(chat).map_err(|e| e.to_string())?;
+    if started.is_none() {
+        let cards = practice.words();
+        let saved = session.start_practice(chat, now.to_utc(), cards);
+        saved.map_err(|e| e.to_string())?;
+    }
     Ok(practice)
+}
+
+#[tauri::command(async)]
+fn finish_practice(session: State<'_, Session>, chat: Uuid) -> Result<(), String> {
+    session.finish_practice(chat).map_err(|e| e.to_string())
 }
 
 /// Adds a word from the dictionary to the vocabulary, as a new one.
@@ -444,6 +454,7 @@ pub fn run() {
             look_up,
             log_lookup,
             start_practice,
+            finish_practice,
             grade_word,
             add_word,
             search_words,

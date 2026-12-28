@@ -10,8 +10,8 @@ use tokio::sync::OnceCell;
 
 use crate::splitter::is_chinese;
 use crate::{
-    DataState, Dictionary, Entry, LanguageData, Lookup, PieceKind, ScheduledWord, Splitter, State,
-    Vocabulary, VocabularyError, Word,
+    DataState, Dictionary, Entry, LanguageData, Lookup, PieceKind, SavedPractice, ScheduledWord,
+    Splitter, State, Vocabulary, VocabularyError, Word,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -60,10 +60,20 @@ pub struct Character {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Practice {
     /// Its words that are up for review, each once. Due ones come before new ones. Otherwise they
-    /// are in the order of the chat.
+    /// are in the order of the chat. Without those that were done before an interruption.
     pub cards: Vec<Explained<ScheduledWord>>,
     /// Its words that aren't in the vocabulary, as they would be added, in the order of the chat.
     pub others: Vec<Explained<Word>>,
+    /// How many cards were done before an interruption.
+    pub done: usize,
+}
+
+impl Practice {
+    /// The words on the cards.
+    pub fn words(&self) -> Vec<String> {
+        let words = self.cards.iter().map(|card| &card.word.word.simplified);
+        words.cloned().collect()
+    }
 }
 
 /// A word together with its entries, which are the same as in study mode.
@@ -114,10 +124,14 @@ impl Study {
     /// Finds what there is to practise in the texts of a chat. The words that its story was asked
     /// for count even inside a longer word, such as 雪 in 下雪. Otherwise they could be asked for
     /// again and again without ever getting a card.
+    ///
+    /// If it was `started` before, it goes on with the same words, whatever is up for review now.
+    /// Each one that has been graded since then is done, also with "again".
     pub async fn practice<Tz>(
         &self,
         texts: &[String],
         asked: &[String],
+        started: Option<&SavedPractice>,
         now: DateTime<Tz>,
     ) -> Result<Practice, StudyError>
     where
@@ -129,9 +143,18 @@ impl Study {
         let schedule = tokio::task::spawn_blocking(move || vocabulary.schedule(&now));
         let schedule = schedule.await.map_err(io::Error::other)??;
         let saved = schedule.iter().map(|w| w.word.simplified.clone()).collect();
+        let mut done = 0;
         let mut up: HashMap<_, _> = schedule
             .into_iter()
-            .filter(|word| word.up)
+            .filter(|word| match started {
+                None => word.up,
+                Some(practice) if practice.cards.contains(&word.word.simplified) => {
+                    let graded = word.schedule.last_review >= Some(practice.started);
+                    done += usize::from(graded);
+                    !graded && !word.word.ignored
+                }
+                Some(_) => false,
+            })
             .map(|word| (word.word.simplified.clone(), word))
             .collect();
         let mut cards = Vec::new();
@@ -140,6 +163,11 @@ impl Study {
         for text in texts {
             let places = asked.iter().map(|word| (text.find(&**word), word.clone()));
             let mut found: Vec<_> = places.filter(|(place, _)| place.is_some()).collect();
+            // As they were, even if the chat would now be split in another way.
+            if let Some(practice) = started {
+                let cards = practice.cards.iter();
+                found.extend(cards.map(|word| (None, word.clone())));
+            }
             let mut end = 0;
             for part in tools.split(text, &saved) {
                 let start = end;
@@ -159,8 +187,14 @@ impl Study {
                 Some(Explained { word, entries })
             }));
         }
-        cards.sort_by_key(|card| card.word.schedule.state == State::New);
-        Ok(Practice { cards, others })
+        if started.is_none() {
+            cards.sort_by_key(|card| card.word.schedule.state == State::New);
+        }
+        Ok(Practice {
+            cards,
+            others,
+            done,
+        })
     }
 
     /// Adds a word to the vocabulary, with what the dictionary says about it. Does nothing if it is
@@ -543,7 +577,7 @@ T恤 T恤 [T xu4] /T-shirt/
 
         let texts = ["电脑", "谢谢，电脑很长。恤。", "Is 长 here?"].map(String::from);
         let practice = async |now| {
-            let practice = study.practice(&texts, &[], time(now)).await.unwrap();
+            let practice = study.practice(&texts, &[], None, time(now)).await.unwrap();
             let cards = practice.cards.into_iter();
             cards
                 .map(|card| card.word.word.simplified)
@@ -551,10 +585,9 @@ T恤 T恤 [T xu4] /T-shirt/
         };
         // The due one comes first. 脑 is only in another word.
         assert_eq!(practice("2027-02-01T13:00:00Z").await, ["长", "电脑"]);
-        // Once they are practised, there is nothing until they are due.
+        // Once they are practised, only the forgotten one is up for review.
         grade("长", Grade::Good, "2027-02-01T13:00:00Z");
         grade("电脑", Grade::Again, "2027-02-01T13:00:00Z");
-        assert!(practice("2027-02-01T13:00:30Z").await.is_empty());
         assert_eq!(practice("2027-02-01T13:01:00Z").await, ["电脑"]);
     }
 
@@ -597,7 +630,7 @@ T恤 T恤 [T xu4] /T-shirt/
         let study = study(folder.path(), Vocabulary::new(&path));
         let texts = ["长，谢谢，囧。", "电脑很长。"].map(String::from);
         let practice = async || {
-            let practice = study.practice(&texts, &[], Utc::now()).await.unwrap();
+            let practice = study.practice(&texts, &[], None, Utc::now()).await.unwrap();
             let cards = practice
                 .cards
                 .into_iter()
@@ -648,7 +681,10 @@ T恤 T恤 [T xu4] /T-shirt/
         let texts = ["长。", "电脑，电脑。"].map(String::from);
         let asked = ["脑", "谢谢"].map(String::from);
         let practice = async || {
-            let practice = study.practice(&texts, &asked, Utc::now()).await.unwrap();
+            let practice = study
+                .practice(&texts, &asked, None, Utc::now())
+                .await
+                .unwrap();
             let cards = practice.cards.into_iter();
             cards
                 .map(|card| card.word.word.simplified)
@@ -675,8 +711,8 @@ T恤 T恤 [T xu4] /T-shirt/
         vocabulary.add_words(&[word("长"), mine]).unwrap();
         let study = study(folder.path(), Vocabulary::new(&path));
         let texts = ["长，囧囧，电脑。".into()];
-        let practice = study.practice(&texts, &[], Utc::now());
-        let Practice { cards, others } = practice.await.unwrap();
+        let practice = study.practice(&texts, &[], None, Utc::now());
+        let Practice { cards, others, .. } = practice.await.unwrap();
 
         let entries = [&cards[0].entries, &cards[1].entries, &others[0].entries];
         for (word, entries) in ["长", "囧囧", "电脑"].into_iter().zip(entries) {
@@ -692,10 +728,59 @@ T恤 T恤 [T xu4] /T-shirt/
     }
 
     #[tokio::test]
+    async fn practice_goes_on_after_an_interruption() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("words.sqlite");
+        let vocabulary = Vocabulary::new(&path);
+        let words = [word("长"), word("脑"), word("谢谢"), word("囧囧")];
+        vocabulary.add_words(&words).unwrap();
+        let study = study(folder.path(), Vocabulary::new(&path));
+        let started: DateTime<Utc> = "2027-01-01T12:00:00Z".parse().unwrap();
+        let practice = SavedPractice {
+            started,
+            cards: ["谢谢", "长", "脑", "囧囧"].map(String::from).into(),
+            finished: None,
+        };
+        let texts = ["长，电脑，谢谢。囧囧。".into()];
+        let resume = async |now: DateTime<Utc>| {
+            let practice = study.practice(&texts, &[], Some(&practice), now);
+            let Practice {
+                cards,
+                others,
+                done,
+            } = practice.await.unwrap();
+            let cards = cards.into_iter().map(|card| card.word.word.simplified);
+            let others = others.into_iter().map(|other| other.word.simplified);
+            (
+                done,
+                cards.collect::<Vec<_>>().join(" "),
+                others.collect::<Vec<_>>().join(" "),
+            )
+        };
+        let expected = |done, cards: &str, others: &str| (done, cards.into(), others.into());
+        assert_eq!(
+            resume(started).await,
+            expected(0, "谢谢 长 脑 囧囧", "电脑")
+        );
+
+        // One that was forgotten is done too, although it is up for review.
+        let later = started + chrono::TimeDelta::minutes(5);
+        vocabulary.grade("谢谢", Grade::Again, 0, &later).unwrap();
+        vocabulary.grade("脑", Grade::Good, 0, &later).unwrap();
+        vocabulary.set_ignored(&["囧囧".into()], true).unwrap();
+        // A word that was added meanwhile doesn't get a card.
+        study.add("电脑").await.unwrap();
+        let next_week = started + chrono::TimeDelta::days(7);
+        assert_eq!(resume(next_week).await, expected(2, "长", ""));
+    }
+
+    #[tokio::test]
     async fn practice_needs_the_vocabulary() {
         let folder = tempfile::tempdir().unwrap();
         let study = study(folder.path(), Vocabulary::new(folder.path()));
-        let practice = study.practice(&["电脑".into()], &[], Utc::now()).await;
+        let practice = study
+            .practice(&["电脑".into()], &[], None, Utc::now())
+            .await;
         assert!(matches!(practice, Err(StudyError::Vocabulary(_))));
     }
 

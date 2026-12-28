@@ -43,7 +43,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 **A word is up for review if it is new or due.** New means never reviewed, and every imported or added word starts that way. The two are counted separately. Ignored words are never up for review.
 
-**Each word is in one of Anki's states**, worked out from the review log and never stored: new, learning, review or relearning. Leeches are left out.
+**Each word is in one of Anki's states**, worked out from the review log and never stored: new, learning (only graded "again" so far), review, or relearning (forgotten after it was learned). Leeches are left out, and so are [short steps](#when-a-word-is-due).
 
 **A story asks for 5 review words**, or any number from 0 to 10. Words last graded "again" come first, then other due words, starting with those closest to being forgotten, and then new ones in the order they were added. The model may leave some out, and that is fine.
 
@@ -63,11 +63,12 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 ### The flashcards
 
-"Mark practice", below the box for typing, replaces the chat with its flashcards until they are done or the user goes back to the story.
+"Mark practice", below the box for typing, replaces the chat with its flashcards until they are finished or the user goes back to the story.
 
 - **Due words come before new ones**, and otherwise they are in the order of the chat, so that stopping early skips the least.
 - **An answer is saved as soon as it is given.** Stopping partway keeps the answers so far.
-- **A chat is practised once.** From the moment its cards appear, the button is disabled and the chat has a check mark in the sidebar, so that the ones still to do stand out. This also goes for a session that was left partway: its other words are still up for review, and come back with later stories. The conversation can go on, but its words are no longer collected. If the words couldn't be found, the chat isn't marked.
+- **Practice can be interrupted**, by looking at another page, going back to the story or quitting the app. The button then says "Continue practice", and goes on with the next card and the same count. The words are settled when it starts, and each one graded since then is done, also with "again". To know this, the chat keeps when it started and which words got a card.
+- **A chat is practised once.** "Finish", after the last card and the list of other words, closes it: the button is disabled and the chat has a check mark in the sidebar, so that the ones still to do stand out. The conversation can go on, but its words are no longer collected.
 - **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list after the cards and the [words page](#the-words-page) do the same.
 - **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
 - **The words that aren't in the vocabulary come last**, in one list with their pinyin and meaning. "Add" saves a word at once, as a new one. Leaving the list skips the rest.
@@ -80,9 +81,9 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 `Scheduler` in `core` replays a word's graded reviews and says what state it is in, how well it is remembered and when it is due. Nothing of this is stored, so a changed setting applies to the whole history at once.
 
-- **The `fsrs` crate models the memory**: stability, difficulty and the chance of recall. The states, short steps and days are our own code.
-- **Short steps are Anki's defaults.** A new word waits 1 minute after "again" and 10 after "good", and a second "good" moves it on to days. "Easy" does so at once. A forgotten word waits 10 minutes, and moves on with the next "good".
-- **After that, a word is due when the chance of recall has fallen to 90%**, but at least once in 180 days. It becomes due at 4 in the morning, when a new day starts.
+- **The `fsrs` crate models the memory**: stability, difficulty and the chance of recall. The states and days are our own code.
+- **There are no short steps.** In Anki, a new word comes back after 1 minute with "again" and 10 with "good", and only then waits for days. Here a word is shown once per session, so it would count as due again right after it was practised. Instead, "again" leaves it up for review, and every other grade is good until at least the next day.
+- **A word is due when the chance of recall has fallen to 90%**, but at least once in 180 days. It becomes due at 4 in the morning, when a new day starts.
 - **It uses FSRS-6, though the crate has FSRS-7 too.** After a first "easy", FSRS-6 waits 8 days and FSRS-7 about 54. That is long for a word that was just read in a story. The parameters in the settings decide the version, and none means FSRS-6 with its defaults.
 - **Unlike in Anki, the days aren't varied at random**, so words learned together can come back together.
 
@@ -103,7 +104,7 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 | `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and whether the user has chosen to ignore it |
 | `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
-| `settings` | What the [scheduler](#when-a-word-is-due) needs: the short steps, the recall rate to aim for, the hour a new day starts, the maximum interval and FSRS's parameters |
+| `settings` | What the [scheduler](#when-a-word-is-due) needs: the recall rate to aim for, the hour a new day starts, the maximum interval and FSRS's parameters |
 
 **Where a word came from isn't recorded.** Which deck or HSK level it was in makes no difference to practising it.
 
@@ -147,7 +148,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
-- **The format has a version number**, in each file. The options made it 2, the review words that the story was asked for made it 3, and the time its words were practised made it 4. Premises and summaries can be added when they are needed.
+- **The format has a version number**, in each file. The options made it 2, the review words that the story was asked for made it 3, and the practising of its words made it 4. Premises and summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -247,7 +248,7 @@ The app opens to a sidebar of past chats beside the new-story screen. Starting t
 - **A chat keeps the options its story was written with.** One in a dialect says so under its title.
 - **If a story fails**, the error is shown here, and the options can be changed before trying again.
 
-**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. A chat whose words have been [practised](#the-flashcards) has a check mark and a fainter title. [Words](#the-words-page), Settings and Quit are at the bottom.
+**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. A chat whose [practice](#the-flashcards) is finished has a check mark and a fainter title. [Words](#the-words-page), Settings and Quit are at the bottom.
 
 - **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place says so and leads back to the new-story screen.
 - **Hiding the sidebar leaves a thin strip of icons**, for showing it again, New story, Words, Settings and Quit. In a narrow window it is always the strip, and the full sidebar opens over the text.

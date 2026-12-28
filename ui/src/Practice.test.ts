@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { Card } from "./api";
@@ -22,8 +22,9 @@ const cards = [word("猫", "māo", "cat"), word("狗", "gǒu", "dog")];
 const backend = {
   list_chats: () => [{ date: "2025-12-24", chats: ["旧的", "别的"].map((id) => ({ id, title: id, practised: false })) }],
   open_chat: ({ id }: { id: string }) => chat(id),
-  start_practice: () => ({ cards, others: [] }),
+  start_practice: () => ({ cards, others: [], done: 0 }),
   grade_word: () => null,
+  finish_practice: () => null,
 };
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -131,7 +132,7 @@ test("two quick answers count once", async () => {
 });
 
 test("a chat with nothing to practise says so", async () => {
-  fakeBackend({ ...backend, start_practice: () => ({ cards: [], others: [] }) });
+  fakeBackend({ ...backend, start_practice: () => ({ cards: [], others: [], done: 0 }) });
   await practise();
   screen.getByText("None of this chat’s words are up for review.");
 });
@@ -141,7 +142,7 @@ test("a failure to find the words can be tried again", async () => {
     () => {
       throw "no internet";
     },
-    () => ({ cards, others: [] }),
+    () => ({ cards, others: [], done: 0 }),
   ];
   fakeBackend({ ...backend, start_practice: () => answers.shift()!() });
   const user = await practise();
@@ -155,7 +156,7 @@ test("a failure to find the words can be tried again", async () => {
 
 test("an answer has every reading, with its meanings one by one", async () => {
   const long = { ...word("长", "", ""), entries: [entry("cháng", "long", "length"), entry("zhǎng", "to grow")] };
-  fakeBackend({ ...backend, start_practice: () => ({ cards: [long], others: [] }) });
+  fakeBackend({ ...backend, start_practice: () => ({ cards: [long], others: [], done: 0 }) });
   const user = await practise();
   await user.click(button(show));
   screen.getByText("cháng");
@@ -164,9 +165,12 @@ test("an answer has every reading, with its meanings one by one", async () => {
   expect(meanings.slice(-3)).toEqual(["long", "length", "to grow"]);
 });
 
-test("a chat is practised once, and marked in the list", async () => {
+/** Keeps how far the first chat's practice has come, as the real one does. */
+function remembering() {
+  let left = [...cards];
   let practised = false;
-  const calls = fakeBackend({
+  let started = false;
+  return {
     ...backend,
     list_chats: () => [
       {
@@ -177,31 +181,89 @@ test("a chat is practised once, and marked in the list", async () => {
         ],
       },
     ],
+    open_chat: ({ id }: { id: string }) =>
+      chat(id, id === "旧的" && started ? { practice: practised ? "finished" : "started" } : {}),
     start_practice: () => {
-      practised = true;
-      return { cards, others: [] };
+      started = true;
+      return { cards: left, others: [], done: cards.length - left.length };
     },
-  });
-  const user = await practise();
-  button("旧的 practised");
+    grade_word: ({ word }: { word: string }) => {
+      left = left.filter((card) => card.simplified !== word);
+    },
+    finish_practice: () => {
+      practised = true;
+    },
+    search_words: () => [],
+  };
+}
 
-  // Even if it was left partway.
+test("practice goes on where it was after a look at another page", async () => {
+  fakeBackend(remembering());
+  const user = await practise();
+  await user.click(button(show));
+  await user.click(button("Good"));
+  await settle();
+  screen.getByText("2 of 2");
+
+  await user.click(button("Words"));
+  await settle();
+  await user.click(button("← Back"));
+  await settle();
+  screen.getByText("2 of 2");
+  screen.getByRole("heading", { name: "狗" });
+});
+
+test("practice can be left and continued, also after a restart", async () => {
+  const commands = remembering();
+  fakeBackend(commands);
+  const user = await practise();
+  await user.click(button(show));
+  await user.click(button("Again"));
+  await settle();
   await user.click(button("← Back to the story"));
-  const done = button("Practised") as HTMLButtonElement;
-  expect(done.disabled).toBe(true);
+  // Not done yet, so it isn't marked.
+  button("旧的");
+  button("Continue practice");
+
+  cleanup();
+  render(App);
+  await settle();
+  await user.click(button("旧的"));
+  await settle();
+  await user.click(button("Continue practice"));
+  await settle();
+  screen.getByText("2 of 2");
+  screen.getByRole("heading", { name: "狗" });
+});
+
+test("a chat is marked and closed for practice when it is finished", async () => {
+  const calls = fakeBackend(remembering());
+  const user = await practise();
+  for (const _ of cards) {
+    await user.click(button(show));
+    await user.click(button("Good"));
+    await settle();
+  }
+  screen.getByText("Done. You practised 2 words.");
+  button("旧的");
+
+  await user.click(button("Finish"));
+  await settle();
+  expect(calls("finish_practice")).toEqual([{ chat: "旧的" }]);
+  button("旧的 practised");
+  expect((button("Practised") as HTMLButtonElement).disabled).toBe(true);
   screen.getByRole("textbox", { name: "Your message" });
 
   await user.click(button("别的"));
   await settle();
   expect((button("Mark practice") as HTMLButtonElement).disabled).toBe(false);
-  await user.click(button("旧的 practised"));
-  await settle();
-  button("Practised");
-  expect(calls("start_practice")).toHaveLength(1);
 });
 
-test("a chat that was practised before can't be practised again", async () => {
-  fakeBackend({ ...backend, open_chat: ({ id }: { id: string }) => chat(id, { practised: true }) });
+test("a chat that was finished before can't be practised again", async () => {
+  fakeBackend({
+    ...backend,
+    open_chat: ({ id }: { id: string }) => chat(id, { practice: "finished" }),
+  });
   const user = userEvent.setup();
   render(App);
   await settle();
@@ -218,7 +280,7 @@ const others = [
 test("after the cards, words outside the vocabulary can be added", async () => {
   const calls = fakeBackend({
     ...backend,
-    start_practice: () => ({ cards: cards.slice(1), others }),
+    start_practice: () => ({ cards: cards.slice(1), others, done: 0 }),
     add_word: () => null,
   });
   const user = await practise();
@@ -234,6 +296,7 @@ test("after the cards, words outside the vocabulary can be added", async () => {
   await settle();
   await user.click(button("Added 就"));
   await user.click(button("Finish"));
+  await settle();
 
   // The other one was skipped, and nothing is said about it.
   expect(calls("add_word")).toEqual([{ word: "就" }]);
@@ -241,7 +304,7 @@ test("after the cards, words outside the vocabulary can be added", async () => {
 });
 
 test("without cards, the other words are there at once", async () => {
-  fakeBackend({ ...backend, start_practice: () => ({ cards: [], others }) });
+  fakeBackend({ ...backend, start_practice: () => ({ cards: [], others, done: 0 }) });
   await practise();
   screen.getByText("None of this chat’s words are up for review.");
   button("Add 大伟");
@@ -256,7 +319,7 @@ test("a word that can't be added can be tried again", async () => {
   ];
   fakeBackend({
     ...backend,
-    start_practice: () => ({ cards: [], others }),
+    start_practice: () => ({ cards: [], others, done: 0 }),
     add_word: () => answers.shift()!(),
   });
   const user = await practise();

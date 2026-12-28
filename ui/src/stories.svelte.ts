@@ -1,5 +1,6 @@
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import {
+  finishPractice,
   getStory,
   getStoryOptions,
   listChats,
@@ -27,7 +28,7 @@ export class LiveChat {
   messages = $state<Message[]>([]);
   /** Whether the last message has no reply yet. */
   unanswered = $state(false);
-  practised = $state(false);
+  practice = $state<Chat["practice"]>("new");
   waiting = $state(false);
   /** Why there is no reply, if it is known. */
   error = $state("");
@@ -37,14 +38,14 @@ export class LiveChat {
   scroll: number | undefined;
   #takingBack = false;
 
-  constructor({ id, title, text, dialect, messages, unanswered, practised }: Chat) {
+  constructor({ id, title, text, dialect, messages, unanswered, practice }: Chat) {
     this.id = id;
     this.title = title;
     this.text = text;
     this.dialect = dialect;
     this.messages = messages;
     this.unanswered = unanswered;
-    this.practised = practised;
+    this.practice = practice;
   }
 
   get canSend() {
@@ -162,12 +163,18 @@ export class Stories {
     }
   }
 
-  /** Finds what there is to practise in a chat, which marks it as practised. */
+  /** Finds what there is to practise in a chat, or what is left of it. */
   async startPractice(chat: LiveChat) {
     const practice = await startPractice(chat.id);
-    chat.practised = true;
-    this.list();
+    chat.practice = "started";
     return practice;
+  }
+
+  async finishPractice(chat: LiveChat) {
+    await finishPractice(chat.id);
+    chat.practice = "finished";
+    this.practising = undefined;
+    this.list();
   }
 
   async loadOptions() {

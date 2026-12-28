@@ -40,34 +40,28 @@ fn a_word_without_reviews_is_new() {
 }
 
 #[test]
-fn a_new_word_goes_through_short_steps() {
-    assert_eq!(after(&[(NOON, Again)]), (State::Learning, 60));
-    assert_eq!(after(&[(NOON, Hard)]), (State::Learning, 330));
-    assert_eq!(after(&[(NOON, Good)]), (State::Learning, 600));
-    assert_eq!(
-        schedule(&[(NOON, Good)]).due,
-        Some(time("2027-01-01T12:10"))
-    );
+fn again_leaves_a_word_up_for_review_and_any_other_grade_is_good_for_a_day() {
+    let forgotten = schedule(&[(NOON, Again)]);
+    assert_eq!(forgotten.state, State::Learning);
+    assert_eq!(forgotten.due, Some(time(NOON)));
+    assert_eq!(forgotten.last_review, Some(time(NOON)));
+    assert_eq!(after(&[(NOON, Again), (NOON, Again)]), (State::Learning, 0));
 
-    let later = "2027-01-01T12:15";
-    assert_eq!(
-        after(&[(NOON, Good), (later, Hard)]),
-        (State::Learning, 600)
-    );
-    assert_eq!(
-        after(&[(NOON, Good), (later, Again)]),
-        (State::Learning, 60)
-    );
-    let (state, wait) = after(&[(NOON, Good), (later, Good)]);
-    assert_eq!(state, State::Review);
-    assert!(wait >= DAY && wait.is_multiple_of(DAY));
+    for grade in [Hard, Good, Easy] {
+        // The same after "again" on the same day.
+        for reviews in [&[(NOON, grade)][..], &[(NOON, Again), (NOON, grade)]] {
+            let learned = schedule(reviews);
+            assert_eq!(learned.state, State::Review);
+            assert!(learned.due >= Some(time("2027-01-02T04:00")), "{grade:?}");
+        }
+    }
 }
 
 #[test]
-fn easy_skips_the_steps_and_waits_longest() {
+fn easy_waits_longest() {
     let (state, easy) = after(&[(NOON, Easy)]);
     assert_eq!(state, State::Review);
-    let (_, good) = after(&[(NOON, Good), (NOON, Good)]);
+    let (_, good) = after(&[(NOON, Good)]);
     assert!(easy > good);
     // About a week, where newer versions of FSRS would wait much longer.
     assert_eq!(easy, 8 * DAY);
@@ -82,13 +76,13 @@ fn a_forgotten_word_is_relearned() {
     let lapse = [&learned[..], &[("2027-03-10T12:00", Again)]].concat();
     let forgotten = schedule(&lapse);
     assert_eq!(forgotten.state, State::Relearning);
-    assert_eq!(forgotten.due, Some(time("2027-03-10T12:10")));
+    assert_eq!(forgotten.due, Some(time("2027-03-10T12:00")));
     assert_eq!(forgotten.last_grade, Some(Again));
     assert!(forgotten.stability < before.stability);
     assert!(forgotten.difficulty > before.difficulty);
 
     let hard = [&lapse[..], &[("2027-03-10T12:30", Hard)]].concat();
-    assert_eq!(after(&hard), (State::Relearning, 900));
+    assert_eq!(schedule(&hard).state, State::Review);
     let again = [&lapse[..], &[("2027-03-10T12:30", Good)]].concat();
     let relearned = schedule(&again);
     assert_eq!(relearned.state, State::Review);
@@ -161,17 +155,12 @@ fn settings_make_a_difference() {
         (schedule.state, schedule.interval.unwrap())
     };
     let default = ScheduleSettings::default;
-    let steps = |learning_steps| ScheduleSettings {
-        learning_steps,
-        ..default()
-    };
-    assert_eq!(with(steps(vec![60, 300])), (State::Learning, 300));
     let (state, relaxed) = with(ScheduleSettings {
         recall: 0.8,
-        ..steps(vec![])
+        ..default()
     });
     assert_eq!(state, State::Review);
-    assert!(relaxed > with(steps(vec![])).1);
+    assert!(relaxed > with(default()).1);
     // Parameters that make no sense are left aside.
     let broken = ScheduleSettings {
         parameters: vec![1.0; 5],

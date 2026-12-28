@@ -3,12 +3,14 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, Mutex};
 
-use chrono::{NaiveDate, TimeZone};
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::history::Chat;
-use crate::{Dialect, History, Message, Model, Provider, ProviderError, Story, StoryRequest};
+use crate::{
+    Dialect, History, Message, Model, Provider, ProviderError, SavedPractice, Story, StoryRequest,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SessionError {
@@ -43,8 +45,16 @@ pub struct OpenChat {
     /// Whether the last message has no reply. One may still be on its way, and then the message
     /// can't be taken back yet.
     pub unanswered: bool,
-    /// Whether its words have been practised.
-    pub practised: bool,
+    pub practice: ChatPractice,
+}
+
+/// How far the practising of a chat's words has come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatPractice {
+    New,
+    Started,
+    Finished,
 }
 
 impl From<&Chat> for OpenChat {
@@ -61,7 +71,11 @@ impl From<&Chat> for OpenChat {
             },
             messages: chat.messages().collect(),
             unanswered: chat.unanswered(),
-            practised: chat.practised.is_some(),
+            practice: match &chat.practice {
+                None => ChatPractice::New,
+                Some(_) if chat.practised() => ChatPractice::Finished,
+                Some(_) => ChatPractice::Started,
+            },
         }
     }
 }
@@ -78,7 +92,7 @@ pub struct Day {
 pub struct ListedChat {
     pub id: Uuid,
     pub title: String,
-    /// Whether its words have been practised.
+    /// Whether the practising of its words is finished.
     pub practised: bool,
 }
 
@@ -156,7 +170,7 @@ impl Session {
             let listed = ListedChat {
                 id: chat.id,
                 title: chat.story.title.clone(),
-                practised: chat.practised.is_some(),
+                practised: chat.practised(),
             };
             (chat.story.at, listed)
         };
@@ -275,12 +289,35 @@ impl Session {
         Ok(chat.words.clone())
     }
 
-    /// Remembers that the words of a chat have been practised. It can still be continued.
-    pub fn mark_practised(&self, chat: Uuid) -> Result<(), SessionError> {
+    /// The practising of a chat, if it was started before.
+    pub fn practice(&self, chat: Uuid) -> Result<Option<SavedPractice>, SessionError> {
+        let live = self.live(chat)?;
+        let chat = live.chat.lock().unwrap();
+        Ok(chat.practice.clone())
+    }
+
+    /// Remembers which words got a card, so that the practising can go on after an interruption.
+    pub fn start_practice(
+        &self,
+        chat: Uuid,
+        started: DateTime<Utc>,
+        cards: Vec<String>,
+    ) -> Result<(), SessionError> {
         let live = self.live(chat)?;
         let mut chat = live.chat.lock().unwrap();
-        chat.mark_practised();
+        chat.start_practice(started, cards);
         self.save(&chat);
+        Ok(())
+    }
+
+    /// Closes a chat for practice. It can still be continued.
+    pub fn finish_practice(&self, chat: Uuid) -> Result<(), SessionError> {
+        let live = self.live(chat)?;
+        let mut chat = live.chat.lock().unwrap();
+        if let Some(practice) = &mut chat.practice {
+            practice.finished.get_or_insert_with(Utc::now);
+            self.save(&chat);
+        }
         Ok(())
     }
 

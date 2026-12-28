@@ -598,23 +598,43 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
 }
 
 #[tokio::test]
-async fn a_practised_chat_stays_marked() {
+async fn a_chat_remembers_how_far_its_practice_has_come() {
     let setup = setup();
     let chat = setup.session.get_story(StoryOptions::default()).await;
     let chat = chat.unwrap();
-    assert!(!chat.practised);
-    setup.session.mark_practised(chat.id).unwrap();
-    let first = setup.saved()[0].practised.unwrap();
+    assert_eq!(chat.practice, ChatPractice::New);
+    let listed = |session: &Session| session.chats(&Utc).unwrap()[0].chats[0].practised;
+    // It hasn't been started.
+    setup.session.finish_practice(chat.id).unwrap();
+    assert!(!listed(&setup.session));
 
-    // Also after a restart, and when the chat goes on.
+    let started = Utc::now();
+    let words = vec!["猫".to_string(), "狗".to_string()];
+    setup
+        .session
+        .start_practice(chat.id, started, words.clone())
+        .unwrap();
+    assert!(!listed(&setup.session));
+
+    // After a restart, and when the chat goes on. Starting again changes nothing.
     let session = open_in(setup.folder.path(), &setup.script);
-    assert!(session.chats(&chrono::Utc).unwrap()[0].chats[0].practised);
-    assert!(session.open(chat.id).unwrap().practised);
+    let open = session.open(chat.id).unwrap();
+    assert_eq!(open.practice, ChatPractice::Started);
     session.send_message(chat.id, "你好".into()).await.unwrap();
-    session.mark_practised(chat.id).unwrap();
-    assert_eq!(setup.saved()[0].practised, Some(first));
+    session
+        .start_practice(chat.id, Utc::now(), Vec::new())
+        .unwrap();
+    let practice = session.practice(chat.id).unwrap().unwrap();
+    assert_eq!((practice.started, practice.cards), (started, words));
 
-    let unknown = session.mark_practised(Uuid::new_v4());
+    session.finish_practice(chat.id).unwrap();
+    assert!(listed(&session));
+    let session = open_in(setup.folder.path(), &setup.script);
+    assert!(listed(&session));
+    let open = session.open(chat.id).unwrap();
+    assert_eq!(open.practice, ChatPractice::Finished);
+
+    let unknown = session.finish_practice(Uuid::new_v4());
     assert!(matches!(unknown, Err(SessionError::UnknownChat)));
 }
 

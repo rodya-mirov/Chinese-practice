@@ -22,7 +22,7 @@ mod vocabulary;
 
 pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
-pub use history::History;
+pub use history::{History, SavedPractice};
 #[cfg(target_vendor = "apple")]
 pub use key::KeychainKeyStore;
 pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};
@@ -33,7 +33,7 @@ pub use openrouter::OpenRouterProvider;
 pub use options::{Dialect, SavedOptions, StoryOptions};
 pub use provider::{Message, Provider, ProviderError, Sender, Story, StoryRequest};
 pub use schedule::{Schedule, ScheduleSettings, Scheduler, State};
-pub use session::{Day, ListedChat, OpenChat, Session, SessionError};
+pub use session::{ChatPractice, Day, ListedChat, OpenChat, Session, SessionError};
 pub use spending::{
     Action, Bar, Context, Expense, Period, Series, SpendingError, SpendingLog, Split, Summary,
     Totals, summarize,

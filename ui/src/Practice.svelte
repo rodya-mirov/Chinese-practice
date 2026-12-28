@@ -20,9 +20,12 @@
   let others = $state.raw<OtherWord[]>([]);
   let error = $state("");
 
-  /** How many cards have been graded. */
+  /** How many cards were graded before an interruption. */
+  let before = $state(0);
+  /** How many of these cards have been graded. */
   let done = $state(0);
   const card = $derived(cards?.[done]);
+  const total = $derived(before + (cards?.length ?? 0));
   let answer = $state(false);
   let shownAt = 0;
   let saving = $state(false);
@@ -31,13 +34,23 @@
   async function load() {
     error = "";
     try {
-      ({ cards, others } = await stories.startPractice(chat));
+      ({ cards, others, done: before } = await stories.startPractice(chat));
       shownAt = performance.now();
     } catch (e) {
       error = String(e);
     }
   }
   load();
+
+  let finishError = $state("");
+
+  async function finish() {
+    try {
+      await stories.finishPractice(chat);
+    } catch (e) {
+      finishError = String(e);
+    }
+  }
 
   async function choose(grade: Grade) {
     if (!card || !answer || saving) return;
@@ -77,7 +90,7 @@
     <button onclick={onclose}>← Back to the story</button>
     <h1 lang="zh-Hans">{chat.title}</h1>
     {#if cards && card}
-      <span class="progress">{done + 1} of {cards.length}</span>
+      <span class="progress">{before + done + 1} of {total}</span>
     {/if}
   </header>
 
@@ -123,16 +136,19 @@
     {:else}
       <div class="end">
         <div role="status">
-          {#if cards.length === 0}
+          {#if total === 0}
             <p>None of this chat’s words are up for review.</p>
           {:else}
-            <p>Done. You practised {cards.length} {cards.length === 1 ? "word" : "words"}.</p>
+            <p>Done. You practised {total} {total === 1 ? "word" : "words"}.</p>
           {/if}
         </div>
         {#if others.length > 0}
           <NewWords words={others} />
         {/if}
-        <button class="primary" onclick={onclose}>Finish</button>
+        {#if finishError}
+          <p class="error" role="alert">Couldn’t finish: {finishError}</p>
+        {/if}
+        <button class="primary" onclick={finish}>Finish</button>
       </div>
     {/if}
   </div>

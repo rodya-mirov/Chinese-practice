@@ -11,8 +11,8 @@ export interface Chat {
   messages: Message[];
   /** Whether the last message has no reply. */
   unanswered: boolean;
-  /** Whether its words have been practised, which is only done once. */
-  practised: boolean;
+  /** How far the practising of its words has come, which is only done once. */
+  practice: "new" | "started" | "finished";
 }
 
 export interface Message {
@@ -186,10 +186,13 @@ export type OtherWord = Pick<Card, "simplified" | "entries">;
 
 /**
  * `cards` are the words of a chat that are up for review, each once. `others` are those that aren't
- * in the vocabulary. The chat counts as practised from then on.
+ * in the vocabulary. If this was interrupted before, it goes on from there, and `done` is how many
+ * cards were done.
  */
 export const startPractice = (chat: string) =>
-  invoke<{ cards: Card[]; others: OtherWord[] }>("start_practice", { chat });
+  invoke<{ cards: Card[]; others: OtherWord[]; done: number }>("start_practice", { chat });
+/** Closes the chat for practice. */
+export const finishPractice = (chat: string) => invoke("finish_practice", { chat });
 /** Adds a word to the vocabulary as a new one. */
 export const addWord = (word: string) => invoke("add_word", { word });
 

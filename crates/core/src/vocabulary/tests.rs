@@ -338,7 +338,7 @@ fn a_word_is_up_for_review_when_it_is_new_or_due() {
 }
 
 #[test]
-fn a_word_graded_again_is_up_for_review_on_the_same_day() {
+fn a_word_graded_again_stays_up_for_review() {
     let (_folder, vocabulary) = temporary();
     vocabulary.add_words(&[word("做")]).unwrap();
     // Added in the wrong order.
@@ -354,8 +354,8 @@ fn a_word_graded_again_is_up_for_review_on_the_same_day() {
         let now: DateTime<Utc> = now.parse().unwrap();
         vocabulary.schedule(&now).unwrap()[0].up
     };
-    assert!(!up("2027-01-20T12:01:00Z"));
-    assert!(up("2027-01-20T12:10:00Z"));
+    assert!(!up("2027-01-08T12:00:00Z"));
+    assert!(up("2027-01-20T12:00:00Z"));
 }
 
 #[test]
@@ -381,15 +381,13 @@ fn settings_are_read_from_the_file() {
     let (_folder, vocabulary) = temporary();
     let db = vocabulary.open().unwrap();
     db.execute_batch(
-        "UPDATE settings SET value = '[30]' WHERE name = 'learning_steps';
-         UPDATE settings SET value = '0.85' WHERE name = 'recall';
+        "UPDATE settings SET value = '0.85' WHERE name = 'recall';
          UPDATE settings SET value = '25' WHERE name = 'day_start';
          UPDATE settings SET value = 'soon' WHERE name = 'maximum_interval';
-         DELETE FROM settings WHERE name = 'relearning_steps';",
+         DELETE FROM settings WHERE name = 'parameters';",
     )
     .unwrap();
     let expected = ScheduleSettings {
-        learning_steps: vec![30],
         recall: 0.85,
         ..ScheduleSettings::default()
     };
@@ -516,7 +514,7 @@ fn grading_a_word_records_what_it_did() {
     let (_folder, vocabulary) = temporary();
     vocabulary.add_words(&[word("做")]).unwrap();
     for (at, grade) in [
-        ("2027-01-01T12:00:00Z", Grade::Good),
+        ("2027-01-01T12:00:00Z", Grade::Again),
         ("2027-01-01T12:20:00Z", Grade::Easy),
         ("2027-03-01T12:00:00Z", Grade::Again),
         ("2027-03-01T12:20:00Z", Grade::Good),
@@ -529,7 +527,7 @@ fn grading_a_word_records_what_it_did() {
     use ReviewKind::{Learning, Relearning};
     assert_eq!(kinds, [Learning, Learning, ReviewKind::Review, Relearning]);
     assert_eq!(reviews[0].interval_before, None);
-    assert_eq!(reviews[0].interval_after, Some(600));
+    assert_eq!(reviews[0].interval_after, Some(0));
     for pair in reviews.windows(2) {
         assert_eq!(pair[0].interval_after, pair[1].interval_before);
     }
