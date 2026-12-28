@@ -69,7 +69,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 - **An answer is saved as soon as it is given.** Stopping partway loses nothing, and practising the same chat again shows only what is up for review by then.
 - **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
 - **The words that aren't in the vocabulary come last**, in one list with their pinyin and meaning. "Add" saves a word at once, as a new one. Leaving the list skips the rest.
-- **An added word has all its readings**, as the words from Anki do: 长 is one word, "cháng / zhǎng". Surnames and mere variants are left out if the word means anything else. Words that the dictionary doesn't have aren't offered.
+- **An added word has all its readings**, as the words from Anki do: 长 is one word, "cháng / zhǎng". Surnames and mere variants are left out if the word means anything else. Places, peoples and dynasties are kept: 东北 is also "Northeast China". Words that the dictionary doesn't have aren't offered.
 - **It needs the language data**, for splitting the text, and waits for the download if it isn't there yet.
 
 `Study` in `core` finds the words, and `Vocabulary` records the grades, with the time taken up to a minute.
