@@ -30,84 +30,226 @@ fn names_say_when_the_chat_started() {
     assert_eq!(serde_json::from_str::<Chat>(&json).unwrap(), chat);
 }
 
-/// Changing the format would make the chats people already have unreadable.
+// The samples are never changed. See `saved/README.md`.
+const FIRST: &str = include_str!("../../saved/chat/format-1.json");
+const SECOND: &str = include_str!("../../saved/chat/format-2.json");
+const THIRD: &str = include_str!("../../saved/chat/format-3.json");
+const FOURTH_AT_FIRST: &str = include_str!("../../saved/chat/format-4-first.json");
+const FINISHED: &str = include_str!("../../saved/chat/format-4-finished.json");
+const INTERRUPTED: &str = include_str!("../../saved/chat/format-4-interrupted.json");
+
+fn read(json: &str) -> Chat {
+    serde_json::from_str(json).unwrap()
+}
+
+fn id(number: u128) -> Uuid {
+    Uuid::from_u128(0x00000000_0000_4000_8000_000000000000 + number)
+}
+
+fn sample_story() -> SavedStory {
+    SavedStory {
+        id: id(2),
+        at: "2026-12-26T14:40:17.250Z".parse().unwrap(),
+        model: "maker/model".into(),
+        title: "小猫".into(),
+        text: "我有一只小猫。".into(),
+        unknown: Unknown::new(),
+    }
+}
+
+fn sample_messages() -> Vec<SavedMessage> {
+    vec![
+        SavedMessage {
+            id: id(3),
+            at: "2026-12-26T14:41:00Z".parse().unwrap(),
+            sender: Sender::User,
+            model: None,
+            text: "你好".into(),
+            unknown: Unknown::new(),
+        },
+        SavedMessage {
+            id: id(4),
+            at: "2026-12-26T14:41:02Z".parse().unwrap(),
+            sender: Sender::App,
+            model: Some("maker/model".into()),
+            text: "Hello!".into(),
+            unknown: Unknown::new(),
+        },
+    ]
+}
+
+fn options(dialect: Dialect, review_words: usize) -> ChatOptions {
+    let options = StoryOptions {
+        dialect,
+        review_words,
+    };
+    options.into()
+}
+
+/// It has neither options nor words.
 #[test]
 fn reads_the_first_format() {
-    let json = r#"{
-        "format": 1,
-        "id": "00000000-0000-4000-8000-000000000001",
-        "story": {
-            "id": "00000000-0000-4000-8000-000000000002",
-            "at": "2026-12-26T14:40:17.250Z",
-            "model": "maker/model",
-            "title": "小猫",
-            "text": "我有一只小猫。"
-        },
-        "messages": [
-            {
-                "id": "00000000-0000-4000-8000-000000000003",
-                "at": "2026-12-26T14:41:00Z",
-                "sender": "user",
-                "text": "你好"
-            },
-            {
-                "id": "00000000-0000-4000-8000-000000000004",
-                "at": "2026-12-26T14:41:02Z",
-                "sender": "app",
-                "model": "maker/model",
-                "text": "Hello!"
-            }
-        ]
-    }"#;
-    let chat: Chat = serde_json::from_str(json).unwrap();
-    assert_eq!(chat.story.title, "小猫");
-    assert_eq!(chat.options.dialect, Dialect::Standard);
-    assert_eq!(chat.options.review_words, 0);
-    assert!(chat.words.is_empty());
-    assert!(chat.practice.is_none());
-    assert!(!chat.unanswered());
-    assert_eq!(chat.messages[1].model.as_deref(), Some("maker/model"));
+    let expected = Chat {
+        format: 1,
+        id: id(1),
+        options: options(Dialect::Standard, 0),
+        words: Vec::new(),
+        practice: None,
+        practised: None,
+        story: sample_story(),
+        messages: sample_messages(),
+        unknown: Unknown::new(),
+    };
+    assert_eq!(read(FIRST), expected);
 }
 
 /// It has options, but not how many words to practise.
 #[test]
 fn reads_the_second_format() {
-    let json = r#"{
-        "format": 2,
-        "id": "00000000-0000-4000-8000-000000000001",
-        "options": { "dialect": "dongbei" },
-        "story": {
-            "id": "00000000-0000-4000-8000-000000000002",
-            "at": "2026-12-26T14:40:17.250Z",
-            "model": "maker/model",
-            "title": "小猫",
-            "text": "我有一只小猫。"
-        },
-        "messages": []
-    }"#;
-    let chat: Chat = serde_json::from_str(json).unwrap();
-    assert_eq!(chat.options.dialect, Dialect::Dongbei);
-    assert!(chat.words.is_empty());
+    let expected = Chat {
+        format: 2,
+        id: id(1),
+        options: options(Dialect::Dongbei, 0),
+        words: Vec::new(),
+        practice: None,
+        practised: None,
+        story: sample_story(),
+        messages: Vec::new(),
+        unknown: Unknown::new(),
+    };
+    assert_eq!(read(SECOND), expected);
 }
 
 /// It has words to practise, but not whether they were practised.
 #[test]
 fn reads_the_third_format() {
-    let json = r#"{
-        "format": 3,
-        "id": "00000000-0000-4000-8000-000000000001",
-        "options": { "dialect": "standard", "review_words": 5 },
-        "words": ["猫"],
-        "story": {
-            "id": "00000000-0000-4000-8000-000000000002",
-            "at": "2026-12-26T14:40:17.250Z",
-            "model": "maker/model",
-            "title": "小猫",
-            "text": "我有一只小猫。"
-        },
-        "messages": []
-    }"#;
-    let chat: Chat = serde_json::from_str(json).unwrap();
-    assert_eq!(chat.words, ["猫"]);
-    assert_eq!(chat.practice, None);
+    let expected = Chat {
+        format: 3,
+        id: id(1),
+        options: options(Dialect::Standard, 5),
+        words: vec!["猫".into()],
+        practice: None,
+        practised: None,
+        story: sample_story(),
+        messages: Vec::new(),
+        unknown: Unknown::new(),
+    };
+    assert_eq!(read(THIRD), expected);
+}
+
+/// It was only used for a short time, and said when a chat was practised but not with which words.
+#[test]
+fn reads_the_first_version_of_the_fourth_format() {
+    let load = |json: &str| {
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::new(folder.path());
+        let path = history.path(&read(json));
+        files::save(&path, json).unwrap();
+        let chat = history.load(id(1)).unwrap().unwrap();
+        history.save(&chat).unwrap();
+        // The same after it was saved again.
+        assert_eq!(history.load(id(1)).unwrap().unwrap(), chat);
+        chat
+    };
+    let at = "2026-12-26T15:00:00Z".parse().unwrap();
+    let [(_, finished), _] = newest();
+    let expected = Chat {
+        practice: Some(SavedPractice {
+            started: at,
+            finished: Some(at),
+            ..SavedPractice::default()
+        }),
+        ..finished.clone()
+    };
+    let chat = load(FOURTH_AT_FIRST);
+    assert!(chat.practised());
+    assert_eq!(chat, expected);
+
+    // It looked unpractised for a while, so it can have been practised again.
+    let mut both: Value = serde_json::from_str(FINISHED).unwrap();
+    both["practised"] = "2026-12-26T15:00:00Z".into();
+    let chat = load(&both.to_string());
+    assert_eq!(
+        (chat.practice, chat.practised),
+        (finished.practice, Some(at))
+    );
+}
+
+/// The chats in the samples of the newest format.
+fn newest() -> [(&'static str, Chat); 2] {
+    let practice = SavedPractice {
+        started: "2026-12-26T15:00:00Z".parse().unwrap(),
+        cards: vec!["猫".into(), "有".into()],
+        finished: None,
+        unknown: Unknown::new(),
+    };
+    let interrupted = Chat {
+        format: 4,
+        id: id(1),
+        options: options(Dialect::Standard, 0),
+        words: Vec::new(),
+        practice: Some(practice.clone()),
+        practised: None,
+        story: sample_story(),
+        messages: Vec::new(),
+        unknown: Unknown::new(),
+    };
+    let finished = Chat {
+        options: options(Dialect::Dongbei, 5),
+        words: vec!["猫".into(), "狗".into()],
+        practice: Some(SavedPractice {
+            finished: Some("2026-12-26T15:05:00.500Z".parse().unwrap()),
+            ..practice
+        }),
+        messages: sample_messages(),
+        ..interrupted.clone()
+    };
+    [(FINISHED, finished), (INTERRUPTED, interrupted)]
+}
+
+#[test]
+fn reads_and_writes_the_newest_format() {
+    for (sample, chat) in newest() {
+        assert_eq!(chat.format, FORMAT, "a new format needs its own samples");
+        assert_eq!(read(sample), chat);
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::new(folder.path());
+        history.save(&chat).unwrap();
+        let saved = std::fs::read_to_string(history.path(&chat)).unwrap();
+        assert_eq!(saved, sample);
+    }
+}
+
+/// Such as those of a field that was renamed by mistake.
+#[test]
+fn keeps_fields_it_does_not_know() {
+    let mut json: Value = serde_json::from_str(FINISHED).unwrap();
+    json["mood"] = "calm".into();
+    for part in ["options", "practice", "story"] {
+        json[part]["mood"] = part.into();
+    }
+    json["messages"][0]["mood"] = serde_json::json!({ "level": [1, 2] });
+    let mut chat = read(&json.to_string());
+    let names = ["mood"; 5];
+    assert_eq!(chat.unknown_fields(), names);
+
+    let folder = tempfile::tempdir().unwrap();
+    let history = History::new(folder.path());
+    chat.add_user_message("再见".into());
+    history.save(&chat).unwrap();
+    let saved = std::fs::read_to_string(history.path(&chat)).unwrap();
+    let mut saved: Value = serde_json::from_str(&saved).unwrap();
+    assert_eq!(
+        saved["messages"].as_array_mut().unwrap().pop().unwrap()["text"],
+        "再见"
+    );
+    assert_eq!(saved, json);
+}
+
+#[test]
+fn every_dialect_is_in_a_sample() {
+    for dialect in Dialect::ALL {
+        let sampled = |(_, chat): &(&str, Chat)| chat.options.story.dialect == *dialect;
+        assert!(newest().iter().any(sampled), "{dialect:?}");
+    }
 }

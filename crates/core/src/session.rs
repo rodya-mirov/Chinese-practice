@@ -65,7 +65,7 @@ impl From<&Chat> for OpenChat {
                 title: chat.story.title.clone(),
                 text: chat.story.text.clone(),
             },
-            dialect: match chat.options.dialect {
+            dialect: match chat.options.story.dialect {
                 Dialect::Standard => None,
                 dialect => Some(dialect.name()),
             },
@@ -263,7 +263,7 @@ impl Session {
                 let reply = chat.messages.last().map(|reply| reply.text.clone());
                 return reply.ok_or(SessionError::NothingToAnswer);
             }
-            (chat.options.clone(), chat.conversation())
+            (chat.options.story.clone(), chat.conversation())
         };
         let model = self.model();
         let reply = self.provider.reply(model, &options, &conversation).await?;

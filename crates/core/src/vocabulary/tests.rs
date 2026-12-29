@@ -540,3 +540,153 @@ fn only_saved_words_can_be_graded() {
     let graded = vocabulary.grade("瞅", Grade::Good, 1_000, &Utc::now());
     assert!(graded.is_err());
 }
+
+// The samples are never changed. See `saved/README.md`.
+const SAMPLES: [&str; 2] = [
+    include_str!("../../saved/vocabulary/sample-1.sql"),
+    include_str!("../../saved/vocabulary/sample-2.sql"),
+];
+
+fn sample_id(number: u128) -> Uuid {
+    Uuid::from_u128(0x00000000_0000_4000_8000_000000000000 + number)
+}
+
+fn sample_words() -> [Word; 2] {
+    let word = |simplified: &str, traditional: &str, pinyin: &str, meaning: &str, ignored| Word {
+        simplified: simplified.into(),
+        traditional: traditional.into(),
+        pinyin: pinyin.into(),
+        meaning: meaning.into(),
+        ignored,
+    };
+    [
+        word("长", "長", "cháng / zhǎng", "long; to grow (zhǎng)", false),
+        word("猫", "貓", "māo", "cat", true),
+    ]
+}
+
+fn sample_reviews() -> Vec<Review> {
+    use Grade::*;
+    use ReviewKind::{Learning, Manual, Relearning};
+    let rows = [
+        (
+            "10:00:00",
+            Some(Again),
+            Learning,
+            None,
+            Some(60),
+            None,
+            Some(1500),
+        ),
+        (
+            "11:00:00",
+            Some(Hard),
+            ReviewKind::Review,
+            Some(60),
+            Some(86_400),
+            Some(2.5),
+            Some(2500),
+        ),
+        (
+            "12:00:00.250",
+            Some(Good),
+            Relearning,
+            Some(86_400),
+            Some(172_800),
+            None,
+            None,
+        ),
+        ("13:00:00", Some(Easy), Learning, None, None, None, None),
+        ("14:00:00", None, Manual, None, None, None, None),
+    ];
+    let reviews = (1..).zip(rows).map(|(number, row)| {
+        let (time, grade, kind, interval_before, interval_after, ease, took_ms) = row;
+        Review {
+            id: sample_id(number),
+            word: "长".into(),
+            at: format!("2026-12-26T{time}Z").parse().unwrap(),
+            grade,
+            kind,
+            interval_before,
+            interval_after,
+            ease,
+            took_ms,
+        }
+    });
+    reviews.collect()
+}
+
+fn sample_events() -> [WordEvent; 3] {
+    let event = |number, time: &str, message: Option<u128>, kind| WordEvent {
+        id: sample_id(number),
+        word: "囧".into(),
+        at: format!("2026-12-26T{time}Z").parse().unwrap(),
+        message: message.map(sample_id),
+        kind,
+    };
+    [
+        event(6, "10:00:00", Some(9), EventKind::Seen),
+        event(7, "11:00:00", Some(9), EventKind::Used),
+        event(8, "12:00:00", None, EventKind::LookedUp),
+    ]
+}
+
+#[test]
+fn reads_every_format() {
+    assert_eq!(
+        SAMPLES.len(),
+        MIGRATIONS.len(),
+        "a migration needs a sample"
+    );
+    for (number, sample) in (1..).zip(SAMPLES) {
+        let (_folder, vocabulary) = temporary();
+        database::samples::create(&vocabulary.path, MIGRATIONS, number, sample);
+        assert_eq!(vocabulary.words().unwrap(), sample_words());
+        assert_eq!(vocabulary.reviews("长").unwrap(), sample_reviews());
+        assert_eq!(vocabulary.events("囧").unwrap(), sample_events());
+        let settings = read_settings(&vocabulary.open().unwrap()).unwrap();
+        let expected = match number {
+            1 => ScheduleSettings::default(),
+            _ => ScheduleSettings {
+                recall: 0.8,
+                day_start: 5,
+                maximum_interval: 90,
+                parameters: vec![0.5, 1.5],
+            },
+        };
+        assert_eq!(settings, expected);
+    }
+}
+
+#[test]
+fn writes_the_newest_format() {
+    let (_folder, sample) = temporary();
+    let newest = SAMPLES.last().unwrap();
+    database::samples::create(&sample.path, MIGRATIONS, MIGRATIONS.len(), newest);
+    let (_folder, written) = temporary();
+    written.add_words(&sample_words()).unwrap();
+    for review in sample_reviews() {
+        written.add_review(&review).unwrap();
+    }
+    for event in sample_events() {
+        written.add_event(&event).unwrap();
+    }
+    for table in ["words", "reviews", "word_events"] {
+        let read = |vocabulary: &Vocabulary| database::samples::table(&vocabulary.path, table);
+        assert_eq!(read(&written), read(&sample));
+    }
+}
+
+#[test]
+fn every_stored_name_is_in_the_sample() {
+    let (reviews, events) = (sample_reviews(), sample_events());
+    for &grade in Grade::ALL {
+        assert!(reviews.iter().any(|r| r.grade == Some(grade)), "{grade:?}");
+    }
+    for &kind in ReviewKind::ALL {
+        assert!(reviews.iter().any(|r| r.kind == kind), "{kind:?}");
+    }
+    for &kind in EventKind::ALL {
+        assert!(events.iter().any(|e| e.kind == kind), "{kind:?}");
+    }
+}
