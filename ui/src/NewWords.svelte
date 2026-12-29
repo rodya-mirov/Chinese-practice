@@ -1,9 +1,10 @@
 <script lang="ts">
   import { SvelteMap } from "svelte/reactivity";
-  import { addWord, type OtherWord } from "./api";
+  import type { OtherWord } from "./api";
   import Readings from "./Readings.svelte";
 
-  let { words }: { words: OtherWord[] } = $props();
+  let { words, add: save }: { words: OtherWord[]; add: (word: string) => Promise<unknown> } =
+    $props();
 
   /** The words that were chosen, and whether each has been added yet or why it couldn't be. */
   const chosen = new SvelteMap<string, "adding" | "added" | { error: string }>();
@@ -20,7 +21,7 @@
     if (now === "adding" || now === "added") return;
     chosen.set(word, "adding");
     try {
-      await addWord(word);
+      await save(word);
       chosen.set(word, "added");
     } catch (error) {
       chosen.set(word, { error: String(error) });
@@ -30,7 +31,7 @@
 
 <section aria-labelledby="new-words">
   <h2 id="new-words">Not in your vocabulary</h2>
-  <p class="muted">Add the ones you want to learn. The rest are skipped.</p>
+  <p class="muted">Add the ones you want to learn, and practise them with the rest of the story.</p>
   <ul>
     {#each words as { simplified, entries } (simplified)}
       <li>

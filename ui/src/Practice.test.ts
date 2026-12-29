@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
-import type { Card } from "./api";
+import type { Card, Grade, OtherWord } from "./api";
 import App from "./App.svelte";
 import { chat, fakeBackend, later, settle } from "./testing/backend";
 
@@ -20,13 +20,35 @@ const word = (simplified: string, pinyin: string, meaning: string): Card => ({
 });
 
 const cards = [word("猫", "māo", "cat"), word("狗", "gǒu", "dog")];
-const backend = {
-  list_chats: () => [{ date: "2025-12-24", chats: ["旧的", "别的"].map((id) => ({ id, title: id, practised: false })) }],
-  open_chat: ({ id }: { id: string }) => chat(id),
-  start_practice: () => ({ cards, others: [], done: 0 }),
-  grade_word: () => null,
-  finish_practice: () => null,
-};
+/** Keeps a queue as the real one does, except that one pass finishes any word. */
+function drilling(cards: Card[], others: OtherWord[] = []) {
+  const words = cards.map((card) => card.simplified);
+  let reviews: { word: string; grade: Grade }[] = [];
+  const drill = () => {
+    const last = (word: string) => reviews.map((review) => review.word).lastIndexOf(word);
+    const unfinished = words.filter((word) => (reviews[last(word)]?.grade ?? "again") === "again");
+    const left = unfinished.sort((a, b) => last(a) - last(b));
+    return { left, done: words.length - left.length };
+  };
+  return {
+    list_chats: () => [{ date: "2025-12-24", chats: ["旧的", "别的"].map((id) => ({ id, title: id, practised: false })) }],
+    open_chat: ({ id }: { id: string }) => chat(id),
+    get_new_words: () => others,
+    start_practice: () => {
+      const { left, done } = drill();
+      return { cards: left.map((word) => cards.find((card) => card.simplified === word)), done };
+    },
+    grade_word: (review: { word: string; grade: Grade }) => {
+      reviews = [...reviews, review];
+      return { review: String(reviews.length), drill: drill() };
+    },
+    undo_grade: () => {
+      reviews = reviews.slice(0, -1);
+      return drill();
+    },
+    finish_practice: () => null,
+  };
+}
 
 const button = (name: string) => screen.getByRole("button", { name });
 const show = "Show pinyin and meaning";
@@ -43,11 +65,11 @@ async function practise() {
 }
 
 test("goes through the words one by one", async () => {
-  const calls = fakeBackend(backend);
+  const calls = fakeBackend(drilling(cards));
   const user = await practise();
   expect(calls("start_practice")).toEqual([{ chat: "旧的" }]);
   screen.getByRole("heading", { name: "猫" });
-  screen.getByText("1 of 2");
+  screen.getByText("0 of 2 done");
   expect(screen.queryByText("cat")).toBeNull();
   expect(screen.queryByRole("button", { name: "Good" })).toBeNull();
 
@@ -57,16 +79,28 @@ test("goes through the words one by one", async () => {
   await user.click(button("Again"));
   await settle();
 
-  // Each word comes once, also after "again".
   screen.getByRole("heading", { name: "狗" });
+  screen.getByText("0 of 2 done");
   expect(screen.queryByText("dog")).toBeNull();
   await user.click(button(show));
   await user.click(button("Easy"));
   await settle();
+
+  // The missed one comes back, also right after itself, until it is remembered.
+  for (const grade of ["Again", "Good"]) {
+    screen.getByRole("heading", { name: "猫" });
+    screen.getByText("1 of 2 done");
+    expect(screen.queryByText("cat")).toBeNull();
+    await user.click(button(show));
+    await user.click(button(grade));
+    await settle();
+  }
   screen.getByText("Done. You practised 2 words.");
   expect(calls("grade_word")).toMatchObject([
-    { word: "猫", grade: "again" },
+    { chat: "旧的", word: "猫", grade: "again" },
     { word: "狗", grade: "easy" },
+    { word: "猫", grade: "again" },
+    { word: "猫", grade: "good" },
   ]);
   const [{ tookMs }] = calls("grade_word") as { tookMs: number }[];
   expect(Number.isInteger(tookMs) && tookMs >= 0).toBe(true);
@@ -77,11 +111,11 @@ test("goes through the words one by one", async () => {
 
 test("an answer says how often the word was looked up", async () => {
   const lookedUp = [6, 1, 0].map((looked_up, n) => ({ ...word("猫狗鸟"[n], "pīn", ""), looked_up }));
-  const calls = fakeBackend({ ...backend, start_practice: () => ({ cards: lookedUp, others: [], done: 0 }) });
+  const calls = fakeBackend(drilling(lookedUp));
   const user = await practise();
   const reminder = () => screen.queryByText(/You looked this up/)?.textContent?.trim();
   const reminders = [];
-  for (const grade of ["Easy", "Again", "Good"]) {
+  for (const grade of ["Easy", "Hard", "Good"]) {
     // It would give away that the word was hard.
     expect(reminder()).toBeUndefined();
     await user.click(button(show));
@@ -98,11 +132,11 @@ test("an answer says how often the word was looked up", async () => {
     "You looked this up once during the story.",
     undefined,
   ]);
-  expect(calls("grade_word")).toMatchObject([{ grade: "easy" }, { grade: "again" }, { grade: "good" }]);
+  expect(calls("grade_word")).toMatchObject([{ grade: "easy" }, { grade: "hard" }, { grade: "good" }]);
 });
 
 test("works with the keyboard", async () => {
-  const calls = fakeBackend(backend);
+  const calls = fakeBackend(drilling(cards));
   const user = await practise();
   // A grade means nothing before the answer is shown.
   await user.keyboard("1");
@@ -119,7 +153,7 @@ test("works with the keyboard", async () => {
 });
 
 test("holding a key down doesn't go through the cards", async () => {
-  fakeBackend(backend);
+  fakeBackend(drilling(cards));
   await practise();
   const held = await fireEvent.keyDown(button(show), { key: "Enter", repeat: true });
   expect(held).toBe(false);
@@ -130,9 +164,9 @@ test("an answer that can't be saved can be given again", async () => {
     () => {
       throw "disk full";
     },
-    () => null,
+    () => ({ review: "1", drill: { left: ["狗"], done: 1 } }),
   ];
-  fakeBackend({ ...backend, grade_word: () => answers.shift()!() });
+  fakeBackend({ ...drilling(cards), grade_word: () => answers.shift()!() });
   const user = await practise();
   await user.click(button(show));
   await user.click(button("Good"));
@@ -148,18 +182,18 @@ test("an answer that can't be saved can be given again", async () => {
 
 test("two quick answers count once", async () => {
   const saved = later();
-  const calls = fakeBackend({ ...backend, grade_word: () => saved.promise });
+  const calls = fakeBackend({ ...drilling(cards), grade_word: () => saved.promise });
   const user = await practise();
   await user.click(button(show));
   await user.keyboard("33");
   expect(calls("grade_word")).toHaveLength(1);
-  saved.resolve(null);
+  saved.resolve({ review: "1", drill: { left: ["狗"], done: 1 } });
   await settle();
   screen.getByRole("heading", { name: "狗" });
 });
 
 test("a chat with nothing to practise says so", async () => {
-  fakeBackend({ ...backend, start_practice: () => ({ cards: [], others: [], done: 0 }) });
+  fakeBackend(drilling([]));
   const user = await practise();
   screen.getByText("None of this chat’s words are up for review.");
   // Later messages may still bring some.
@@ -172,9 +206,9 @@ test("a failure to find the words can be tried again", async () => {
     () => {
       throw "no internet";
     },
-    () => ({ cards, others: [], done: 0 }),
+    () => ({ cards, done: 0 }),
   ];
-  fakeBackend({ ...backend, start_practice: () => answers.shift()!() });
+  fakeBackend({ ...drilling(cards), start_practice: () => answers.shift()!() });
   const user = await practise();
   expect(screen.getByRole("alert").textContent).toContain("no internet");
   // Nothing has been practised yet.
@@ -186,7 +220,7 @@ test("a failure to find the words can be tried again", async () => {
 
 test("an answer has every reading, with its meanings one by one", async () => {
   const long = { ...word("长", "", ""), entries: [entry("cháng", "long", "length"), entry("zhǎng", "to grow")] };
-  fakeBackend({ ...backend, start_practice: () => ({ cards: [long], others: [], done: 0 }) });
+  fakeBackend(drilling([long]));
   const user = await practise();
   await user.click(button(show));
   screen.getByText("cháng");
@@ -197,11 +231,11 @@ test("an answer has every reading, with its meanings one by one", async () => {
 
 /** Keeps how far the first chat's practice has come, as the real one does. */
 function remembering() {
-  let left = [...cards];
+  const commands = drilling(cards);
   let practised = false;
   let started = false;
   return {
-    ...backend,
+    ...commands,
     list_chats: () => [
       {
         date: "2025-12-24",
@@ -215,10 +249,7 @@ function remembering() {
       chat(id, id === "旧的" && started ? { practice: practised ? "finished" : "started" } : {}),
     start_practice: () => {
       started = true;
-      return { cards: left, others: [], done: cards.length - left.length };
-    },
-    grade_word: ({ word }: { word: string }) => {
-      left = left.filter((card) => card.simplified !== word);
+      return commands.start_practice();
     },
     finish_practice: () => {
       practised = true;
@@ -233,13 +264,13 @@ test("practice goes on where it was after a look at another page", async () => {
   await user.click(button(show));
   await user.click(button("Good"));
   await settle();
-  screen.getByText("2 of 2");
+  screen.getByText("1 of 2 done");
 
   await user.click(button("Words"));
   await settle();
   await user.click(button("← Back"));
   await settle();
-  screen.getByText("2 of 2");
+  screen.getByText("1 of 2 done");
   screen.getByRole("heading", { name: "狗" });
 });
 
@@ -262,8 +293,13 @@ test("practice can be left and continued, also after a restart", async () => {
   await settle();
   await user.click(button("Continue practice"));
   await settle();
-  screen.getByText("2 of 2");
   screen.getByRole("heading", { name: "狗" });
+  await user.click(button(show));
+  await user.click(button("Good"));
+  await settle();
+  // The missed one wasn't forgotten, but what was graded before can't be undone any more.
+  screen.getByRole("heading", { name: "猫" });
+  screen.getByText("1 of 2 done");
 });
 
 test("a chat is marked and closed for practice when it is finished", async () => {
@@ -296,7 +332,7 @@ test("a chat is marked and closed for practice when it is finished", async () =>
 
 test("a chat that was finished before can't be practised again", async () => {
   fakeBackend({
-    ...backend,
+    ...drilling(cards),
     open_chat: ({ id }: { id: string }) => chat(id, { practice: "finished" }),
   });
   const user = userEvent.setup();
@@ -312,37 +348,126 @@ const others = [
   { simplified: "大伟", entries: [entry("Dà wěi", "David")] },
 ];
 
-test("after the cards, words outside the vocabulary can be added", async () => {
+test("words outside the vocabulary can be added before the cards", async () => {
+  const added: Card[] = [];
   const calls = fakeBackend({
-    ...backend,
-    start_practice: () => ({ cards: cards.slice(1), others, done: 0 }),
-    add_word: () => null,
+    ...drilling(cards, others),
+    add_word: () => {
+      added.push(word("就", "jiù", "then"));
+    },
+    start_practice: () => ({ cards: [cards[1], ...added], done: 0 }),
   });
   const user = await practise();
-  expect(screen.queryByText("Not in your vocabulary")).toBeNull();
-  await user.click(button(show));
-  await user.click(button("Good"));
-  await settle();
-
-  screen.getByText("Done. You practised 1 word.");
+  screen.getByText("Not in your vocabulary");
   screen.getByText("jiù");
   screen.getByText("just");
+  // Nothing is settled yet, so the chat can still go on and practice start afresh.
+  expect(calls("start_practice")).toEqual([]);
+  await user.keyboard("{Enter}");
+  expect(calls("start_practice")).toEqual([]);
   await user.click(button("Add 就"));
   await settle();
   await user.click(button("Added 就"));
-  await user.click(button("Finish"));
+  await user.click(button("Start drill"));
   await settle();
 
   // The other one was skipped, and nothing is said about it.
   expect(calls("add_word")).toEqual([{ word: "就" }]);
-  button("Practised");
+  expect(screen.queryByText("Not in your vocabulary")).toBeNull();
+  screen.getByText("0 of 2 done");
 });
 
-test("without cards, the other words are there at once", async () => {
-  fakeBackend({ ...backend, start_practice: () => ({ cards: [], others, done: 0 }) });
-  await practise();
-  screen.getByText("None of this chat’s words are up for review.");
+test("the drill waits for a word that is still being added", async () => {
+  const saved = later();
+  const calls = fakeBackend({ ...drilling(cards, others), add_word: () => saved.promise });
+  const user = await practise();
+  await user.click(button("Add 就"));
+  await user.click(button("Start drill"));
+  await settle();
+  expect(calls("start_practice")).toEqual([]);
+  saved.resolve(null);
+  await settle();
+  screen.getByRole("heading", { name: "猫" });
+});
+
+test("a drill that goes on doesn't offer new words", async () => {
+  const calls = fakeBackend({
+    ...drilling(cards, others),
+    open_chat: ({ id }: { id: string }) => chat(id, { practice: "started" }),
+  });
+  const user = userEvent.setup();
+  render(App);
+  await settle();
+  await user.click(button("旧的"));
+  await settle();
+  await user.click(button("Continue practice"));
+  await settle();
+  screen.getByRole("heading", { name: "猫" });
+  expect(calls("get_new_words")).toEqual([]);
+});
+
+test("without cards, new words can still be looked through", async () => {
+  fakeBackend(drilling([], others));
+  const user = await practise();
   button("Add 大伟");
+  await user.click(button("Start drill"));
+  await settle();
+  screen.getByText("None of this chat’s words are up for review.");
+});
+
+test("grades can be undone one by one, also at the end", async () => {
+  const calls = fakeBackend(drilling(cards));
+  const user = await practise();
+  const undo = () => button("Undo") as HTMLButtonElement;
+  expect(undo().disabled).toBe(true);
+  for (const _ of cards) {
+    await user.click(button(show));
+    await user.click(button("Good"));
+    await settle();
+  }
+  screen.getByText("Done. You practised 2 words.");
+
+  await user.click(undo());
+  await settle();
+  // With the answer, so that another grade can be given at once.
+  screen.getByRole("heading", { name: "狗" });
+  screen.getByText("dog");
+  screen.getByText("1 of 2 done");
+  await user.keyboard("{Meta>}z{/Meta}");
+  await settle();
+  screen.getByRole("heading", { name: "猫" });
+  screen.getByText("0 of 2 done");
+  expect(undo().disabled).toBe(true);
+  await user.keyboard("{Meta>}z{/Meta}");
+  await settle();
+  expect(calls("undo_grade")).toEqual([
+    { chat: "旧的", review: "2" },
+    { chat: "旧的", review: "1" },
+  ]);
+
+  await user.keyboard("1");
+  await settle();
+  screen.getByRole("heading", { name: "狗" });
+  // The time is that of the first answer, not of changing it.
+  const grades = calls("grade_word") as { word: string; grade: Grade; tookMs: number }[];
+  expect(grades.at(-1)).toMatchObject({ word: "猫", grade: "again", tookMs: grades[0].tookMs });
+});
+
+test("a grade that can't be undone says so", async () => {
+  fakeBackend({
+    ...drilling(cards),
+    undo_grade: () => {
+      throw "disk full";
+    },
+  });
+  const user = await practise();
+  await user.click(button(show));
+  await user.click(button("Good"));
+  await settle();
+  await user.click(button("Undo"));
+  await settle();
+  expect(screen.getByRole("alert").textContent).toContain("disk full");
+  screen.getByRole("heading", { name: "狗" });
 });
 
 test("a word that can't be added can be tried again", async () => {
@@ -353,8 +478,7 @@ test("a word that can't be added can be tried again", async () => {
     () => null,
   ];
   fakeBackend({
-    ...backend,
-    start_practice: () => ({ cards: [], others, done: 0 }),
+    ...drilling([], others),
     add_word: () => answers.shift()!(),
   });
   const user = await practise();

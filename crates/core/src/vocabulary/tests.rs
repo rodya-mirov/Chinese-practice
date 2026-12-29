@@ -560,6 +560,49 @@ fn grading_a_word_records_what_it_did() {
 }
 
 #[test]
+fn an_undone_review_stays_in_the_log_but_counts_for_nothing() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary.add_words(&[word("猫"), word("狗")]).unwrap();
+    let time = |at: &str| at.parse::<DateTime<Utc>>().unwrap();
+    let first = time("2027-01-01T12:00:00Z");
+    vocabulary.grade("猫", Grade::Good, 0, &first).unwrap();
+    let now = time("2027-01-20T12:00:00Z");
+    let practice = SavedPractice {
+        started: now,
+        cards: vec!["猫".into(), "狗".into()],
+        ..SavedPractice::default()
+    };
+    let state = || {
+        let schedule = vocabulary.schedule(&now).unwrap();
+        let reviews = vocabulary.reviews("猫").unwrap();
+        (schedule, reviews, vocabulary.drill(&practice).unwrap())
+    };
+    let steps = [
+        ("猫", Grade::Again),
+        ("狗", Grade::Good),
+        ("猫", Grade::Hard),
+    ];
+    for (minute, (word, grade)) in (1..).zip(steps) {
+        let before = state();
+        // The card that is graded is always the first one.
+        assert_eq!(before.2.left[0], word);
+        let at = now + chrono::TimeDelta::minutes(minute);
+        let review = vocabulary.grade(word, grade, 0, &at).unwrap();
+        assert_ne!(state(), before);
+        vocabulary.undo(review).unwrap();
+        assert_eq!(state(), before);
+        // Undoing it again changes nothing.
+        vocabulary.undo(review).unwrap();
+        vocabulary.grade(word, grade, 0, &at).unwrap();
+    }
+    let drill = vocabulary.drill(&practice).unwrap();
+    assert_eq!((drill.left, drill.done), (vec!["狗".to_string()], 1));
+    // One from before, and three that were given twice.
+    let (_, rows) = database::samples::table(&vocabulary.path, "reviews");
+    assert_eq!(rows.len(), 7);
+}
+
+#[test]
 fn only_saved_words_can_be_graded() {
     let (_folder, vocabulary) = temporary();
     let graded = vocabulary.grade("瞅", Grade::Good, 1_000, &Utc::now());
@@ -567,9 +610,10 @@ fn only_saved_words_can_be_graded() {
 }
 
 // The samples are never changed. See `saved/README.md`.
-const SAMPLES: [&str; 2] = [
+const SAMPLES: [&str; 3] = [
     include_str!("../../saved/vocabulary/sample-1.sql"),
     include_str!("../../saved/vocabulary/sample-2.sql"),
+    include_str!("../../saved/vocabulary/sample-3.sql"),
 ];
 
 fn sample_id(number: u128) -> Uuid {
@@ -641,6 +685,22 @@ fn sample_reviews() -> Vec<Review> {
     reviews.collect()
 }
 
+/// Only in the third format, and it is never among a word's reviews.
+fn sample_undone() -> (Review, DateTime<Utc>) {
+    let review = Review {
+        id: sample_id(0x10),
+        word: "长".into(),
+        at: "2026-12-26T15:00:00Z".parse().unwrap(),
+        grade: Some(Grade::Again),
+        kind: ReviewKind::Review,
+        interval_before: Some(172_800),
+        interval_after: Some(0),
+        ease: None,
+        took_ms: Some(3500),
+    };
+    (review, "2026-12-26T15:00:05Z".parse().unwrap())
+}
+
 fn sample_events() -> [WordEvent; 3] {
     let event = |number, time: &str, message: Option<u128>, kind| WordEvent {
         id: sample_id(number),
@@ -693,10 +753,13 @@ fn writes_the_newest_format() {
     for review in sample_reviews() {
         written.add_review(&review).unwrap();
     }
+    let (undone, at) = sample_undone();
+    written.add_review(&undone).unwrap();
+    written.add_undone(undone.id, at).unwrap();
     for event in sample_events() {
         written.add_event(&event).unwrap();
     }
-    for table in ["words", "reviews", "word_events"] {
+    for table in ["words", "reviews", "undone_reviews", "word_events"] {
         let read = |vocabulary: &Vocabulary| database::samples::table(&vocabulary.path, table);
         assert_eq!(read(&written), read(&sample));
     }

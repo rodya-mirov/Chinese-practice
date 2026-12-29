@@ -1,5 +1,14 @@
 <script lang="ts">
-  import { gradeWord, type Card, type Grade, type OtherWord } from "./api";
+  import {
+    addWord,
+    getNewWords,
+    gradeWord,
+    undoGrade,
+    type Card,
+    type Drill,
+    type Grade,
+    type OtherWord,
+  } from "./api";
   import NewWords from "./NewWords.svelte";
   import Readings from "./Readings.svelte";
   import type { LiveChat, Stories } from "./stories.svelte";
@@ -14,33 +23,64 @@
     { grade: "easy", name: "Easy" },
   ];
 
-  /** Undefined until they have been found. */
-  let cards = $state.raw<Card[]>();
-  /** Words of the chat that aren't in the vocabulary. */
+  /** Words of the chat that aren't in the vocabulary. They are offered before the cards. */
   let others = $state.raw<OtherWord[]>([]);
+  /** By their words. Undefined until the drill starts. */
+  let cards = $state.raw<Map<string, Card>>();
+  let drill = $state.raw<Drill>({ left: [], done: 0 });
+  let loading = $state(false);
   let error = $state("");
 
-  /** How many cards were graded before an interruption. */
-  let before = $state(0);
-  /** How many of these cards have been graded. */
-  let done = $state(0);
-  const card = $derived(cards?.[done]);
-  const total = $derived(before + (cards?.length ?? 0));
+  const card = $derived(cards?.get(drill.left[0]));
+  const total = $derived(drill.done + drill.left.length);
+  /** Counts the cards shown, because the same one can come twice in a row. */
+  let turn = $state(0);
   let answer = $state(false);
   let shownAt = 0;
+  /** How long the user thought before a grade that was undone, which the next one replaces. */
+  let thought: number | undefined;
   let saving = $state(false);
   let gradeError = $state("");
+  /** The grades that can be undone, oldest first. */
+  let given = $state.raw<{ word: string; review: string; tookMs: number }[]>([]);
 
-  async function load() {
+  async function load(find: () => Promise<void>) {
+    if (loading) return;
+    loading = true;
     error = "";
     try {
-      ({ cards, others, done: before } = await stories.startPractice(chat));
-      shownAt = performance.now();
+      await find();
     } catch (e) {
       error = String(e);
+    } finally {
+      loading = false;
     }
   }
-  load();
+
+  /** Words that are still being added. */
+  const adding = new Set<Promise<unknown>>();
+
+  function add(word: string) {
+    const added = addWord(word);
+    adding.add(added);
+    return added.finally(() => adding.delete(added));
+  }
+
+  async function start() {
+    // They should get a card too.
+    await Promise.allSettled(adding);
+    const practice = await stories.startPractice(chat);
+    drill = { left: practice.cards.map((card) => card.simplified), done: practice.done };
+    cards = new Map(practice.cards.map((card) => [card.simplified, card]));
+    shownAt = performance.now();
+  }
+
+  async function open() {
+    // Once the cards are settled, new words can't join them.
+    if (chat.practice === "new") others = await getNewWords(chat.id);
+    if (others.length === 0) await start();
+  }
+  load(open);
 
   let finishError = $state("");
 
@@ -52,17 +92,43 @@
     }
   }
 
+  function show(next: Drill, withAnswer: boolean) {
+    drill = next;
+    answer = withAnswer;
+    turn += 1;
+    gradeError = "";
+    shownAt = performance.now();
+  }
+
   async function choose(grade: Grade) {
     if (!card || !answer || saving) return;
     saving = true;
+    const word = card.simplified;
+    const tookMs = thought ?? Math.round(performance.now() - shownAt);
     try {
-      await gradeWord(card.simplified, grade, Math.round(performance.now() - shownAt));
-      done += 1;
-      answer = false;
-      gradeError = "";
-      shownAt = performance.now();
+      const { review, drill: next } = await gradeWord(chat.id, word, grade, tookMs);
+      given = [...given, { word, review, tookMs }];
+      thought = undefined;
+      show(next, false);
     } catch (e) {
-      gradeError = String(e);
+      gradeError = `Couldn’t save the answer: ${e}`;
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function undo() {
+    const last = given.at(-1);
+    if (!last || saving) return;
+    saving = true;
+    try {
+      const next = await undoGrade(chat.id, last.review);
+      given = given.slice(0, -1);
+      const same = next.left[0] === last.word;
+      thought = same ? last.tookMs : undefined;
+      show(next, same);
+    } catch (e) {
+      gradeError = `Couldn’t undo the last grade: ${e}`;
     } finally {
       saving = false;
     }
@@ -74,7 +140,13 @@
       if (event.key === "Enter" || event.key === " ") event.preventDefault();
       return;
     }
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const command = event.metaKey || event.ctrlKey;
+    if (command && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      undo();
+      return;
+    }
+    if (command || event.altKey) return;
     const chosen = grades[Number(event.key) - 1];
     if (chosen) choose(chosen.grade);
   }
@@ -89,8 +161,9 @@
   <header>
     <button onclick={onclose}>← Back to the story</button>
     <h1 lang="zh-Hans">{chat.title}</h1>
-    {#if cards && card}
-      <span class="progress">{before + done + 1} of {total}</span>
+    {#if cards && total > 0}
+      <span class="progress">{drill.done} of {total} done</span>
+      <button disabled={given.length === 0} title="Undo the last grade (⌘Z)" onclick={undo}>Undo</button>
     {/if}
   </header>
 
@@ -98,12 +171,20 @@
     {#if error}
       <div class="error" role="alert">
         <p>Couldn’t find the words to practise: {error}</p>
-        <button onclick={load}>Try again</button>
+        <button onclick={() => load(others.length > 0 ? start : open)}>Try again</button>
+      </div>
+    {:else if !cards && others.length > 0}
+      <!-- As below: nothing should be chosen by a stray Return. -->
+      <div class="end" tabindex="-1" {@attach focus}>
+        <NewWords words={others} {add} />
+        <div class="bottom">
+          <button class="primary" aria-disabled={loading} onclick={() => load(start)}>Start drill</button>
+        </div>
       </div>
     {:else if !cards}
       <p class="muted" role="status">Finding the words to practise…</p>
     {:else if card}
-      {#key done}
+      {#key turn}
         <section class="card" aria-label="Flashcard">
           <h2 lang="zh-Hans">{card.simplified}</h2>
           {#if answer}
@@ -117,7 +198,7 @@
             </div>
             <div class="bottom">
               {#if gradeError}
-                <p class="error" role="alert">Couldn’t save the answer: {gradeError}</p>
+                <p class="error" role="alert">{gradeError}</p>
               {/if}
               <div class="grades" role="group" aria-label="How well did you remember it?">
                 {#each grades as { grade, name }, place (grade)}
@@ -132,6 +213,9 @@
               </div>
             </div>
           {:else}
+            {#if gradeError}
+              <p class="error" role="alert">{gradeError}</p>
+            {/if}
             <button class="primary" onclick={() => (answer = true)} {@attach focus}>
               Show pinyin and meaning
             </button>
@@ -148,8 +232,8 @@
             <p>Done. You practised {total} {total === 1 ? "word" : "words"}.</p>
           {/if}
         </div>
-        {#if others.length > 0}
-          <NewWords words={others} />
+        {#if gradeError}
+          <p class="error" role="alert">{gradeError}</p>
         {/if}
         {#if finishError}
           <p class="error" role="alert">Couldn’t finish: {finishError}</p>
@@ -246,8 +330,9 @@
     font-weight: 600;
   }
 
-  /* Some words have a long answer, and the grades stay in reach below it. */
+  /* A long answer or list of words scrolls, and the buttons stay in reach below it. */
   .bottom {
+    text-align: center;
     position: sticky;
     bottom: -1.5rem;
     width: 100%;
