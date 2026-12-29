@@ -179,14 +179,17 @@ export const ignoreWords = (words: string[], ignored: boolean) =>
 /** When a word was looked up, newest first. */
 export const getLookups = (word: string) => invoke<string[]>("get_lookups", { word });
 
-/** A word that is up for review, with the same entries as in study mode. */
-export type Card = SavedWord & { entries: Entry[] };
+/**
+ * A word to practise. `entries` are the same as in study mode, and `looked_up` is how often it was
+ * looked up in the chat.
+ */
+export type Card = SavedWord & { entries: Entry[]; looked_up: number };
 /** A word that isn't in the vocabulary. */
 export type OtherWord = Pick<Card, "simplified" | "entries">;
 
 /**
- * `cards` are the words of a chat that are up for review, each once. `others` are those that aren't
- * in the vocabulary. If this was interrupted before, it goes on from there, and `done` is how many
+ * `cards` are the words of a chat that are up for review or were looked up in it, each once. `others`
+ * are those that aren't in the vocabulary. If this was interrupted before, it goes on from there, and `done` is how many
  * cards were done.
  */
 export const startPractice = (chat: string) =>

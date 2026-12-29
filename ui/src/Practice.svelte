@@ -108,6 +108,11 @@
           <h2 lang="zh-Hans">{card.simplified}</h2>
           {#if answer}
             <div class="answer" aria-live="polite">
+              {#if card.looked_up > 0}
+                <p class="looked-up">
+                  You looked this up {card.looked_up === 1 ? "once" : `${card.looked_up} times`} during the story.
+                </p>
+              {/if}
               <Readings entries={card.entries} />
             </div>
             <div class="bottom">
@@ -233,6 +238,12 @@
     margin: -0.5rem 0 0.75rem;
     text-align: left;
     --pinyin-size: 1.5rem;
+  }
+
+  /* Above the pinyin and as dark as the word, so that it isn't missed when going through quickly. */
+  .looked-up {
+    margin-bottom: 0.75rem;
+    font-weight: 600;
   }
 
   /* Some words have a long answer, and the grades stay in reach below it. */

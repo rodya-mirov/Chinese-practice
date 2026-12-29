@@ -31,7 +31,7 @@ This is the target for milestone 4. How words are chosen and practised is under 
 1. **Pick review words.** Choose a few words from the database that are [up for review](#practising-words).
 2. **Pick a premise.** Rust draws a genre, setting and situation at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
 3. **Generate.** The prompt stays simple: write at roughly this HSK level, with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
-4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Every word that is up for review can be practised afterwards, not only the chosen ones.
+4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Every word that is up for review or was looked up can be practised afterwards, not only the chosen ones.
 
 An unfamiliar word is not an error, and a story is never rewritten or refused because of one. This matters most for 东北话, whose words are mostly not in the database.
 
@@ -51,12 +51,14 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 | Word | What happens |
 |---|---|
-| In the database, not up for review | Nothing. It comes up in a later story, once it is due |
-| In the database, up for review | A card shows the word, then its pinyin and meaning, and the user grades it again, hard, good or easy |
+| In the database, not up for review and not looked up | Nothing. It comes up in a later story, once it is due |
+| In the database, up for review or looked up in this chat | A card shows the word, then its pinyin and meaning, and the user grades it again, hard, good or easy |
 | Not in the database | After the cards, it can be added as a new word, or skipped. A skipped word is offered again after the next story that has it |
 
 - **Only a graded card changes a word's schedule.** Seeing, using or looking up a word doesn't.
-- **A review word gets a card even if it is only inside a longer word**, such as 雪 in 下雪. Otherwise it could be asked for in story after story without ever being practised. The longer word is still a word of its own. Words that the story wasn't asked for only count on their own.
+- **A word that was looked up gets a card, even if it isn't due.** Decided on 2026-12-28, after looking words up had made no difference at first. It often means that the word was forgotten, but it can also be curiosity. So the card says how often it was looked up, once the answer is shown and above the pinyin where it is noticed, and the user still chooses the grade. Ignored words get no card, and words outside the vocabulary are only in the list after the cards.
+- **What counts is a lookup in the same chat**: a word that was clicked in study mode, in the story or any message. The characters listed below a longer word don't count, and neither do other chats or the words page. The counts come from the [log of lookups](#data).
+- **A review word gets a card even if it is only inside a longer word**, such as 雪 in 下雪. Otherwise it could be asked for in story after story without ever being practised. The same goes for a word that was looked up, because the text may have been split differently then. The longer word is still a word of its own. Other words only count on their own.
 - **Each word is shown once per session.** Unlike in Anki, "again" doesn't bring the card back until the user gets it right. The word stays up for review, and a later story can pick it up.
 - **Grades may run high**, because the word was just read in context. That is accepted.
 - **Rare words may pile up**, because they mostly appear only when they are chosen. Whether that needs an answer will show once the app has been used for a while.
@@ -65,9 +67,9 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 "Mark practice", below the box for typing, replaces the chat with its flashcards until they are finished or the user goes back to the story.
 
-- **Due words come before new ones**, and otherwise they are in the order of the chat, so that stopping early skips the least.
+- **Due words come first, then those that were only looked up, then new ones.** Otherwise they are in the order of the chat. That way, stopping early skips the least.
 - **An answer is saved as soon as it is given.** Stopping partway keeps the answers so far.
-- **Practice can be interrupted**, by looking at another page, going back to the story or quitting the app. The button then says "Continue practice", and goes on with the next card and the same count. The words are settled when it starts, so later messages add no cards, and each one graded since then is done, also with "again". If no word is up for review, it hasn't started and can be tried again later. To know this, the chat keeps when it started and which words got a card.
+- **Practice can be interrupted**, by looking at another page, going back to the story or quitting the app. The button then says "Continue practice", and goes on with the next card and the same count. The words are settled when it starts, so later messages and lookups add no cards, and each one graded since then is done, also with "again". If there are no cards, it hasn't started and can be tried again later. To know this, the chat keeps when it started and which words got a card.
 - **A chat is practised once.** "Finish", after the last card and the list of other words, closes it: the button is disabled and the chat has a check mark in the sidebar, so that the ones still to do stand out. The conversation can go on, but its words are no longer collected.
 - **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list after the cards and the [words page](#the-words-page) do the same.
 - **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
@@ -114,7 +116,7 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 
 **No word is ever finished.** There is no `known` status that takes a word out of practice, because even a well-known word is forgotten if it is never used. A strong word only comes up less often, and still every six months or so. What matters is when a word is due next.
 
-**Looking a word up is logged from milestone 3 on**, before anything uses it, because it can't be recovered later. Words seen aren't logged, because nothing uses them, and they can be filled in from the [history](#history) later. Neither one changes a word's strength.
+**Looking a word up is logged** with the story or message it was in, so that the [flashcards](#practising-words) can include it. Words seen aren't logged, because nothing uses them, and they can be filled in from the [history](#history) later. Neither one changes a word's strength.
 
 **Seeing a word is not evidence that you know it.** The log has separate kinds for `seen`, `used` and `looked_up` for that reason, though only `looked_up` is written so far. If exposure alone kept a word fresh, the app would report healthy vocabulary while you skimmed past words you had forgotten.
 

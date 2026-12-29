@@ -236,6 +236,31 @@ fn logs_each_lookup_with_its_time_and_message() {
 }
 
 #[test]
+fn counts_the_lookups_of_some_messages() {
+    let (_folder, vocabulary) = temporary();
+    let [story, message, elsewhere] = [0; 3].map(|_| Uuid::new_v4());
+    for place in [
+        Some(story),
+        Some(message),
+        Some(message),
+        Some(elsewhere),
+        None,
+    ] {
+        vocabulary.log_lookup("瞅".into(), place);
+    }
+    vocabulary.log_lookup("做".into(), Some(elsewhere));
+    vocabulary
+        .add_event(&WordEvent {
+            message: Some(story),
+            ..event("做", "2026-12-26T10:00:00Z", EventKind::Seen)
+        })
+        .unwrap();
+    let lookups = vocabulary.lookups_in(&[story, message]).unwrap();
+    assert_eq!(lookups.into_iter().collect::<Vec<_>>(), [("瞅".into(), 3)]);
+    assert!(vocabulary.lookups_in(&[]).unwrap().is_empty());
+}
+
+#[test]
 fn a_lookup_that_cannot_be_logged_is_let_go() {
     let folder = tempfile::tempdir().unwrap();
     // A folder can't be opened as a file.
