@@ -61,6 +61,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 - **A review word gets a card even if it is only inside a longer word**, such as 雪 in 下雪. Otherwise it could be asked for in story after story without ever being practised. The same goes for a word that was looked up, because the text may have been split differently then. The longer word is still a word of its own. Other words only count on their own.
 - **A missed word comes back until it is remembered**, as in Anki. At first each word was shown only once, but that is a poor way to learn it. [The drill](#the-drill) has the rules.
 - **Grades may run high**, because the word was just read in context. That is accepted.
+- **New words wait while enough others are due**, because a story asks for those first. That is intended, decided on 2026-12-29: words already begun should be learned before new ones are taken on. Stories also bring in many more words than they are asked for. It can be looked at again if they become too easy or have too little to learn.
 - **Rare words may pile up**, because they mostly appear only when they are chosen. Whether that needs an answer will show once the app has been used for a while.
 
 ### The flashcards
