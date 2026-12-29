@@ -226,6 +226,8 @@
   }
 
   .scroller {
+    /* Holds the hidden labels of the messages, which would otherwise make the page itself scroll. */
+    position: relative;
     min-height: 0;
     overflow-y: auto;
     /* Underlining replaces the text, which makes WebKit lose its place and jump. */
