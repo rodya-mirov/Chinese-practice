@@ -232,8 +232,9 @@ export interface Backup {
   words: number | null;
 }
 
-/** The backups of the vocabulary, newest first. `words` is how many words there are now. */
-export const getBackups = () => invoke<{ words: number; backups: Backup[] }>("get_backups");
+/** The backups of the vocabulary, newest first. `words` is how many words there are now, or null if
+    they can't be read. */
+export const getBackups = () => invoke<{ words: number | null; backups: Backup[] }>("get_backups");
 export const backUp = () => invoke("back_up");
 /** Makes the vocabulary as it was in a backup. What was there is backed up first. */
 export const restoreBackup = (name: string) => invoke("restore_backup", { name });

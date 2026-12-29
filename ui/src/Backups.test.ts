@@ -14,7 +14,7 @@ const backup = (name: string, words: number | null, reason: Backup["reason"] = "
 });
 
 let backups: Backup[];
-let words: number;
+let words: number | null;
 beforeEach(() => {
   backups = [backup("02", 1), backup("01", null)];
   words = 1500;
@@ -90,6 +90,22 @@ test("a backup that can't be read can't be restored", async () => {
   await openPage();
   expect(rows()[1].textContent).toContain("Can’t be read");
   expect(within(rows()[1]).queryByRole("button")).toBeNull();
+});
+
+test("a backup can be restored when the vocabulary can't be read", async () => {
+  words = null;
+  const calls = fakeBackend(commands);
+  const user = await openPage();
+
+  screen.getByText(/^Your vocabulary can’t be read now/);
+  await user.click(button(/^Restore Dec 2/));
+  const question = screen.getByRole("group", { name: "Restore this backup?" });
+  expect(question.textContent).toContain("Go back to 1 word? Words added");
+  await user.click(button("Restore 1 word"));
+  await settle();
+
+  expect(calls("restore_backup")).toEqual([{ name: "02" }]);
+  screen.getByText("Your vocabulary has 1 word now.");
 });
 
 test("a failure is explained, and the list stays", async () => {

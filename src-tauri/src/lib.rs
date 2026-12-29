@@ -351,14 +351,14 @@ fn get_lookups(
 
 #[derive(Serialize)]
 struct Backups {
-    /// How many words there are now.
-    words: usize,
+    /// How many words there are now. `None` if they can't be read, when a backup is needed most.
+    words: Option<usize>,
     backups: Vec<Backup>,
 }
 
 #[tauri::command(async)]
 fn get_backups(vocabulary: State<'_, Arc<Vocabulary>>) -> Result<Backups, String> {
-    let words = vocabulary.words().map_err(|e| e.to_string())?.len();
+    let words = vocabulary.count_if_readable();
     let backups = vocabulary.backups().map_err(|e| e.to_string())?;
     Ok(Backups { words, backups })
 }

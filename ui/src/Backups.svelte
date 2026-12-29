@@ -4,7 +4,7 @@
 
   let { onback }: { onback: () => void } = $props();
 
-  let found = $state.raw<{ words: number; backups: Backup[] }>();
+  let found = $state.raw<{ words: number | null; backups: Backup[] }>();
   /** The name of the backup that may be restored, once that is confirmed. */
   let asking = $state<string>();
   let busy = $state(false);
@@ -76,7 +76,11 @@
     {/if}
 
     {#if found}
-      <p class="muted">Your vocabulary has {count(found.words)} now.</p>
+      {#if found.words === null}
+        <p class="error">Your vocabulary can’t be read now. Restoring a backup may repair it.</p>
+      {:else}
+        <p class="muted">Your vocabulary has {count(found.words)} now.</p>
+      {/if}
       {#if found.backups.length === 0}
         <p class="muted">There are no backups yet.</p>
       {:else}
@@ -106,7 +110,9 @@
                   bind:this={question}
                 >
                   <p>
-                    Go back to {count(backup.words)}, from {count(found.words)} now? Words added and
+                    Go back to {count(backup.words)}{found.words === null
+                      ? ""
+                      : `, from ${count(found.words)} now`}? Words added and
                     reviews done since {time(backup.at)} will be gone. Your vocabulary as it is now is
                     backed up first, so you can return to it.
                   </p>
