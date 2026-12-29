@@ -19,16 +19,19 @@ pub enum BackupReason {
     Asked,
     /// Another one was about to be restored.
     BeforeRestore,
+    /// A list of words was about to be added.
+    BeforeList,
 }
 
 impl BackupReason {
-    const ALL: &[Self] = &[Self::Asked, Self::BeforeRestore];
+    const ALL: &[Self] = &[Self::Asked, Self::BeforeRestore, Self::BeforeList];
 
     /// How it is written in the name of the file.
     fn name(self) -> &'static str {
         match self {
             Self::Asked => "asked",
             Self::BeforeRestore => "before-restore",
+            Self::BeforeList => "before-list",
         }
     }
 }

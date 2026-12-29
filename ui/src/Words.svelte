@@ -2,7 +2,7 @@
   import { getLookups, ignoreWords, lookUp, searchWords, type Entry, type SavedWord } from "./api";
   import Readings from "./Readings.svelte";
 
-  let { onback }: { onback: () => void } = $props();
+  let { onback, onlists }: { onback: () => void; onlists: () => void } = $props();
 
   /** How many more words are drawn each time the end of the list comes near. */
   const STEP = 200;
@@ -136,6 +136,7 @@
   <header>
     <button onclick={onback}>← Back</button>
     <h1>Words</h1>
+    <button class="lists" onclick={onlists}>Add a word list…</button>
   </header>
 
   {#if error}
@@ -296,6 +297,10 @@
     gap: 1rem;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--line);
+  }
+
+  .lists {
+    margin-left: auto;
   }
 
   h1 {

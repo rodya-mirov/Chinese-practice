@@ -20,6 +20,7 @@ mod spending;
 mod splitter;
 mod study;
 mod vocabulary;
+mod word_lists;
 
 pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
@@ -41,8 +42,11 @@ pub use spending::{
     Totals, summarize,
 };
 pub use splitter::{Piece, PieceKind, Splitter};
-pub use study::{Card, Character, Explanation, OtherWord, Part, Practice, Study, StudyError};
+pub use study::{
+    Card, Character, Explanation, ListPreview, OtherWord, Part, Practice, Study, StudyError,
+};
 pub use vocabulary::{
     Backup, BackupReason, EventKind, Grade, Review, ReviewKind, ScheduledWord, UpForReview,
     Vocabulary, VocabularyError, Word, WordEvent,
 };
+pub use word_lists::{EDITIONS, Edition, WordList};

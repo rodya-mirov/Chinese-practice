@@ -192,6 +192,36 @@ export const getNewWords = (chat: string) => invoke<OtherWord[]>("get_new_words"
 /** Adds a word to the vocabulary as a new one. */
 export const addWord = (word: string) => invoke("add_word", { word });
 
+/** One version of the HSK. */
+export interface Edition {
+  id: string;
+  name: string;
+  summary: string;
+  revised: string;
+  made_by: string;
+  source: string;
+  source_url: string;
+  official_url: string;
+  /** How many words the list of each level has, from level 1. A level includes the ones below it. */
+  sizes: number[];
+}
+
+export interface ListPreview {
+  words: number;
+  /** The words that aren't in the vocabulary. */
+  new: Pick<SavedWord, "simplified" | "pinyin" | "meaning">[];
+  /** How many words the vocabulary has now. */
+  vocabulary: number;
+}
+
+export const getWordLists = () => invoke<Edition[]>("get_word_lists");
+/** What adding a list would do. Changes nothing. */
+export const previewWordList = (edition: string, level: number) =>
+  invoke<ListPreview>("preview_word_list", { edition, level });
+/** Backs up the vocabulary, adds the list's new words, and gives how many there were. */
+export const addWordList = (edition: string, level: number) =>
+  invoke<number>("add_word_list", { edition, level });
+
 /**
  * Settles the cards of a chat, or goes on after an interruption with those that aren't finished.
  */
@@ -227,7 +257,7 @@ export interface Backup {
   /** What identifies it. */
   name: string;
   at: string;
-  reason: "asked" | "before_restore";
+  reason: "asked" | "before_restore" | "before_list";
   /** How many words it has. Null if it can't be read. */
   words: number | null;
 }

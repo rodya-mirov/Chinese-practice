@@ -46,7 +46,11 @@
   const time = (at: string) =>
     new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "medium" });
 
-  const reasons = { asked: "", before_restore: "Before another was restored" };
+  const reasons = {
+    asked: "",
+    before_restore: "Before another was restored",
+    before_list: "Before a word list was added",
+  };
 
   const details = ({ words, reason }: Backup) =>
     [words === null ? "Can’t be read" : count(words), reasons[reason]].filter(Boolean).join(" · ");
