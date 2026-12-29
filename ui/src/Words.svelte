@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { getLookups, ignoreWords, lookUp, searchWords, type Entry, type SavedWord } from "./api";
+  import {
+    getLookups,
+    ignoreWords,
+    lookUp,
+    searchWords,
+    type Entry,
+    type ReviewOrder,
+    type SavedWord,
+  } from "./api";
   import Readings from "./Readings.svelte";
 
   let { onback, onlists }: { onback: () => void; onlists: () => void } = $props();
@@ -9,6 +17,7 @@
 
   let query = $state("");
   let onlyIgnored = $state(false);
+  let order = $state<ReviewOrder>(null);
   /** What the search found. Undefined until the first answer. */
   let found = $state.raw<SavedWord[]>();
   /** What was searched for to find it. */
@@ -36,10 +45,10 @@
 
   let list = $state<HTMLElement>();
 
-  async function search(text: string) {
+  async function search(text: string, order: ReviewOrder) {
     const request = ++latest;
     try {
-      const answer = await searchWords(text);
+      const answer = await searchWords(text, order);
       if (request !== latest) return;
       found = answer;
       foundFor = text.trim();
@@ -50,14 +59,24 @@
   }
 
   $effect(() => {
-    search(query);
+    search(query, order);
   });
+
+  function toTop() {
+    drawn = STEP;
+    list?.scrollTo?.({ top: 0 });
+  }
 
   /** Back to the top, with nothing selected. */
   function restart() {
     ticked = new Set();
-    drawn = STEP;
-    list?.scrollTo?.({ top: 0 });
+    toTop();
+  }
+
+  // The same words are listed, so they stay selected.
+  function reorder() {
+    order = order === null ? "soonest" : order === "soonest" ? "latest" : null;
+    toTop();
   }
 
   function onscroll() {
@@ -87,7 +106,7 @@
       if (changed.length > 0) change = { words: changed, ignored };
       changeError = "";
       // A search that was already on its way may have missed the change.
-      search(query);
+      search(query, order);
       return true;
     } catch (e) {
       changeError = String(e);
@@ -119,6 +138,8 @@
     relearning: "Relearning",
   };
 
+  const orders = { soonest: "soonest first", latest: "latest first" };
+
   /** When a word is due, for the list. */
   function due({ due }: SavedWord) {
     if (!due) return "New";
@@ -142,7 +163,7 @@
   {#if error}
     <div class="error" role="alert">
       <p>{error}</p>
-      <button onclick={() => search(query)}>Try again</button>
+      <button onclick={() => search(query, order)}>Try again</button>
     </div>
   {/if}
 
@@ -206,30 +227,44 @@
             {foundFor === "" ? "No words are ignored." : `Nothing matches “${foundFor}”.`}
           </p>
         {:else}
-          <ul bind:this={list} {onscroll} aria-label="Words">
-            {#each words.slice(0, drawn) as word (word.simplified)}
-              <li class={{ ignored: word.ignored, picked: picked === word.simplified }}>
-                <input
-                  type="checkbox"
-                  aria-label="Select {word.simplified}"
-                  checked={selected.has(word.simplified)}
-                  onchange={() => toggle(word.simplified)}
-                />
-                <button
-                  class="word"
-                  lang="zh-Hans"
-                  aria-pressed={picked === word.simplified}
-                  onclick={() => (picked = word.simplified)}>{word.simplified}</button>
-                <span class="pinyin" lang="zh-Latn-pinyin">{word.pinyin}</span>
-                <span class="meaning">{word.meaning}</span>
-                {#if word.ignored}
-                  <span class="mark">Ignored</span>
-                {:else}
-                  <span class="due">{due(word)}</span>
-                {/if}
-              </li>
-            {/each}
-          </ul>
+          <div class="list">
+            <div class="head">
+              <span>Word</span>
+              <span>Pinyin</span>
+              <span>Meaning</span>
+              <button
+                aria-label="Next review, {order ? orders[order] : 'not sorted'}"
+                title="Sort by next review"
+                onclick={reorder}>
+                Next review
+                <span class="arrow">{order === "soonest" ? "↑" : order === "latest" ? "↓" : "↕"}</span>
+              </button>
+            </div>
+            <ul bind:this={list} {onscroll} aria-label="Words">
+              {#each words.slice(0, drawn) as word (word.simplified)}
+                <li class={{ ignored: word.ignored, picked: picked === word.simplified }}>
+                  <input
+                    type="checkbox"
+                    aria-label="Select {word.simplified}"
+                    checked={selected.has(word.simplified)}
+                    onchange={() => toggle(word.simplified)}
+                  />
+                  <button
+                    class="word"
+                    lang="zh-Hans"
+                    aria-pressed={picked === word.simplified}
+                    onclick={() => (picked = word.simplified)}>{word.simplified}</button>
+                  <span class="pinyin" lang="zh-Latn-pinyin">{word.pinyin}</span>
+                  <span class="meaning">{word.meaning}</span>
+                  {#if word.ignored}
+                    <span class="mark">Ignored</span>
+                  {:else}
+                    <span class="due">{due(word)}</span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </div>
         {/if}
 
         <aside aria-label="Word">
@@ -381,6 +416,17 @@
     border-top: 1px solid var(--line);
   }
 
+  .list {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .list > ul {
+    flex: 1;
+    min-height: 0;
+  }
+
   ul {
     margin: 0;
     padding: 0;
@@ -388,14 +434,46 @@
     list-style: none;
   }
 
-  li {
-    position: relative;
+  li,
+  .head {
     display: grid;
     grid-template-columns: 1rem 7rem 9rem minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.75rem;
     padding: 0.25rem 1rem;
     border-bottom: 1px solid var(--line);
+  }
+
+  li {
+    position: relative;
+  }
+
+  .head {
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  /* Past the column of checkboxes, which has no name. */
+  .head > :first-child {
+    grid-column: 2;
+  }
+
+  .head button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+
+  .head button:hover {
+    color: var(--text);
+  }
+
+  .arrow {
+    display: inline-block;
+    width: 1em;
+    text-align: center;
   }
 
   li:hover {
@@ -510,7 +588,8 @@
       border-left: 0;
     }
 
-    li {
+    li,
+    .head {
       grid-template-columns: 1rem 5rem 7rem minmax(0, 1fr) auto;
     }
   }
