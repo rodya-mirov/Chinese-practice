@@ -76,7 +76,7 @@ test("goes through the words one by one", async () => {
 });
 
 test("an answer says how often the word was looked up", async () => {
-  const lookedUp = [6, 1, 0].map((looked_up, n) => ({ ...word("猫狗鸟"[n], "", ""), looked_up }));
+  const lookedUp = [6, 1, 0].map((looked_up, n) => ({ ...word("猫狗鸟"[n], "pīn", ""), looked_up }));
   const calls = fakeBackend({ ...backend, start_practice: () => ({ cards: lookedUp, others: [], done: 0 }) });
   const user = await practise();
   const reminder = () => screen.queryByText(/You looked this up/)?.textContent?.trim();
@@ -86,6 +86,10 @@ test("an answer says how often the word was looked up", async () => {
     expect(reminder()).toBeUndefined();
     await user.click(button(show));
     reminders.push(reminder());
+    // Where it is noticed.
+    const line = screen.queryByText(/You looked this up/);
+    const below = line?.compareDocumentPosition(screen.getByText("pīn"));
+    if (line) expect(below).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     await user.click(button(grade));
     await settle();
   }
