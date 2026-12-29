@@ -2,13 +2,16 @@
   import { onMount } from "svelte";
   import Acknowledgements from "./Acknowledgements.svelte";
   import ApiKey from "./ApiKey.svelte";
+  import Backups from "./Backups.svelte";
   import Settings from "./Settings.svelte";
   import Spending from "./Spending.svelte";
   import { Stories } from "./stories.svelte";
   import StoriesScreen from "./StoriesScreen.svelte";
   import Words from "./Words.svelte";
 
-  let screen = $state<"stories" | "words" | "settings" | "key" | "spending" | "credits">("stories");
+  let screen = $state<
+    "stories" | "words" | "settings" | "key" | "spending" | "backups" | "credits"
+  >("stories");
   // Here, so that chats and requests carry on while another page is open.
   const stories = new Stories();
   onMount(() => {
@@ -30,12 +33,15 @@
     onback={() => (screen = "stories")}
     onkey={() => (screen = "key")}
     onspending={() => (screen = "spending")}
+    onbackups={() => (screen = "backups")}
     oncredits={() => (screen = "credits")}
   />
 {:else if screen === "key"}
   <ApiKey onback={() => (screen = "settings")} />
 {:else if screen === "spending"}
   <Spending onback={() => (screen = "settings")} />
+{:else if screen === "backups"}
+  <Backups onback={() => (screen = "settings")} />
 {:else}
   <Acknowledgements onback={() => (screen = "settings")} />
 {/if}

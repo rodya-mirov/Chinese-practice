@@ -223,6 +223,21 @@ export const gradeWord = (chat: string, word: string, grade: Grade, tookMs: numb
 export const undoGrade = (chat: string, review: string) =>
   invoke<Drill>("undo_grade", { chat, review });
 
+export interface Backup {
+  /** What identifies it. */
+  name: string;
+  at: string;
+  reason: "asked" | "before_restore";
+  /** How many words it has. Null if it can't be read. */
+  words: number | null;
+}
+
+/** The backups of the vocabulary, newest first. `words` is how many words there are now. */
+export const getBackups = () => invoke<{ words: number; backups: Backup[] }>("get_backups");
+export const backUp = () => invoke("back_up");
+/** Makes the vocabulary as it was in a backup. What was there is backed up first. */
+export const restoreBackup = (name: string) => invoke("restore_backup", { name });
+
 export interface Credit {
   name: string;
   used_for: string;

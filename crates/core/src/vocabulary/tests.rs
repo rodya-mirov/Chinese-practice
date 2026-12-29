@@ -3,13 +3,13 @@ use super::*;
 use crate::State;
 use tempfile::TempDir;
 
-fn temporary() -> (TempDir, Vocabulary) {
+pub(super) fn temporary() -> (TempDir, Vocabulary) {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("not made yet").join("words.sqlite");
     (folder, Vocabulary::new(path))
 }
 
-fn word(simplified: &str) -> Word {
+pub(super) fn word(simplified: &str) -> Word {
     Word {
         simplified: simplified.into(),
         traditional: simplified.into(),
@@ -19,7 +19,7 @@ fn word(simplified: &str) -> Word {
     }
 }
 
-fn review(word: &str, at: &str) -> Review {
+pub(super) fn review(word: &str, at: &str) -> Review {
     Review {
         id: Uuid::new_v4(),
         word: word.into(),
@@ -33,7 +33,7 @@ fn review(word: &str, at: &str) -> Review {
     }
 }
 
-fn event(word: &str, at: &str, kind: EventKind) -> WordEvent {
+pub(super) fn event(word: &str, at: &str, kind: EventKind) -> WordEvent {
     WordEvent {
         id: Uuid::new_v4(),
         word: word.into(),

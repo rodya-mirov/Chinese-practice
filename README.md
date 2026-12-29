@@ -74,6 +74,8 @@ Every story and its conversation is kept in `~/Library/Application Support/com.r
 
 Your words are kept in one file, `~/Library/Application Support/com.rodya-mirov.chinese-practice/vocabulary.sqlite`. With `CHINESE_PRACTICE_CONTEXT=test` or canned text, the app uses `vocabulary-test.sqlite` beside it instead, which is safe to delete. `CHINESE_PRACTICE_VOCABULARY` names a different file to use.
 
+To back it up, or go back to an earlier backup, choose "Settings", then "Backups". The backups are files in `vocabulary-backups` beside it, which can be copied somewhere safer.
+
 ### Changing the prompts
 
 The prompts are plain text files in `crates/core/src/prompts/`. Names in double braces, such as `{{place}}`, are filled in by `prompts.rs` beside that folder. To see everything a model is told, put together, without a key or any cost:

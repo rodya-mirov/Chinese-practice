@@ -168,6 +168,19 @@ Decided on 2026-12-28, after a renamed field made a finished chat look unpractis
 - **Higher levels aren't imported.** They can be added in the same way.
 - **Sounds, pictures and example sentences are left out** for now.
 
+### Backups
+
+The vocabulary can be backed up from the settings, and any backup can be restored there. This is for taking back a big change, such as adding a long list of words.
+
+- **A backup is the whole database**: words, reviews, lookups and the scheduler's settings. Stories and spending aren't part of it.
+- **Restoring asks first**, and says how many words there would be and how many there are now. Reviews since the backup are gone from the vocabulary afterwards.
+- **Restoring backs up the current vocabulary first**, so it can be taken back too. If that backup fails, nothing is restored.
+- **A backup is checked before it is used.** One from an older version is brought up to date in a copy. One that is damaged, or from a newer version, is refused. SQLite then replaces everything in one transaction, so a crash can't leave half of it.
+- **They are ordinary database files**, in a folder beside the vocabulary that is named after it, such as `vocabulary-backups`. So tests have their own. The name of a file has its time and the reason for it: `2026-12-29T14-40-17-120Z_asked.sqlite`.
+- **A practice that was started before a restore goes on** with the words that are still there.
+
+They are on the same disk, so they don't help if that is lost. Old ones aren't deleted, and none are made on a schedule.
+
 ### History
 
 Every story and its conversation is kept, in the `history` folder in the app's data directory. A chat is one JSON file, with the story and every message after it. Each has an ID, its time in UTC, and the model that wrote it.
