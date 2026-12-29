@@ -7,6 +7,7 @@
     type Split,
     type Totals,
   } from "./api";
+  import { moveFocus } from "./bars";
 
   let { onback }: { onback: () => void } = $props();
 
@@ -119,19 +120,6 @@
 
   const seriesName = (series: Series) =>
     series.name ?? (shown?.split === "none" ? "Everything" : "Other");
-
-  function onkeydown(event: KeyboardEvent, index: number, count: number) {
-    const target = {
-      ArrowLeft: index - 1,
-      ArrowRight: index + 1,
-      Home: 0,
-      End: count - 1,
-    }[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    const bars = (event.currentTarget as HTMLElement).parentElement?.children;
-    (bars?.[Math.min(Math.max(target, 0), count - 1)] as HTMLElement | undefined)?.focus();
-  }
 </script>
 
 {#snippet choices(legend: string, options: { value: string; label: string }[], value: string, choose: (value: string) => void)}
@@ -230,7 +218,7 @@
                   onpointerleave={() => (active = undefined)}
                   onfocus={() => (active = tabStop = index)}
                   onblur={() => (active = undefined)}
-                  onkeydown={(event) => onkeydown(event, index, bars.length)}
+                  onkeydown={(event) => moveFocus(event, index, bars.length)}
                 >
                   {#if bar.total.unknown > 0}
                     <span class="mark">?</span>

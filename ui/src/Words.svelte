@@ -1,13 +1,18 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import {
     getLookups,
+    getOutlook,
     ignoreWords,
     lookUp,
     searchWords,
     type Entry,
+    type Outlook as Counts,
     type ReviewOrder,
     type SavedWord,
+    type WordGroup,
   } from "./api";
+  import Outlook from "./Outlook.svelte";
   import Readings from "./Readings.svelte";
 
   let { onback, onlists }: { onback: () => void; onlists: () => void } = $props();
@@ -18,10 +23,13 @@
   let query = $state("");
   let onlyIgnored = $state(false);
   let order = $state<ReviewOrder>(null);
+  /** The only words to list. Null for all of them. */
+  let group = $state.raw<WordGroup | null>(null);
   /** What the search found. Undefined until the first answer. */
   let found = $state.raw<SavedWord[]>();
   /** What was searched for to find it. */
   let foundFor = $state("");
+  let foundIn = $state.raw<WordGroup | null>(null);
   let error = $state("");
   let latest = 0;
 
@@ -45,13 +53,14 @@
 
   let list = $state<HTMLElement>();
 
-  async function search(text: string, order: ReviewOrder) {
+  async function search(text: string, group: WordGroup | null, order: ReviewOrder) {
     const request = ++latest;
     try {
-      const answer = await searchWords(text, order);
+      const answer = await searchWords(text, group, order);
       if (request !== latest) return;
       found = answer;
       foundFor = text.trim();
+      foundIn = group;
       error = "";
     } catch (e) {
       if (request === latest) error = String(e);
@@ -59,8 +68,47 @@
   }
 
   $effect(() => {
-    search(query, order);
+    search(query, group, order);
   });
+
+  let counts = $state.raw<Counts>();
+  let countError = $state("");
+  let latestCount = 0;
+
+  async function count() {
+    const request = ++latestCount;
+    try {
+      const answer = await getOutlook();
+      if (request !== latestCount) return;
+      counts = answer;
+      countError = "";
+      // A new day has started, so what was listed is due by now.
+      const day = typeof group === "object" ? group?.day : undefined;
+      if (day && !answer.days.some(({ date }) => date === day)) choose(null);
+    } catch (e) {
+      if (request === latestCount) countError = String(e);
+    }
+  }
+
+  function refresh() {
+    count();
+    search(query, group, order);
+  }
+
+  onMount(() => {
+    count();
+    // Words come due while the page is open, and a new day starts.
+    const timer = setInterval(refresh, 60_000);
+    return () => clearInterval(timer);
+  });
+
+  function choose(which: WordGroup | null) {
+    if (which === group) return;
+    group = which;
+    // Ignored words are in no group.
+    onlyIgnored = false;
+    restart();
+  }
 
   function toTop() {
     drawn = STEP;
@@ -106,7 +154,7 @@
       if (changed.length > 0) change = { words: changed, ignored };
       changeError = "";
       // A search that was already on its way may have missed the change.
-      search(query, order);
+      refresh();
       return true;
     } catch (e) {
       changeError = String(e);
@@ -124,7 +172,16 @@
     if (change && (await ignore(change.words, !change.ignored))) change = undefined;
   }
 
-  const count = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`;
+  const plural = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "word" : "words"}`;
+
+  const groups = { new: "new", due: "due now", week: "due in the next 7 days", later: "due later" };
+
+  function groupName(group: WordGroup) {
+    if (typeof group === "string") return groups[group];
+    const [year, month, day] = group.day.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    return `due on ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+  }
 
   /** What the vocabulary itself has, for when the dictionary isn't there. */
   const own = ({ traditional, pinyin, meaning }: SavedWord): Entry[] => [
@@ -153,6 +210,8 @@
     new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 </script>
 
+<svelte:window onfocus={refresh} />
+
 <main>
   <header>
     <button onclick={onback}>← Back</button>
@@ -163,14 +222,21 @@
   {#if error}
     <div class="error" role="alert">
       <p>{error}</p>
-      <button onclick={() => search(query, order)}>Try again</button>
+      <button onclick={() => search(query, group, order)}>Try again</button>
     </div>
   {/if}
 
   {#if words && found}
-    {#if found.length === 0 && foundFor === "" && query.trim() === ""}
+    {#if found.length === 0 && foundFor === "" && query.trim() === "" && !foundIn && !group}
       <p class="empty">There are no words in the vocabulary database yet.</p>
     {:else}
+      {#if countError}
+        <p class="error" role="alert">Couldn’t count the words: {countError}</p>
+      {/if}
+      {#if counts}
+        <Outlook outlook={counts} {group} onchoose={choose} />
+      {/if}
+
       <div class="tools">
         <input
           type="search"
@@ -182,7 +248,15 @@
           oninput={restart}
         />
         <label>
-          <input type="checkbox" bind:checked={onlyIgnored} onchange={restart} />
+          <input
+            type="checkbox"
+            bind:checked={onlyIgnored}
+            onchange={() => {
+              // They are in no group.
+              group = null;
+              restart();
+            }}
+          />
           Only ignored words
         </label>
       </div>
@@ -199,17 +273,21 @@
           Select all
         </label>
         {#if selected.size > 0}
-          <span>{count(selected.size)} selected</span>
+          <span>{plural(selected.size)} selected</span>
           <button disabled={changing} onclick={() => ignoreSelected(true)}>Ignore selected</button>
           <button disabled={changing} onclick={() => ignoreSelected(false)}>
             Stop ignoring selected
           </button>
         {:else}
-          <span class="muted">{count(words.length)}</span>
+          <span class="muted">{plural(words.length)}</span>
+        {/if}
+        {#if group}
+          <span>Only words that are {groupName(group)}</span>
+          <button onclick={() => choose(null)}>Show all words</button>
         {/if}
         <span class="status" role="status">
           {#if change}
-            {change.ignored ? "Ignored" : "Stopped ignoring"} {count(change.words.length)}.
+            {change.ignored ? "Ignored" : "Stopped ignoring"} {plural(change.words.length)}.
           {/if}
         </span>
         {#if change}
@@ -224,7 +302,11 @@
         <!-- The list is never empty without saying why. -->
         {#if words.length === 0}
           <p class="empty">
-            {foundFor === "" ? "No words are ignored." : `Nothing matches “${foundFor}”.`}
+            {#if foundIn}
+              No words{foundFor === "" ? "" : ` that match “${foundFor}”`} are {groupName(foundIn)}.
+            {:else}
+              {foundFor === "" ? "No words are ignored." : `Nothing matches “${foundFor}”.`}
+            {/if}
           </p>
         {:else}
           <div class="list">

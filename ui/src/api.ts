@@ -192,9 +192,27 @@ export const getUpForReview = () => invoke<{ due: number; new: number }>("get_up
 /** By when words are next up for review. Null for the order they were found in. */
 export type ReviewOrder = "soonest" | "latest" | null;
 
-/** Finds words by characters, pinyin or English. Every word, if the query is blank. */
-export const searchWords = (query: string, order: ReviewOrder) =>
-  invoke<SavedWord[]>("search_words", { query, order });
+/** Words by when they are next up for review, without ignored ones. A day is like "2027-01-05". */
+export type WordGroup = "new" | "due" | "week" | "later" | { day: string };
+
+/**
+ * Finds words by characters, pinyin or English. Every word, if the query is blank. With a group,
+ * only the words in it.
+ */
+export const searchWords = (query: string, group: WordGroup | null, order: ReviewOrder) =>
+  invoke<SavedWord[]>("search_words", { query, group, order });
+
+/** How many words are in each group, of the whole vocabulary. */
+export interface Outlook {
+  new: number;
+  due: number;
+  week: number;
+  later: number;
+  /** The next 14 days, starting tomorrow. */
+  days: { date: string; words: number }[];
+}
+
+export const getOutlook = () => invoke<Outlook>("get_outlook");
 /** Gives the words that this changed. */
 export const ignoreWords = (words: string[], ignored: boolean) =>
   invoke<string[]>("ignore_words", { words, ignored });

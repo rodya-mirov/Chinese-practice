@@ -478,7 +478,7 @@ fn a_word_that_is_found_says_when_it_is_due() {
     let review = graded("二", "2027-01-01T12:00:00Z", Some(Grade::Easy));
     vocabulary.add_review(&review).unwrap();
     let now: DateTime<Utc> = "2027-01-01T12:00:00Z".parse().unwrap();
-    let found = vocabulary.search("二", None, &now).unwrap();
+    let found = vocabulary.search("二", None, None, &now).unwrap();
     assert_eq!(found.len(), 1);
     // As the interface gets it.
     let json = serde_json::to_value(&found[0]).unwrap();
@@ -506,7 +506,7 @@ fn words_are_sorted_by_when_they_are_next_up_for_review() {
 
     let now: DateTime<Utc> = "2027-03-01T12:00:00Z".parse().unwrap();
     let sorted = |query: &str, order| -> Vec<String> {
-        let found = vocabulary.search(query, order, &now).unwrap();
+        let found = vocabulary.search(query, None, order, &now).unwrap();
         found.into_iter().map(|word| word.word.simplified).collect()
     };
     let soonest = Some(ReviewOrder::Soonest);
@@ -526,6 +526,94 @@ fn words_are_sorted_by_when_they_are_next_up_for_review() {
     // The exact match is still first among those that are new.
     assert_eq!(sorted("新", soonest), ["新", "又新"]);
     assert_eq!(sorted("略", latest), ["略", "又略"]);
+}
+
+#[test]
+fn words_are_counted_by_when_they_are_next_up_for_review() {
+    let (_folder, vocabulary) = temporary();
+    let words = ["新", "忘", "早", "近", "也近", "远", "略", "新略"].map(word);
+    vocabulary.add_words(&words).unwrap();
+    // An easy word is due eight days later.
+    for (word, at, grade) in [
+        ("忘", "2027-01-20T12:00:00Z", Grade::Again),
+        ("早", "2027-01-01T12:00:00Z", Grade::Easy),
+        ("近", "2027-01-13T12:00:00Z", Grade::Easy),
+        ("也近", "2027-01-19T12:00:00Z", Grade::Easy),
+        ("远", "2027-01-20T12:00:00Z", Grade::Easy),
+        ("略", "2027-01-13T12:00:00Z", Grade::Easy),
+    ] {
+        vocabulary
+            .add_review(&graded(word, at, Some(grade)))
+            .unwrap();
+    }
+    let ignored = ["略", "新略"].map(String::from);
+    vocabulary.set_ignored(&ignored, true).unwrap();
+
+    let time = |now: &str| -> DateTime<Utc> { now.parse().unwrap() };
+    let found = |group, now: &str| -> Vec<String> {
+        let found = vocabulary.search("", Some(group), None, &time(now));
+        let found = found.unwrap().into_iter();
+        found.map(|word| word.word.simplified).collect()
+    };
+    let date = |day| NaiveDate::from_ymd_opt(2027, 1, day).unwrap();
+
+    let now = "2027-01-20T13:00:00Z";
+    assert_eq!(found(Group::New, now), ["新"]);
+    assert_eq!(found(Group::Due, now), ["忘", "早"]);
+    // The seventh day still counts, and the eighth doesn't.
+    assert_eq!(found(Group::Week, now), ["近", "也近"]);
+    assert_eq!(found(Group::Later, now), ["远"]);
+    assert_eq!(found(Group::Day(date(21)), now), ["近"]);
+    assert_eq!(found(Group::Day(date(28)), now), ["远"]);
+    // It is due, so it isn't coming up.
+    assert!(found(Group::Day(date(9)), now).is_empty());
+
+    let outlook = vocabulary.outlook(&time(now)).unwrap();
+    let counts = |outlook: &Outlook| (outlook.new, outlook.due, outlook.week, outlook.later);
+    assert_eq!(counts(&outlook), (1, 2, 2, 1));
+    let up = vocabulary.up_for_review(&time(now)).unwrap();
+    assert_eq!((up.new, up.due), (outlook.new, outlook.due));
+    let days: Vec<_> = outlook.days.iter().map(|day| day.date).collect();
+    assert_eq!(days.len(), 14);
+    assert_eq!(
+        (days[0], days[13]),
+        (date(21), date(31) + chrono::Days::new(3))
+    );
+    for day in &outlook.days {
+        let expected = match day.date {
+            day if [date(21), date(27), date(28)].contains(&day) => 1,
+            _ => 0,
+        };
+        assert_eq!(day.words, expected, "{}", day.date);
+    }
+
+    // The small hours still belong to the day before.
+    let night = vocabulary.outlook(&time("2027-01-21T03:59:00Z")).unwrap();
+    assert_eq!(night, outlook);
+    let morning = vocabulary.outlook(&time("2027-01-21T04:00:00Z")).unwrap();
+    assert_eq!(counts(&morning), (1, 3, 2, 0));
+    assert_eq!(morning.days[0].date, date(22));
+}
+
+#[test]
+fn a_group_is_read_as_the_interface_sends_it() {
+    let read = |json: &str| serde_json::from_str::<Group>(json).unwrap();
+    assert_eq!(read(r#""week""#), Group::Week);
+    let date = NaiveDate::from_ymd_opt(2027, 1, 5).unwrap();
+    assert_eq!(read(r#"{"day":"2027-01-05"}"#), Group::Day(date));
+}
+
+#[test]
+fn a_group_can_be_searched() {
+    let (_folder, vocabulary) = temporary();
+    vocabulary.add_words(&["一", "一二"].map(word)).unwrap();
+    let review = graded("一", "2027-01-01T12:00:00Z", Some(Grade::Easy));
+    vocabulary.add_review(&review).unwrap();
+    let now: DateTime<Utc> = "2027-01-01T13:00:00Z".parse().unwrap();
+    let found = vocabulary.search("一", Some(Group::New), None, &now);
+    let found = found.unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].word.simplified, "一二");
 }
 
 #[test]

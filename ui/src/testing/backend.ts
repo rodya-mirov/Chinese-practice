@@ -1,7 +1,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { screen } from "@testing-library/svelte";
 import type { UserEvent } from "@testing-library/user-event";
-import type { Chat, Dialect, Level, Model, StoryOptions } from "../api";
+import type { Chat, Dialect, Level, Model, Outlook, StoryOptions } from "../api";
 
 type Command = (args: any) => unknown;
 
@@ -64,6 +64,7 @@ export function fakeBackend(commands: Record<string, Command> = {}) {
     get_story: () => chat("小猫", { id: "cat", text: "我有一只小猫。\n\n它很小。" }),
     log_lookup: () => null,
     get_up_for_review: () => ({ due: 0, new: 0 }),
+    get_outlook: () => outlook(),
     ...commands,
   };
   mockIPC((name, args) => {
@@ -76,6 +77,16 @@ export function fakeBackend(commands: Record<string, Command> = {}) {
   });
   return (name: string) => calls.filter((call) => call.name === name).map((call) => call.args);
 }
+
+/** Counts of nothing, unless something else is given. */
+export const outlook = (more: Partial<Outlook> = {}): Outlook => ({
+  new: 0,
+  due: 0,
+  week: 0,
+  later: 0,
+  days: Array.from({ length: 14 }, (_, i) => ({ date: `2027-01-${10 + i}`, words: 0 })),
+  ...more,
+});
 
 /** A chat whose id is its title, unless something else is given. */
 export const chat = (title: string, more: Partial<Chat> = {}): Chat => ({

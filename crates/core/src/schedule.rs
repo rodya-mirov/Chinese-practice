@@ -65,6 +65,9 @@ pub struct Schedule {
     /// The chance of remembering it today.
     pub recall: Option<f32>,
     pub due: Option<DateTime<Utc>>,
+    /// The day that it is due on, which starts at the scheduler's hour.
+    #[serde(skip)]
+    pub due_day: Option<NaiveDate>,
     /// The time from the last review until it is due, in seconds.
     #[serde(skip)]
     pub interval: Option<u32>,
@@ -141,6 +144,7 @@ impl<Tz: TimeZone> Scheduler<Tz> {
             difficulty: Some(progress.memory.difficulty),
             recall: Some(recall),
             due: Some(due),
+            due_day: Some(self.day(due)),
             interval: Some(progress.wait.saturating_mul(DAY)),
             last_grade: Some(progress.grade),
             last_review: Some(progress.at),
@@ -191,7 +195,7 @@ impl<Tz: TimeZone> Scheduler<Tz> {
     }
 
     /// The day that a time belongs to. The small hours belong to the day before.
-    fn day(&self, at: DateTime<Utc>) -> NaiveDate {
+    pub fn day(&self, at: DateTime<Utc>) -> NaiveDate {
         let local = at.with_timezone(&self.zone).naive_local();
         (local - TimeDelta::hours(self.settings.day_start.into())).date()
     }

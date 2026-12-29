@@ -46,7 +46,7 @@ pub use study::{
     Card, Character, Explanation, ListPreview, OtherWord, Part, Practice, Study, StudyError,
 };
 pub use vocabulary::{
-    Backup, BackupReason, EventKind, Grade, Review, ReviewKind, ReviewOrder, ScheduledWord,
-    UpForReview, Vocabulary, VocabularyError, Word, WordEvent,
+    Backup, BackupReason, DayAhead, EventKind, Grade, Group, Outlook, Review, ReviewKind,
+    ReviewOrder, ScheduledWord, UpForReview, Vocabulary, VocabularyError, Word, WordEvent,
 };
 pub use word_lists::{EDITIONS, Edition, WordList};
