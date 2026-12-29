@@ -30,6 +30,18 @@ impl Entry {
     pub(crate) fn is_variant(&self) -> bool {
         only_variants(self.definitions.iter().map(String::as_str))
     }
+
+    /// The word and pinyin that this only adds 儿 to, if the dictionary says nothing else about it.
+    /// Such as 面条 and "miàn tiáo" for 面条儿, which is an "erhua variant of 面条[miàn tiáo]".
+    pub(crate) fn without_er(&self) -> Option<(&str, &str)> {
+        let [definition] = &self.definitions[..] else {
+            return None;
+        };
+        let word = ["erhua variant of ", "erhua form of "]
+            .iter()
+            .find_map(|start| definition.strip_prefix(start))?;
+        word.strip_suffix(']')?.split_once('[')
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -469,9 +469,14 @@ impl Tools {
                 readings.push(&entry.pinyin);
             }
         }
+        // Such as "variant of 岁[suì], year" for 岁, about the traditional form.
+        let itself = format!("variant of {simplified}[");
         let mut meanings = Vec::new();
         for entry in &entries {
-            for definition in &entry.definitions {
+            for definition in self.meanings(entry) {
+                if definition.starts_with(&itself) && !entry.is_variant() {
+                    continue;
+                }
                 // The first reading goes without saying.
                 let meaning = if alike(&entry.pinyin, &first.pinyin) {
                     definition.clone()
@@ -491,6 +496,21 @@ impl Tools {
             meaning: meanings.join("; "),
             ignored: false,
         })
+    }
+
+    /// The definitions of an entry, or those of the word without 儿 if it only points to that.
+    fn meanings(&self, entry: &Entry) -> Vec<String> {
+        let plain = entry.without_er().map(|(word, pinyin)| {
+            let mut entries = self.entries(word);
+            entries.retain(|plain| plain.pinyin == pinyin && !plain.is_variant());
+            entries.into_iter().flat_map(|plain| plain.definitions)
+        });
+        let plain: Vec<_> = plain.into_iter().flatten().collect();
+        if plain.is_empty() {
+            entry.definitions.clone()
+        } else {
+            plain
+        }
     }
 
     /// A word of one of the app's own lists, as it would be added. The dictionary has them all,
@@ -739,6 +759,38 @@ T恤 T恤 [T xu4] /T-shirt/
         );
         let foot = "foot; role (variant of 角[jué]) (jué)";
         assert_eq!(word("脚"), expected("腳", "jiǎo / jué", foot));
+    }
+
+    #[test]
+    fn meanings_do_not_only_point_to_other_entries() {
+        let cedict = "\
+麵條 面条 [mian4 tiao2] /noodles/
+麵條兒 面条儿 [mian4 tiao2 r5] /erhua variant of 麵條|面条[mian4 tiao2]/
+女孩 女孩 [nu:3 hai2] /girl; lass/
+女孩兒 女孩儿 [nu:3 hai2 r5] /erhua form of 女孩[nu:3 hai2]/
+好玩 好玩 [hao3 wan2] /amusing/fun/
+好玩 好玩 [hao4 wan2] /to be playful/
+好玩兒 好玩儿 [hao3 wan2 r5] /erhua variant of 好玩[hao3 wan2]/
+沒門兒 没门儿 [mei2 men2 r5] /erhua variant of 沒門|没门[mei2 men2]/
+嵗 岁 [sui4] /variant of 歲|岁[sui4], year/years old/
+歲 岁 [sui4] /year/
+";
+        let tools = Tools {
+            splitter: RwLock::new(Splitter::new(cedict, "")),
+            dictionary: Dictionary::new(cedict, ""),
+        };
+        let meaning = |word| tools.new_word(word).unwrap().meaning;
+        assert_eq!(meaning("面条儿"), "noodles");
+        assert_eq!(meaning("女孩儿"), "girl; lass");
+        // Only the reading that it is a form of.
+        assert_eq!(meaning("好玩儿"), "amusing; fun");
+        // Better than nothing.
+        assert_eq!(meaning("没门儿"), "erhua variant of 没门[méi mén]");
+        // The note is only about the traditional form.
+        assert_eq!(meaning("岁"), "years old; year");
+        let noodles = tools.new_word("面条儿").unwrap();
+        assert_eq!(noodles.traditional, "麵條兒");
+        assert!(noodles.pinyin.starts_with("miàn tiáo"));
     }
 
     #[tokio::test]

@@ -182,7 +182,7 @@ The words page can add a whole HSK list at once. Levels 1 to 3 of two editions a
 - **A level includes the ones below it**, and the editions overlap. A word that is already in the vocabulary is left as it is, with its reviews and whether it is ignored.
 - **The counts are of different written words.** The official totals are a little different, mostly because they count some words more than once.
 - **Nothing is added by accident.** The page shows how many words are new, which ones, who made the list and when it was revised. Then it asks, with the size that the vocabulary would have. The vocabulary is [backed up](#backups) first.
-- **Pinyin and meanings come from the dictionary**, as for any word that is added. It doesn't have 打篮球 and 踢足球, so the app has its own for those.
+- **Pinyin and meanings come from the dictionary**, as for any word that is added. Where it only says that a word is another one with 儿, such as 面条儿, the meaning is that of the other one. It doesn't have 打篮球 and 踢足球, so the app has its own for those.
 
 **Rights.** The lists were made by the Center for Language Education and Cooperation (formerly Hanban) and Chinese Testing International. They come from copies on GitHub, by [glxxyz](https://github.com/glxxyz/hskhsk.com) and [aixwork](https://github.com/aixwork/hsk-3.0-word-list), but the licenses there can only cover those authors' own work. The official site's [legal notice](https://www.chinesetest.cn/legal-notice) allows reproducing its contents, with their source, as free public information. Decided on 2026-12-29: including the bare words and levels, with credit, is fine for a free, open-source learning app. **It has to be settled properly before the app is ever charged for.**
 
@@ -245,7 +245,7 @@ Splitting text into words and looking words up need free data, which the app dow
 | jieba's `dict.txt`, from GitHub | Word frequencies, for choosing between possible splits | One fixed commit |
 
 - **It is downloaded in the background when the app starts**, if it isn't there yet. The app works without it, and only features that need the data wait for it.
-- **After a failure**, the app tries again at the next start, when [study mode](#study-mode) is turned on, or when a story with review words arrives, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
+- **After a failure**, the app tries again at the next start, when [study mode](#study-mode) is turned on, when a story with review words arrives, or when a word list is chosen, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
 - **A file is saved under its real name only once it is complete and checked.** Unihan and jieba's list must match a known checksum. CC-CEDICT changes nearly every day, so it relies on the checksum inside its gzip file.
 - **There are no automatic updates yet.** Deleting the `language` folder in the app's data directory fetches everything again.
 
