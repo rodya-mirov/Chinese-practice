@@ -1,6 +1,6 @@
 <script lang="ts" module>
-  // Kept until the app is quit. In a low window, the list needs the room more.
-  let unfolded = $state(window.innerHeight >= 640);
+  /** What the user chose, if anything. Kept until the app is quit. */
+  let choice = $state<boolean>();
 </script>
 
 <script lang="ts">
@@ -18,6 +18,10 @@
     /** Null for all words. */
     onchoose: (group: WordGroup | null) => void;
   } = $props();
+
+  let height = $state(window.innerHeight);
+  // In a low window, the list needs the room more.
+  const unfolded = $derived(choice ?? height >= 640);
 
   const counts = $derived([
     { group: "new", label: "New", words: outlook.new },
@@ -46,6 +50,8 @@
     `${fullName(date)}: ${number(words)} ${words === 1 ? "word" : "words"} due`;
 </script>
 
+<svelte:window bind:innerHeight={height} />
+
 <section aria-label="Reviews">
   <div class="counts" role="group" aria-label="Words by next review">
     {#each counts as count (count.group)}
@@ -57,8 +63,12 @@
     {/each}
   </div>
 
-  <details bind:open={unfolded}>
-    <summary>Coming up in the next {days.length} days</summary>
+  <details open={unfolded}>
+    <summary
+      onclick={(event) => {
+        event.preventDefault();
+        choice = !unfolded;
+      }}>Coming up in the next {days.length} days</summary>
     {#if most > 0}
       <div class="bars" role="group" aria-label="Words that come due each day">
         {#each days as day, index (day.date)}

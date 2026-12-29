@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { SavedWord } from "./api";
 import App from "./App.svelte";
 import { fakeBackend, later, outlook, settle } from "./testing/backend";
@@ -256,6 +256,53 @@ test("arrow keys move between the days of the forecast", async () => {
   expect(bars[3].tabIndex).toBe(0);
   await user.keyboard("{End}");
   expect(document.activeElement).toBe(bars[13]);
+});
+
+test("the counts and the list are read again every minute", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    const counts = [outlook({ new: 3 }), outlook({ new: 2, due: 1 })];
+    const calls = fakeBackend({ ...vocabulary, get_outlook: () => counts.shift() });
+    await openPage();
+    button("3 New");
+    const searches = calls("search_words").length;
+    vi.advanceTimersByTime(60_000);
+    await settle();
+    button("2 New");
+    button("1 Due now");
+    expect(calls("search_words")).toHaveLength(searches + 1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("the forecast is folded in a low window, until the user chooses", async () => {
+  const before = window.innerHeight;
+  const resize = async (height: number) => {
+    window.innerHeight = height;
+    await fireEvent(window, new Event("resize"));
+  };
+  try {
+    fakeBackend(vocabulary);
+    const user = await openPage();
+    const summary = screen.getByText("Coming up in the next 14 days");
+    const open = () => summary.closest("details")!.open;
+    expect(open()).toBe(true);
+    await resize(500);
+    expect(open()).toBe(false);
+    await resize(700);
+    expect(open()).toBe(true);
+
+    await user.click(summary);
+    expect(open()).toBe(false);
+    await resize(900);
+    expect(open()).toBe(false);
+    await user.click(summary);
+    await resize(500);
+    expect(open()).toBe(true);
+  } finally {
+    window.innerHeight = before;
+  }
 });
 
 test("with nothing coming up, the forecast says so", async () => {
