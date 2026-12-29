@@ -5,6 +5,7 @@ mod search;
 #[cfg(test)]
 mod tests;
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
@@ -44,6 +45,17 @@ pub struct ScheduledWord {
     pub schedule: Schedule,
     /// Whether it is up for review: new or due, and not ignored.
     pub up: bool,
+}
+
+/// How to sort words by when they are next up for review. Ignored ones never are, so they come last
+/// either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReviewOrder {
+    /// New words, then the longest overdue.
+    Soonest,
+    /// The reverse, so new words come after all the others.
+    Latest,
 }
 
 /// How many words are up for review.
@@ -239,12 +251,27 @@ impl Vocabulary {
 
     /// The words that match by their characters, pinyin (with or without tones) or meaning. Exact
     /// matches come first. A blank query finds every word.
+    ///
+    /// With an order they are sorted by that instead, and only ties stay as they were.
     pub fn search<Tz: TimeZone>(
         &self,
         query: &str,
+        order: Option<ReviewOrder>,
         now: &DateTime<Tz>,
     ) -> Result<Vec<ScheduledWord>, VocabularyError> {
-        Ok(search::search(self.schedule(now)?, query))
+        let mut found = search::search(self.schedule(now)?, query);
+        // A new word has no due date, and `None` comes before any date.
+        let due = |word: &ScheduledWord| word.schedule.due.filter(|_| !word.word.ignored);
+        match order {
+            Some(ReviewOrder::Soonest) => {
+                found.sort_by_key(|word| (word.word.ignored, due(word)));
+            }
+            Some(ReviewOrder::Latest) => {
+                found.sort_by_key(|word| (word.word.ignored, Reverse(due(word))));
+            }
+            None => {}
+        }
+        Ok(found)
     }
 
     /// Words for a new story to practise, at most this many: first those last graded "again", then

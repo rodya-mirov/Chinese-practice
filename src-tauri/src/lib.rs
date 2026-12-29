@@ -6,9 +6,9 @@ use chinese_practice_core::{
     ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, EDITIONS,
     Edition, Explanation, Grade, GrammarLevel, History, KeyStore, LanguageData, ListPreview,
     MockProvider, Model, OpenChat, OpenRouterProvider, OtherWord, Part, Period, Practice, Provider,
-    SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog, Split, StoryOptions,
-    StoryRequest, Study, Summary, UpForReview, Vocabulary, WordLevel, WordList, credits,
-    made_up_expenses, summarize,
+    ReviewOrder, SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog, Split,
+    StoryOptions, StoryRequest, Study, Summary, UpForReview, Vocabulary, WordLevel, WordList,
+    credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -383,13 +383,14 @@ fn started_practice(session: &Session, chat: Uuid) -> Result<SavedPractice, Stri
     practice.ok_or_else(|| "The practice hasn’t started.".into())
 }
 
-/// Blank for every word.
+/// Blank for every word. Without an order they are as the search found them.
 #[tauri::command(async)]
 fn search_words(
     vocabulary: State<'_, Arc<Vocabulary>>,
     query: String,
+    order: Option<ReviewOrder>,
 ) -> Result<Vec<ScheduledWord>, String> {
-    let words = vocabulary.search(&query, &Local::now());
+    let words = vocabulary.search(&query, order, &Local::now());
     words.map_err(|e| e.to_string())
 }
 

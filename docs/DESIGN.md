@@ -330,10 +330,11 @@ Times aren't shown. Deleting, renaming and searching chats aren't built.
 
 ## The words page
 
-It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added. It opens from the sidebar.
+It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added unless they are sorted. It opens from the sidebar.
 
 - **One search box** finds characters, pinyin and English. Pinyin can have tone marks or not, and spaces or not. It is matched from the start of a syllable, and English from the start of a word, so "cat" doesn't find "education". Exact matches come first.
 - **When a word is due** is shown beside it. Choosing a word also shows its readings and meanings as in [study mode](#study-mode), its [state](#practising-words), the time it is due, and when it was looked up.
+- **The list can be sorted by next review**, by clicking the header of that column: soonest first, then latest first, then unsorted again. Soonest first starts with the new words, then those longest overdue. Ignored words are never up for review, so they come last either way. This is only the order of the list, and [stories still choose](#practising-words) due words before new ones.
 - **Words can be ignored**, one by one or all the selected ones at once, which will leave them out of practice. "Undo" takes back the last change, and only for the words that it changed. Ignored words stay in the list with a label, and can be listed by themselves to stop ignoring them later. They still count as being in the vocabulary in study mode.
 - **Changing the search clears the selection**, so that words out of sight are never ignored by accident.
 - **A long list is drawn in parts** while scrolling, so that thousands of words stay quick. "Select all" still covers all of them.

@@ -478,13 +478,54 @@ fn a_word_that_is_found_says_when_it_is_due() {
     let review = graded("二", "2027-01-01T12:00:00Z", Some(Grade::Easy));
     vocabulary.add_review(&review).unwrap();
     let now: DateTime<Utc> = "2027-01-01T12:00:00Z".parse().unwrap();
-    let found = vocabulary.search("二", &now).unwrap();
+    let found = vocabulary.search("二", None, &now).unwrap();
     assert_eq!(found.len(), 1);
     // As the interface gets it.
     let json = serde_json::to_value(&found[0]).unwrap();
     assert_eq!(json["simplified"], "二");
     assert_eq!(json["state"], "review");
     assert_eq!(json["due"], "2027-01-09T04:00:00Z");
+}
+
+#[test]
+fn words_are_sorted_by_when_they_are_next_up_for_review() {
+    let (_folder, vocabulary) = temporary();
+    let words = ["远", "略", "新", "久", "近", "又新", "又略"].map(word);
+    vocabulary.add_words(&words).unwrap();
+    for (word, at) in [
+        ("远", "2027-02-27T12:00:00Z"),
+        ("略", "2027-01-01T12:00:00Z"),
+        ("久", "2027-01-02T12:00:00Z"),
+        ("近", "2027-02-01T12:00:00Z"),
+    ] {
+        let review = graded(word, at, Some(Grade::Easy));
+        vocabulary.add_review(&review).unwrap();
+    }
+    let ignored = ["略", "又略"].map(String::from);
+    vocabulary.set_ignored(&ignored, true).unwrap();
+
+    let now: DateTime<Utc> = "2027-03-01T12:00:00Z".parse().unwrap();
+    let sorted = |query: &str, order| -> Vec<String> {
+        let found = vocabulary.search(query, order, &now).unwrap();
+        found.into_iter().map(|word| word.word.simplified).collect()
+    };
+    let soonest = Some(ReviewOrder::Soonest);
+    let latest = Some(ReviewOrder::Latest);
+    assert_eq!(
+        sorted("", None),
+        ["远", "略", "新", "久", "近", "又新", "又略"]
+    );
+    assert_eq!(
+        sorted("", soonest),
+        ["新", "又新", "久", "近", "远", "略", "又略"]
+    );
+    assert_eq!(
+        sorted("", latest),
+        ["远", "近", "久", "新", "又新", "略", "又略"]
+    );
+    // The exact match is still first among those that are new.
+    assert_eq!(sorted("新", soonest), ["新", "又新"]);
+    assert_eq!(sorted("略", latest), ["略", "又略"]);
 }
 
 #[test]

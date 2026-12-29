@@ -77,7 +77,7 @@ test("searching shows what was found", async () => {
   await user.type(search, "do");
   await settle();
   expect(listed()).toEqual(["狗"]);
-  expect(calls("search_words").at(-1)).toEqual({ query: "do" });
+  expect(calls("search_words").at(-1)).toEqual({ query: "do", order: null });
 
   await user.type(search, "x");
   await settle();
@@ -86,6 +86,54 @@ test("searching shows what was found", async () => {
   await user.clear(search);
   await settle();
   expect(listed()).toEqual(["猫", "狗", "鸟"]);
+});
+
+test("the header sorts by next review, and keeps the selection", async () => {
+  // The order itself is worked out by the Rust side.
+  const calls = fakeBackend({
+    ...vocabulary,
+    search_words: (args) => {
+      const found = vocabulary.search_words(args);
+      return args.order === "latest" ? found.reverse() : found;
+    },
+  });
+  const user = await openPage();
+  const orders = () => calls("search_words").map((args) => (args as { order: unknown }).order);
+  await user.click(box("Select 猫"));
+
+  await user.click(button("Next review, not sorted"));
+  await user.click(button("Next review, soonest first"));
+  await settle();
+  expect(orders()).toEqual([null, "soonest", "latest"]);
+  expect(listed()).toEqual(["鸟", "狗", "猫"]);
+  expect(box("Select 猫").checked).toBe(true);
+  screen.getByText("1 word selected");
+
+  // A search and a change both keep the order.
+  await user.type(screen.getByRole("searchbox"), "d");
+  await settle();
+  expect(calls("search_words").at(-1)).toEqual({ query: "d", order: "latest" });
+  await user.click(button("狗"));
+  await user.click(panel().getByRole("button", { name: "Ignore" }));
+  await settle();
+  expect(calls("search_words").at(-1)).toEqual({ query: "d", order: "latest" });
+
+  button("Next review, latest first").focus();
+  await user.keyboard("{Enter}");
+  await settle();
+  expect(orders().at(-1)).toBe(null);
+  button("Next review, not sorted");
+});
+
+test("changing the order draws a long list from the top again", async () => {
+  saved = Array.from({ length: 1000 }, (_, i) => word(`字${i}`, "zì", "character"));
+  fakeBackend(vocabulary);
+  const user = await openPage();
+  await fireEvent.scroll(screen.getByRole("list", { name: "Words" }));
+  expect(rows()).toHaveLength(400);
+  await user.click(button("Next review, not sorted"));
+  await settle();
+  expect(rows()).toHaveLength(200);
 });
 
 test("an answer to an earlier search doesn't replace a later one", async () => {

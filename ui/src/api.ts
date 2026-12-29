@@ -189,8 +189,12 @@ export interface SavedWord {
 /** How many words are up for review. */
 export const getUpForReview = () => invoke<{ due: number; new: number }>("get_up_for_review");
 
+/** By when words are next up for review. Null for the order they were found in. */
+export type ReviewOrder = "soonest" | "latest" | null;
+
 /** Finds words by characters, pinyin or English. Every word, if the query is blank. */
-export const searchWords = (query: string) => invoke<SavedWord[]>("search_words", { query });
+export const searchWords = (query: string, order: ReviewOrder) =>
+  invoke<SavedWord[]>("search_words", { query, order });
 /** Gives the words that this changed. */
 export const ignoreWords = (words: string[], ignored: boolean) =>
   invoke<string[]>("ignore_words", { words, ignored });
