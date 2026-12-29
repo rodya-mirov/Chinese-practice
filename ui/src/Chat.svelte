@@ -163,7 +163,7 @@
       bind:value={chat.draft}
       {onkeydown}
       lang="zh-Hans"
-      rows="2"
+      rows="6"
       aria-label="Your message"></textarea>
     <button class="primary" disabled={!chat.canSend}>Send</button>
   </form>
@@ -207,6 +207,11 @@
       grid-area: auto;
       border-top: 1px solid var(--line);
       border-left: none;
+    }
+
+    /* The panel already takes much of the height. */
+    .study textarea {
+      max-height: 15dvh;
     }
   }
 
@@ -335,6 +340,8 @@
     background: var(--surface);
     color: var(--text);
     resize: none;
+    /* Leaves room for the conversation in a small window. */
+    max-height: 35dvh;
   }
 
   .hidden {
