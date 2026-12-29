@@ -42,6 +42,24 @@ fn read(json: &str) -> Chat {
     serde_json::from_str(json).unwrap()
 }
 
+/// Loads it from a file, checks that this left the file alone, and saves it again. Returns the
+/// chat, and what is in the file afterwards.
+fn load_and_save(json: &str) -> (Chat, Value) {
+    let folder = tempfile::tempdir().unwrap();
+    let history = History::new(folder.path());
+    let path = history.path(&read(json));
+    files::save(&path, json).unwrap();
+    let chat = history.load(id(1)).unwrap().unwrap();
+    assert_eq!(history.all().unwrap(), std::slice::from_ref(&chat));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), json);
+
+    history.save(&chat).unwrap();
+    // The same after it was saved again.
+    assert_eq!(history.load(id(1)).unwrap().unwrap(), chat);
+    let saved = std::fs::read_to_string(&path).unwrap();
+    (chat, serde_json::from_str(&saved).unwrap())
+}
+
 fn id(number: u128) -> Uuid {
     Uuid::from_u128(0x00000000_0000_4000_8000_000000000000 + number)
 }
@@ -140,17 +158,6 @@ fn reads_the_third_format() {
 /// It was only used for a short time, and said when a chat was practised but not with which words.
 #[test]
 fn reads_the_first_version_of_the_fourth_format() {
-    let load = |json: &str| {
-        let folder = tempfile::tempdir().unwrap();
-        let history = History::new(folder.path());
-        let path = history.path(&read(json));
-        files::save(&path, json).unwrap();
-        let chat = history.load(id(1)).unwrap().unwrap();
-        history.save(&chat).unwrap();
-        // The same after it was saved again.
-        assert_eq!(history.load(id(1)).unwrap().unwrap(), chat);
-        chat
-    };
     let at = "2026-12-26T15:00:00Z".parse().unwrap();
     let [(_, finished), _] = newest();
     let expected = Chat {
@@ -161,18 +168,67 @@ fn reads_the_first_version_of_the_fourth_format() {
         }),
         ..finished.clone()
     };
-    let chat = load(FOURTH_AT_FIRST);
+    let (chat, _) = load_and_save(FOURTH_AT_FIRST);
     assert!(chat.practised());
     assert_eq!(chat, expected);
 
     // It looked unpractised for a while, so it can have been practised again.
     let mut both: Value = serde_json::from_str(FINISHED).unwrap();
     both["practised"] = "2026-12-26T15:00:00Z".into();
-    let chat = load(&both.to_string());
+    let (chat, _) = load_and_save(&both.to_string());
     assert_eq!(
         (chat.practice, chat.practised),
         (finished.practice, Some(at))
     );
+}
+
+/// Everything that is in `old` is still in `new`, which can have more.
+fn assert_kept(old: &Value, new: &Value) {
+    match (old, new) {
+        (Value::Object(old), Value::Object(new)) => {
+            for (name, value) in old {
+                assert_kept(value, new.get(name).unwrap_or(&Value::Null));
+            }
+        }
+        (Value::Array(old), Value::Array(new)) => {
+            assert_eq!(old.len(), new.len());
+            old.iter()
+                .zip(new)
+                .for_each(|(old, new)| assert_kept(old, new));
+        }
+        _ => assert_eq!(old, new),
+    }
+}
+
+#[test]
+fn an_older_chat_is_saved_in_the_newest_format() {
+    for sample in [FIRST, SECOND, THIRD, FOURTH_AT_FIRST] {
+        let (chat, saved) = load_and_save(sample);
+        assert_eq!(chat.format, FORMAT);
+        assert_eq!(saved["format"], FORMAT);
+
+        let mut old: Value = serde_json::from_str(sample).unwrap();
+        let fields = old.as_object_mut().unwrap();
+        fields.remove("format");
+        // The only field that was replaced.
+        if let Some(at) = fields.remove("practised") {
+            assert_eq!(saved["practice"]["finished"], at);
+        }
+        assert_kept(&old, &saved);
+    }
+}
+
+/// Until 2026-12-29, a chat kept its old number when it was saved with newer fields.
+#[test]
+fn reads_newer_fields_under_an_older_number() {
+    let [(sample, finished), _] = newest();
+    for number in 1..FORMAT {
+        let mut json: Value = serde_json::from_str(sample).unwrap();
+        json["format"] = number.into();
+        let (chat, saved) = load_and_save(&json.to_string());
+        assert_eq!(chat, finished);
+        assert_eq!(saved, serde_json::from_str::<Value>(sample).unwrap());
+    }
 }
 
 /// The chats in the samples of the newest format.
