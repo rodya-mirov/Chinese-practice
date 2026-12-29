@@ -117,6 +117,18 @@ test("a backup can be restored when the vocabulary can't be read", async () => {
   screen.getByText("Your vocabulary has 1 word now.");
 });
 
+test("a vocabulary that can't be backed up is explained, without advice to restore", async () => {
+  fakeBackend({
+    ...commands,
+    get_backups: () => {
+      throw "It couldn’t be backed up first.";
+    },
+  });
+  await openPage();
+  expect(screen.getByRole("alert").textContent).toBe("It couldn’t be backed up first.");
+  expect(screen.queryByText(/Restoring a backup may help/)).toBeNull();
+});
+
 test("a failure is explained, and the list stays", async () => {
   fakeBackend({
     ...commands,

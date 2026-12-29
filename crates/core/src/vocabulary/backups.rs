@@ -70,11 +70,17 @@ impl Vocabulary {
     }
 
     /// How many words there are now. `None` if they can't be read, which is when a backup is needed
-    /// most.
-    pub fn count_if_readable(&self) -> Option<usize> {
-        let words = self.words();
-        let words = words.inspect_err(|error| log::warn!("Couldn’t read the vocabulary: {error}"));
-        words.ok().map(|words| words.len())
+    /// most. An error if they are fine but can't be backed up, because then restoring wouldn't work
+    /// either.
+    pub fn count_if_readable(&self) -> Result<Option<usize>, VocabularyError> {
+        match self.words() {
+            Ok(words) => Ok(Some(words.len())),
+            Err(error @ VocabularyError::NotBackedUp(_)) => Err(error),
+            Err(error) => {
+                log::warn!("Couldn’t read the vocabulary: {error}");
+                Ok(None)
+            }
+        }
     }
 
     /// The newest first. Files with other names aren't listed.
@@ -331,6 +337,9 @@ mod tests {
         let error = vocabulary.words().unwrap_err().to_string();
 
         assert!(error.contains("couldn’t be backed up first"), "{error}");
+        // The page with the backups says so too, instead of suggesting to restore one.
+        let count = vocabulary.count_if_readable();
+        assert!(matches!(count, Err(VocabularyError::NotBackedUp(_))));
         assert_eq!(std::fs::read(&vocabulary.path).unwrap(), before);
     }
 
@@ -422,7 +431,7 @@ mod tests {
         let end = file.len();
         file[end - quarter..].fill(0xff);
         std::fs::write(&vocabulary.path, file).unwrap();
-        assert_eq!(vocabulary.count_if_readable(), None);
+        assert_eq!(vocabulary.count_if_readable().unwrap(), None);
 
         let name = vocabulary.backups().unwrap()[0].name.clone();
         vocabulary
@@ -430,7 +439,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(everything(&vocabulary), before);
-        assert_eq!(vocabulary.count_if_readable(), Some(5000));
+        assert_eq!(vocabulary.count_if_readable().unwrap(), Some(5000));
     }
 
     #[test]
