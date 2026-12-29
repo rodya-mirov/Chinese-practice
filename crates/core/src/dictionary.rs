@@ -197,9 +197,12 @@ fn explain_er(entries: &mut HashMap<String, Vec<Entry>>) {
             let Some((plain, pinyin)) = entry.without_er() else {
                 continue;
             };
+            // About its traditional form, such as for 花儿.
+            let itself = format!("variant of {plain}[");
             let plain = entries.get(plain).into_iter().flatten();
             let plain = plain.filter(|plain| plain.pinyin == pinyin && !plain.is_variant());
-            let definitions: Vec<_> = plain.flat_map(|plain| plain.definitions.clone()).collect();
+            let definitions = plain.flat_map(|plain| plain.definitions.clone());
+            let definitions: Vec<_> = definitions.filter(|d| !d.starts_with(&itself)).collect();
             if !definitions.is_empty() {
                 found.push((word.clone(), index, definitions));
             }

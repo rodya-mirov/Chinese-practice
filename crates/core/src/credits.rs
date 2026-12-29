@@ -53,7 +53,7 @@ impl Credits {
 const LANGUAGE: &[Credit] = &[
     Credit {
         name: "CC-CEDICT",
-        used_for: "The Chinese-English dictionary, published by MDBG: the list of words, their pinyin and their meanings. The app rearranges it: it puts likelier readings first and writes pinyin with tone marks.",
+        used_for: "The Chinese-English dictionary, published by MDBG: the list of words, their pinyin and their meanings. The app rearranges it: it puts likelier readings first, writes pinyin with tone marks, and gives words that only add 儿 the meanings of the word without it.",
         url: "https://www.mdbg.net/chinese/dictionary?page=cc-cedict",
         license: "Creative Commons Attribution-ShareAlike 4.0",
         license_url: Some("https://creativecommons.org/licenses/by-sa/4.0/"),

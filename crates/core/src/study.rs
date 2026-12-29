@@ -759,6 +759,8 @@ T恤 T恤 [T xu4] /T-shirt/
 沒門兒 没门儿 [mei2 men2 r5] /erhua variant of 沒門|没门[mei2 men2]/
 嵗 岁 [sui4] /variant of 歲|岁[sui4], year/years old/
 歲 岁 [sui4] /year/
+花 花 [hua1] /flower/variant of 花[hua1]/
+花兒 花儿 [hua1 r5] /erhua variant of 花[hua1]/
 ";
         let tools = Tools {
             splitter: RwLock::new(Splitter::new(cedict, "")),
@@ -778,6 +780,7 @@ T恤 T恤 [T xu4] /T-shirt/
         let saved = word("面条儿");
         let entries = tools.entries_or_saved("面条儿", Some(&saved));
         assert_eq!(entries[0].definitions, ["noodles"]);
+        assert_eq!(meaning("花儿"), "flower");
         let noodles = tools.new_word("面条儿").unwrap();
         assert_eq!(noodles.traditional, "麵條兒");
         assert!(noodles.pinyin.starts_with("miàn tiáo"));
