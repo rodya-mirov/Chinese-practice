@@ -1,5 +1,6 @@
 //! The user's words, and a log of how each has been practised. One self-contained file.
 
+mod backups;
 mod search;
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,8 @@ use crate::database::{self, OpenError};
 use crate::drill::{Drill, Drilled};
 use crate::schedule::{Schedule, ScheduleSettings, Scheduler, State};
 use crate::{SavedPractice, StoryOptions};
+
+pub use backups::{Backup, BackupReason};
 
 /// A written word. One with several readings, such as 长, is still one word.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -151,6 +154,12 @@ pub enum VocabularyError {
     TooNew,
     #[error("The file for the vocabulary is another program’s database.")]
     Foreign,
+    #[error("Couldn’t use the folder for backups: {0}")]
+    Backup(std::io::Error),
+    #[error("That backup isn’t there any more.")]
+    NoBackup,
+    #[error("The backup can’t be used, because {0}. Your vocabulary hasn’t changed.")]
+    BadBackup(&'static str),
 }
 
 impl From<OpenError> for VocabularyError {

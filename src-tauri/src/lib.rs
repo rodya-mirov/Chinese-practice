@@ -3,11 +3,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, Credits, DataState, Day, Dialect, Drill, Explanation, Grade, History,
-    KeyStore, LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, OtherWord, Part,
-    Period, Practice, Provider, SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog,
-    Split, StoryOptions, StoryRequest, Study, Summary, UpForReview, Vocabulary, credits,
-    made_up_expenses, summarize,
+    ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, Explanation,
+    Grade, History, KeyStore, LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider,
+    OtherWord, Part, Period, Practice, Provider, SavedOptions, SavedPractice, ScheduledWord,
+    Session, SpendingLog, Split, StoryOptions, StoryRequest, Study, Summary, UpForReview,
+    Vocabulary, credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -349,6 +349,34 @@ fn get_lookups(
     vocabulary.lookups(&word).map_err(|e| e.to_string())
 }
 
+#[derive(Serialize)]
+struct Backups {
+    /// How many words there are now. `None` if they can't be read, when a backup is needed most.
+    words: Option<usize>,
+    backups: Vec<Backup>,
+}
+
+#[tauri::command(async)]
+fn get_backups(vocabulary: State<'_, Arc<Vocabulary>>) -> Result<Backups, String> {
+    let words = vocabulary.count_if_readable();
+    let backups = vocabulary.backups().map_err(|e| e.to_string())?;
+    Ok(Backups { words, backups })
+}
+
+#[tauri::command(async)]
+fn back_up(vocabulary: State<'_, Arc<Vocabulary>>) -> Result<(), String> {
+    let done = vocabulary.back_up(BackupReason::Asked, Utc::now());
+    done.map_err(|e| e.to_string())
+}
+
+/// Replaces the vocabulary with one of the backups. `name` is the backup's.
+#[tauri::command(async)]
+fn restore_backup(vocabulary: State<'_, Arc<Vocabulary>>, name: String) -> Result<(), String> {
+    vocabulary
+        .restore(&name, Utc::now())
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn get_credits() -> Credits {
     credits()
@@ -517,6 +545,9 @@ pub fn run() {
             get_up_for_review,
             ignore_words,
             get_lookups,
+            get_backups,
+            back_up,
+            restore_backup,
             get_credits,
             open_link,
             quit
