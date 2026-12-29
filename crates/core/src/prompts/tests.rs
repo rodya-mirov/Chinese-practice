@@ -164,7 +164,7 @@ fn each_dialect_has_its_own_wording() {
     assert!(system.contains("they are learning it"));
 }
 
-/// Such as when a file is used for the wrong level.
+/// Such as when one file is used for two levels.
 #[test]
 fn every_combination_of_options_has_its_own_request() {
     let requests: HashSet<_> = all_options()
@@ -188,6 +188,35 @@ fn the_request_names_the_level() {
             let request = &for_reply(&options, &[])[1].content;
             assert!(request.replace(',', "").contains(size), "{request}");
             assert!(request.contains("3.0"), "{request}");
+        }
+    }
+}
+
+/// The levels that have no number to look for. Each has wording that no other level has.
+#[test]
+fn each_level_has_the_wording_meant_for_it() {
+    for options in all_options() {
+        let request = &for_reply(&options, &[])[1].content;
+        let [easiest, any_words, beginner, any_grammar] = match options.dialect {
+            Dialect::Standard => [
+                "the easier half",
+                "Words: no limits",
+                "Grammar: a beginner's",
+                "Grammar: no limits",
+            ],
+            Dialect::Dongbei => ["简单的那一半", "用词：不限", "句子：要短", "句子：不限"],
+        };
+        for (wording, expected) in [
+            (easiest, options.vocabulary == WordLevel::ExtremelyBasic),
+            (any_words, options.vocabulary == WordLevel::Unrestricted),
+            (beginner, options.grammar == GrammarLevel::Beginner),
+            (any_grammar, options.grammar == GrammarLevel::Unrestricted),
+        ] {
+            assert_eq!(
+                request.contains(wording),
+                expected,
+                "{options:?}: {wording}"
+            );
         }
     }
 }

@@ -31,7 +31,9 @@ async fn main() {
 
     let mut count = 3;
     let mut dialects = Vec::new();
-    let mut levels = vec![(WordLevel::default(), GrammarLevel::default())];
+    let mut vocabulary = None;
+    let mut grammar = None;
+    let mut all_levels = false;
     let mut models = Vec::new();
     let mut reply = false;
     for arg in std::env::args().skip(1) {
@@ -42,22 +44,31 @@ async fn main() {
         } else if arg == "reply" {
             reply = true;
         } else if arg == "levels" {
-            levels = vec![
-                (WordLevel::ExtremelyBasic, GrammarLevel::Beginner),
-                (WordLevel::Hsk1, GrammarLevel::Beginner),
-                (WordLevel::Hsk2, GrammarLevel::Beginner),
-                (WordLevel::Hsk3, GrammarLevel::Beginner),
-                (WordLevel::Unrestricted, GrammarLevel::Unrestricted),
-            ];
+            all_levels = true;
         } else if let Some(id) = arg.strip_prefix("words=") {
-            levels[0].0 = WordLevel::find(id).expect("there is such a word level");
+            vocabulary = Some(WordLevel::find(id).expect("there is such a word level"));
         } else if let Some(id) = arg.strip_prefix("grammar=") {
-            levels[0].1 = GrammarLevel::find(id).expect("there is such a grammar level");
+            grammar = Some(GrammarLevel::find(id).expect("there is such a grammar level"));
         } else {
             let named = Model::ALL.iter().find(|model| model.id.contains(&arg));
             models.push(*named.expect("the argument is a number, a dialect, a level or a model"));
         }
     }
+    let levels = if all_levels {
+        assert!(
+            vocabulary.is_none() && grammar.is_none(),
+            "`levels` chooses the words and grammar itself, so leave out `words=` and `grammar=`"
+        );
+        vec![
+            (WordLevel::ExtremelyBasic, GrammarLevel::Beginner),
+            (WordLevel::Hsk1, GrammarLevel::Beginner),
+            (WordLevel::Hsk2, GrammarLevel::Beginner),
+            (WordLevel::Hsk3, GrammarLevel::Beginner),
+            (WordLevel::Unrestricted, GrammarLevel::Unrestricted),
+        ]
+    } else {
+        vec![(vocabulary.unwrap_or_default(), grammar.unwrap_or_default())]
+    };
     if dialects.is_empty() {
         dialects.push(Dialect::default());
     }

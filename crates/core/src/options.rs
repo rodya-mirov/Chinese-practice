@@ -127,7 +127,7 @@ impl WordLevel {
     pub fn summary(self) -> &'static str {
         match self {
             Self::ExtremelyBasic => {
-                "Only the commonest everyday words, roughly the easier half of HSK 1."
+                "The commonest everyday words, roughly the easier half of HSK 1, with a few harder ones if the plot needs them."
             }
             Self::Hsk1 => {
                 "Words about as hard as the 300 of HSK 1, with a few harder ones if the plot needs them."

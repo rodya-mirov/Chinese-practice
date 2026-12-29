@@ -92,7 +92,7 @@ To read ten new stories without opening the app, using its saved key:
 cargo run -p chinese-practice-core --example stories -- 10
 ```
 
-A dialect and parts of models' names can be added, such as `-- 10 dongbei sonnet sol`. Each model writes that many, one after the other, and the key is read only once. `words=hsk-3 grammar=unrestricted` sets the difficulty, and `levels` goes through the levels from the easiest to the hardest.
+A dialect and parts of models' names can be added, such as `-- 10 dongbei sonnet sol`. Each model writes that many, one after the other, and the key is read only once. `words=hsk-3 grammar=unrestricted` sets the difficulty, or `levels` goes through the levels from the easiest to the hardest.
 
 To compare how well models work the words to practise into a story, with 5 words and with 10:
 

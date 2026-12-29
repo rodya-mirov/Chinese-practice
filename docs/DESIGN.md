@@ -448,7 +448,7 @@ Two options say how hard a story can be. Each level is a paragraph of the story 
 
 | Vocabulary | What the model is told |
 |---|---|
-| Extremely basic | Only the commonest words, roughly the easier half of HSK 1 |
+| Extremely basic | The commonest words, roughly the easier half of HSK 1, and at most three harder ones |
 | HSK 1 (default), HSK 2, HSK 3 | The words up to that level (300, 500 or 1,000), and at most three harder ones |
 | No restrictions | The words a native speaker would use, without looking for rare ones |
 
@@ -481,7 +481,7 @@ Two options say how hard a story can be. Each level is a paragraph of the story 
 
 **So there are only two levels of grammar.** Asking for Intermediate may have made the model try to be too clever, though one sentence doesn't prove that. Two levels are also more realistic. No stories have been written yet with Beginner grammar and extremely basic, HSK 2 or HSK 3 words.
 
-`cargo run -p chinese-practice-core --example stories -- 2 levels standard dongbei` repeats this. With `reply`, it shows a reply to each story too.
+`cargo run -p chinese-practice-core --example stories -- 2 levels standard dongbei` writes such stories at the levels there are now, and lists their harder words. With `reply`, it shows a reply to each story too.
 
 ### Dialects
 
