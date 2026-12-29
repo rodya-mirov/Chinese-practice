@@ -9,7 +9,7 @@ use serde::Serialize;
 use tempfile::NamedTempFile;
 
 use super::{MIGRATIONS, Vocabulary, VocabularyError};
-use crate::database::{self, OpenError};
+use crate::database::{self, BACKUP_TIME, OpenError};
 
 /// Why a backup was made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -21,10 +21,17 @@ pub enum BackupReason {
     BeforeRestore,
     /// A list of words was about to be added.
     BeforeList,
+    /// A newer version of the app was about to change how the vocabulary is stored.
+    BeforeUpdate,
 }
 
 impl BackupReason {
-    const ALL: &[Self] = &[Self::Asked, Self::BeforeRestore, Self::BeforeList];
+    const ALL: &[Self] = &[
+        Self::Asked,
+        Self::BeforeRestore,
+        Self::BeforeList,
+        Self::BeforeUpdate,
+    ];
 
     /// How it is written in the name of the file.
     fn name(self) -> &'static str {
@@ -32,6 +39,7 @@ impl BackupReason {
             Self::Asked => "asked",
             Self::BeforeRestore => "before-restore",
             Self::BeforeList => "before-list",
+            Self::BeforeUpdate => database::BEFORE_UPDATE,
         }
     }
 }
@@ -45,9 +53,6 @@ pub struct Backup {
     /// How many words it has. `None` if it can't be read.
     pub words: Option<u32>,
 }
-
-/// Sorting the names sorts the backups.
-const TIME: &str = "%Y-%m-%dT%H-%M-%S-%3fZ";
 
 impl Vocabulary {
     /// Keeps a copy of everything as it is now.
@@ -122,18 +127,8 @@ impl Vocabulary {
         Ok(())
     }
 
-    /// Each vocabulary has its own, so that a test can't restore the real words or the reverse.
     fn backups_folder(&self) -> PathBuf {
-        // Only the usual extension is left out, because `words.db` may be beside `words.sqlite`.
-        let usual = self.path.extension().is_some_and(|e| e == "sqlite");
-        let name = if usual {
-            self.path.file_stem()
-        } else {
-            self.path.file_name()
-        };
-        let mut name = name.unwrap_or_default().to_owned();
-        name.push("-backups");
-        self.path.with_file_name(name)
+        database::backups_folder(&self.path)
     }
 }
 
@@ -145,13 +140,13 @@ fn check(path: &Path) -> Result<(), VocabularyError> {
     };
     // Otherwise an empty file would count as a new vocabulary.
     count_words(path).map_err(damaged)?;
-    let db = database::open(path, MIGRATIONS).map_err(|error| match error {
+    let db = database::open(path, MIGRATIONS, None).map_err(|error| match error {
         OpenError::TooNew => {
             VocabularyError::BadBackup("it was made by a newer version of this app")
         }
         OpenError::Foreign => VocabularyError::BadBackup("it is another program’s database"),
         OpenError::Database(error) => damaged(error),
-        OpenError::Folder(error) => VocabularyError::Backup(error),
+        OpenError::Folder(error) | OpenError::Backup(error) => VocabularyError::Backup(error),
     })?;
     let result: String = db
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
@@ -169,13 +164,15 @@ fn count_words(path: &Path) -> rusqlite::Result<u32> {
 }
 
 fn file_name(at: DateTime<Utc>, reason: BackupReason) -> String {
-    format!("{}_{}.sqlite", at.format(TIME), reason.name())
+    database::backup_name(at, reason.name())
 }
 
 /// `None` unless it is exactly a name that this app gives.
 fn read_file_name(name: &str) -> Option<(DateTime<Utc>, BackupReason)> {
     let (time, reason) = name.strip_suffix(".sqlite")?.split_once('_')?;
-    let at = NaiveDateTime::parse_from_str(time, TIME).ok()?.and_utc();
+    let at = NaiveDateTime::parse_from_str(time, BACKUP_TIME)
+        .ok()?
+        .and_utc();
     let mut reasons = BackupReason::ALL.iter().copied();
     let reason = reasons.find(|known| known.name() == reason)?;
     (file_name(at, reason) == name).then_some((at, reason))
@@ -283,19 +280,64 @@ mod tests {
             .unwrap();
 
         assert_eq!(samples::table(&vocabulary.path, "words"), words);
-        let version: u32 = vocabulary
-            .open()
-            .unwrap()
-            .query_row("PRAGMA user_version", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(version as usize, MIGRATIONS.len());
+        assert_eq!(samples::version(&vocabulary.path), MIGRATIONS.len());
         assert_eq!(std::fs::read(&path).unwrap(), file);
+    }
+
+    #[test]
+    fn an_older_vocabulary_is_backed_up_before_it_is_updated() {
+        let older = [
+            include_str!("../../saved/vocabulary/sample-1.sql"),
+            include_str!("../../saved/vocabulary/sample-2.sql"),
+        ];
+        // The later tables aren't in every version.
+        let read =
+            |path: &Path| ["sqlite_schema", "words", "reviews"].map(|t| samples::table(path, t));
+        for (number, sample) in (1..).zip(older) {
+            let (_folder, vocabulary) = temporary();
+            samples::create(&vocabulary.path, MIGRATIONS, number, sample);
+            let before = read(&vocabulary.path);
+            vocabulary.prepare();
+            vocabulary.add_words(&[word("马")]).unwrap();
+
+            let backups = vocabulary.backups().unwrap();
+            let [backup] = &backups[..] else {
+                panic!("expected one backup");
+            };
+            assert_eq!(backup.reason, BackupReason::BeforeUpdate);
+            assert_eq!(backup.words, Some(2));
+            let path = vocabulary.backups_folder().join(&backup.name);
+            assert_eq!(samples::version(&path), number);
+            assert_eq!(read(&path), before);
+
+            assert_eq!(vocabulary.words().unwrap().len(), 3);
+            vocabulary.restore(&backup.name, Utc::now()).unwrap();
+            assert_eq!(vocabulary.words().unwrap().len(), 2);
+            assert_eq!(samples::version(&vocabulary.path), MIGRATIONS.len());
+            // Bringing the restored copy up to date doesn't make another.
+            assert_eq!(vocabulary.backups().unwrap().len(), 2);
+        }
+    }
+
+    #[test]
+    fn a_vocabulary_that_cannot_be_backed_up_is_not_updated() {
+        let (_folder, vocabulary) = temporary();
+        let sample = include_str!("../../saved/vocabulary/sample-1.sql");
+        samples::create(&vocabulary.path, MIGRATIONS, 1, sample);
+        let before = std::fs::read(&vocabulary.path).unwrap();
+        // A file where the folder should be.
+        std::fs::write(vocabulary.backups_folder(), "").unwrap();
+
+        let error = vocabulary.words().unwrap_err().to_string();
+
+        assert!(error.contains("couldn’t be backed up first"), "{error}");
+        assert_eq!(std::fs::read(&vocabulary.path).unwrap(), before);
     }
 
     #[test]
     fn a_backup_that_cannot_be_used_changes_nothing() {
         let too_new = |path: &Path| {
-            let db = database::open(path, MIGRATIONS).unwrap();
+            let db = database::open(path, MIGRATIONS, None).unwrap();
             db.pragma_update(None, "user_version", 1000).unwrap();
         };
         // Its start is intact, but half of the words are gone.

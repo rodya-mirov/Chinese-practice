@@ -50,6 +50,7 @@
     asked: "",
     before_restore: "Before another was restored",
     before_list: "Before a word list was added",
+    before_update: "Before an update of the app",
   };
 
   const details = ({ words, reason }: Backup) =>

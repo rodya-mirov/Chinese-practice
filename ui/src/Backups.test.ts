@@ -85,6 +85,14 @@ test("restoring shows the vocabulary from before it in the list", async () => {
   expect(rows()[0].textContent).toContain("1,500 words · Before another was restored");
 });
 
+test("a backup says why the app made it", async () => {
+  backups = [backup("03", 5, "before_update"), backup("02", 5, "before_list")];
+  fakeBackend(commands);
+  await openPage();
+  expect(rows()[0].textContent).toContain("5 words · Before an update of the app");
+  expect(rows()[1].textContent).toContain("5 words · Before a word list was added");
+});
+
 test("a backup that can't be read can't be restored", async () => {
   fakeBackend(commands);
   await openPage();

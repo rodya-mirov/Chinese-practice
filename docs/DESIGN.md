@@ -113,7 +113,7 @@ The settings are in the vocabulary database, and there is no screen for changing
 
 ## Data
 
-SQLite, except for the [history](#history) of chats. The [spending record](#spending-record) comes first, in milestone 2, and vocabulary follows in milestone 3. Migrations run when a database is opened.
+SQLite, except for the [history](#history) of chats. The [spending record](#spending-record) comes first, in milestone 2, and vocabulary follows in milestone 3. Migrations run when a database is opened, all of them in one transaction, so one that fails changes nothing. The database is [backed up](#backups) first.
 
 **Vocabulary databases are swappable.** A database is one self-contained file, and the app opens whichever path it is given. The default is in the app's data directory. No vocabulary lives anywhere else, so switching files switches everything about your words. Stories and conversations are kept apart from it, so switching doesn't hide them.
 
@@ -193,6 +193,7 @@ The vocabulary can be backed up from the settings, and any backup can be restore
 - **A backup is the whole database**: words, reviews, lookups and the scheduler's settings. Stories and spending aren't part of it.
 - **Restoring asks first**, and says how many words there would be and how many there are now. Reviews since the backup are gone from the vocabulary afterwards.
 - **Restoring backs up the current vocabulary first**, so it can be taken back too. If that backup fails, nothing is restored.
+- **An update backs up the vocabulary first.** When a new version of the app stores it in another way, the backup still has the old one. If the backup fails, nothing is updated, and the vocabulary can't be used until that is solved. An update that fails leaves no backup, because nothing has changed. Restoring such a backup runs the same update again, so after a faulty one it only helps once the app is corrected.
 - **A damaged vocabulary can often be replaced.** The page lists the backups even if the current words can't be read. But a restore is refused if the file is so damaged that it can't be opened and copied.
 - **A backup is checked before it is used.** One from an older version is brought up to date in a copy. One that is damaged, or from a newer version, is refused. SQLite then replaces everything in one transaction, so a crash can't leave half of it.
 - **They are ordinary database files**, in a folder beside the vocabulary that is named after it, such as `vocabulary-backups` for `vocabulary.sqlite`. So tests have their own. The name of a file has its time and the reason for it: `2026-12-29T14-40-17-120Z_asked.sqlite`.
@@ -229,6 +230,8 @@ Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in
 - **Quitting while a request is waiting leaves no record of it**, though it may still be charged.
 - **Tests count too**, as `test usage`, so that the page shows everything the key has spent. The examples always record it, and the app does when it is started with `CHINESE_PRACTICE_CONTEXT=test`.
 - **Failing to save a record never loses the answer.** It is only logged.
+
+Before an update changes how the record is stored, it is copied to `spending-backups` beside it, as the vocabulary is. There is nothing about that in the settings, and no way to restore it there. The copy is an ordinary database file.
 
 The mock backend records nothing. `CHINESE_PRACTICE_SPENDING` names a different file to use, for trying out changes to the record itself.
 

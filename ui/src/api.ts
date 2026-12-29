@@ -257,7 +257,7 @@ export interface Backup {
   /** What identifies it. */
   name: string;
   at: string;
-  reason: "asked" | "before_restore" | "before_list";
+  reason: "asked" | "before_restore" | "before_list" | "before_update";
   /** How many words it has. Null if it can't be read. */
   words: number | null;
 }
