@@ -175,7 +175,7 @@
     {#if cards && total > 0}
       <span class="progress">
         {drill.done} of {total} done{#if drill.halfway > 0}
-          {" "}· {drill.halfway} {drill.halfway === 1 ? "needs" : "need"} one more pass
+          {" "}· {drill.halfway} {drill.halfway === 1 ? "needs" : "need"} one more “good”
         {/if}
       </span>
       <button disabled={given.length === 0} title="Undo the last grade (⌘Z)" onclick={undo}>Undo</button>

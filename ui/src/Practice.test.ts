@@ -139,7 +139,7 @@ test("an answer says how often the word was looked up", async () => {
 
 test("each grade says what it would do", async () => {
   const drill = { left: ["猫", "狗"], done: 0, halfway: 0, outcomes: { again: null, hard: null, good: null, easy: 8 } };
-  const next = { left: ["狗", "猫"], done: 0, halfway: 1, outcomes: { again: null, hard: 1, good: 12, easy: 20 } };
+  const next = { left: ["狗", "猫"], done: 0, halfway: 1, outcomes: { again: null, hard: null, good: 1, easy: 20 } };
   fakeBackend({
     ...drilling(cards),
     start_practice: () => ({ cards, drill }),
@@ -154,10 +154,10 @@ test("each grade says what it would do", async () => {
   await user.click(button("Good"));
   await settle();
   // It counts for something, although the word isn't finished.
-  screen.getByText("0 of 2 done · 1 needs one more pass");
+  screen.getByText("0 of 2 done · 1 needs one more “good”");
   await user.click(button(show));
-  expect(labels()).toEqual(["this session", "1d", "12d", "20d"]);
-  expect(button("Hard").title).toBe("Hard (2): due in 1 day, and then comes back with a later story");
+  expect(labels()).toEqual(["this session", "this session", "1d", "20d"]);
+  expect(button("Good").title).toBe("Good (3): due in 1 day, and then comes back with a later story");
   expect(button("Again").title).toBe("Again (1): comes back in this session");
 });
 

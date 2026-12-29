@@ -81,9 +81,18 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 ### The drill
 
-- **Any grade but "again" finishes a word.** One that had never been remembered before the drill needs a little more: "hard" or "good" twice, without "again" in between, or "easy" once.
+- **The steps are like Anki's**, but without its minutes of waiting:
+
+    | Word | Finished by |
+    |---|---|
+    | Never remembered before the drill | "Good" twice, or "easy" once. "Again" starts over |
+    | Missed, now or in an earlier practice that didn't get it back | "Good" or "easy" once |
+    | Any other | Anything but "again" |
+
+- **"Hard" keeps a new or missed word in the drill**, as often as it is chosen, and doesn't undo a "good". It means "right, but not sure yet". Each one also makes the word come back sooner afterwards, because FSRS takes it as more difficult.
+- **After a miss, FSRS alone decides when a word is due.** A strong word comes back in days instead of months, and a weak one the next day. An extra rule for that was considered and left out.
 - **A word that isn't finished goes to the back of the queue**, so that it doesn't come back at once unless it is the last one.
-- **The progress is the words finished, out of all the words**, and how many need one more pass, because the first round of new words otherwise seems to do nothing. Repeating a card doesn't change the total.
+- **The progress is the words finished, out of all the words**, and how many need one more "good", because the first round of new words otherwise seems to do nothing. Repeating a card doesn't change the total.
 - **Each button says what it would do**, as in Anki: "this session" if the word would come back in the drill, or else in how many days it would be due, such as "8d". Unlike in Anki, that isn't when it will be seen, because it waits for a story that has it. The button's tooltip says so. `core` works the outcomes out with the rules that a grade then follows.
 - **A grade can be undone**, for when the wrong one was clicked. "Undo" goes back to that card with its answer, to choose again. It can go back several cards, also after the last one, until practice is left or finished.
 - **An undone review stays in the log**, which is never changed, but is named in `undone_reviews`, and nothing counts it.

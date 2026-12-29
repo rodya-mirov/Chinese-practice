@@ -207,7 +207,7 @@ export interface Drill {
   left: string[];
   /** How many words are finished. */
   done: number;
-  /** How many of those left only need one more pass. */
+  /** How many of those left have been graded, and only need one more "good". */
   halfway: number;
   /**
    * In how many days the first word left would be due after each grade. Null if it would come back

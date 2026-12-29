@@ -584,7 +584,7 @@ fn an_undone_review_stays_in_the_log_but_counts_for_nothing() {
     let steps = [
         ("猫", Grade::Again),
         ("狗", Grade::Good),
-        ("猫", Grade::Hard),
+        ("猫", Grade::Good),
     ];
     for (minute, (word, grade)) in (1..).zip(steps) {
         let before = state();

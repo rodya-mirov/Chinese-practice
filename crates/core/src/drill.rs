@@ -13,7 +13,7 @@ pub struct Drill {
     pub left: Vec<String>,
     /// How many words are finished.
     pub done: usize,
-    /// How many of those that are left only need one more pass.
+    /// How many of those that are left have been graded, and only need one more "good".
     pub halfway: usize,
     /// What each grade would do to the first word that is left.
     pub outcomes: Option<Outcomes>,
@@ -55,11 +55,12 @@ impl Drill {
             reviews,
         } in words
         {
-            if is_finished(started, &reviews) {
+            let goods = goods_left(started, &reviews);
+            if goods == 0 {
                 done += 1;
             } else if !ignored {
                 let last = reviews.last().filter(|(at, _)| *at >= started).copied();
-                halfway += usize::from(last.is_some_and(|(_, grade)| grade != Grade::Again));
+                halfway += usize::from(last.is_some() && goods == 1);
                 left.push((last.map(|(at, _)| at), word, reviews));
             }
         }
@@ -68,7 +69,7 @@ impl Drill {
             let after = |grade| {
                 let mut reviews = reviews.clone();
                 reviews.push((now, grade));
-                let finished = is_finished(started, &reviews);
+                let finished = goods_left(started, &reviews) == 0;
                 finished.then(|| scheduler.schedule(reviews, now).days())?
             };
             Outcomes {
@@ -87,18 +88,35 @@ impl Drill {
     }
 }
 
-/// Any grade but "again" finishes a word. One that had never been remembered before the drill needs
-/// two of them in a row, or one "easy".
-fn is_finished(started: DateTime<Utc>, reviews: &[(DateTime<Utc>, Grade)]) -> bool {
-    let remembered = |(_, grade): &&(DateTime<Utc>, Grade)| *grade != Grade::Again;
+/// How many more times a word has to be graded "good" to be finished, much as with Anki's learning
+/// steps: twice for one that had never been remembered before the drill, and once for one that was
+/// missed. "Hard" changes nothing about that, so the word keeps coming back, and "easy" finishes it
+/// at once. "Again" starts over. A known word that isn't missed is finished by any other grade.
+fn goods_left(started: DateTime<Utc>, reviews: &[(DateTime<Utc>, Grade)]) -> u8 {
     let (before, since) = reviews.split_at(reviews.partition_point(|(at, _)| *at < started));
-    let mut passes = since.iter().rev().take_while(remembered).peekable();
-    if passes.peek().is_none() {
-        return false;
+    let mut known = before.iter().any(|(_, grade)| *grade != Grade::Again);
+    // Whether it has to be learned, for the first time or again. If not, it only has to be tested.
+    let mut learning = !known
+        || before
+            .last()
+            .is_some_and(|(_, grade)| *grade == Grade::Again);
+    let steps = |known| -> u8 { if known { 1 } else { 2 } };
+    let mut left = steps(known);
+    for (_, grade) in since {
+        left = match grade {
+            Grade::Again => {
+                learning = true;
+                steps(known)
+            }
+            Grade::Hard if learning => left,
+            Grade::Good if learning => left.saturating_sub(1),
+            _ => 0,
+        };
+        if left == 0 {
+            (known, learning) = (true, false);
+        }
     }
-    before.iter().any(|review| remembered(&review))
-        || passes.clone().any(|(_, grade)| *grade == Grade::Easy)
-        || passes.count() >= 2
+    left
 }
 
 #[cfg(test)]
@@ -132,21 +150,34 @@ mod tests {
     #[test]
     fn a_known_word_is_finished_by_any_grade_but_again() {
         assert!(!finished(&[(-5, Good)]));
-        assert!(!finished(&[(-5, Good), (1, Again)]));
         for grade in [Hard, Good, Easy] {
             assert!(finished(&[(-5, Good), (1, grade)]));
-            assert!(finished(&[(-9, Good), (-5, Again), (1, Again), (2, grade)]));
         }
-        // It was undone by a later miss, such as in another chat.
+    }
+
+    #[test]
+    fn a_missed_word_needs_one_good_and_hard_repeats_it() {
+        assert!(!finished(&[(-5, Good), (1, Again)]));
+        assert!(!finished(&[(-5, Good), (1, Again), (2, Hard), (3, Hard)]));
+        assert!(finished(&[(-5, Good), (1, Again), (2, Hard), (3, Good)]));
+        assert!(finished(&[(-5, Good), (1, Again), (2, Easy)]));
+        // Also if it was missed in an earlier practice, and not learned again there.
+        assert!(!finished(&[(-9, Good), (-5, Again), (1, Hard)]));
+        assert!(finished(&[(-9, Good), (-5, Again), (1, Good)]));
+        // It was finished and then missed, such as in another chat.
         assert!(!finished(&[(-5, Good), (1, Good), (2, Again)]));
     }
 
     #[test]
-    fn a_new_word_needs_two_passes_in_a_row_or_one_easy() {
+    fn a_new_word_needs_two_goods_or_one_easy() {
         assert!(!finished(&[]));
         assert!(!finished(&[(1, Good)]));
-        assert!(!finished(&[(1, Good), (2, Again), (3, Hard)]));
-        assert!(finished(&[(1, Good), (2, Again), (3, Hard), (4, Good)]));
+        assert!(!finished(&[(1, Hard), (2, Hard), (3, Hard), (4, Hard)]));
+        assert!(finished(&[(1, Good), (2, Good)]));
+        // "Hard" neither counts nor starts over, but "again" does.
+        assert!(finished(&[(1, Hard), (2, Good), (3, Hard), (4, Good)]));
+        assert!(!finished(&[(1, Good), (2, Again), (3, Good)]));
+        assert!(finished(&[(1, Good), (2, Again), (3, Good), (4, Good)]));
         assert!(finished(&[(1, Easy)]));
         assert!(finished(&[(1, Again), (2, Easy)]));
         // One that was only ever missed isn't known either.
@@ -165,7 +196,8 @@ mod tests {
         ];
         let drill = drill(words);
         assert_eq!(drill.left, ["四", "五", "二", "一"]);
-        assert_eq!((drill.done, drill.halfway), (1, 1));
+        // Both that were graded only need one more "good", unlike 四 and 五.
+        assert_eq!((drill.done, drill.halfway), (1, 2));
     }
 
     #[test]
@@ -184,11 +216,13 @@ mod tests {
         assert_eq!(outcomes(&[(1, Again)]).unwrap().good, None);
         let second = outcomes(&[(1, Good)]).unwrap();
         assert_eq!(second.again, None);
-        assert!(second.hard.unwrap() >= 1 && second.good >= second.hard);
-        assert!(second.easy > second.good);
+        assert_eq!(second.hard, None);
+        assert!(second.good.unwrap() >= 1 && second.easy > second.good);
         // A known one is finished by any other grade.
         let known = outcomes(&[(-20 * 24 * 60, Good)]).unwrap();
         assert!(known.again.is_none() && known.hard.is_some() && known.good > known.hard);
+        let missed = outcomes(&[(-20 * 24 * 60, Good), (1, Again)]).unwrap();
+        assert!(missed.hard.is_none() && missed.good.is_some());
         // Nothing is left.
         assert_eq!(outcomes(&[(1, Easy)]), None);
     }
