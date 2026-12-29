@@ -77,7 +77,7 @@
 
     {#if found}
       {#if found.words === null}
-        <p class="error">Your vocabulary can’t be read now. Restoring a backup may repair it.</p>
+        <p class="error">Your vocabulary can’t be read now. Restoring a backup may help.</p>
       {:else}
         <p class="muted">Your vocabulary has {count(found.words)} now.</p>
       {/if}
@@ -113,8 +113,9 @@
                     Go back to {count(backup.words)}{found.words === null
                       ? ""
                       : `, from ${count(found.words)} now`}? Words added and
-                    reviews done since {time(backup.at)} will be gone. Your vocabulary as it is now is
-                    backed up first, so you can return to it.
+                    reviews done since {time(backup.at)} will be gone. {found.words === null
+                      ? "What is there now is copied first, but the copy may be damaged too."
+                      : "Your vocabulary as it is now is backed up first, so you can return to it."}
                   </p>
                   <div class="actions">
                     <button class="primary" disabled={busy} onclick={() => restore(backup)}>

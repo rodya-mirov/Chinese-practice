@@ -101,6 +101,7 @@ test("a backup can be restored when the vocabulary can't be read", async () => {
   await user.click(button(/^Restore Dec 2/));
   const question = screen.getByRole("group", { name: "Restore this backup?" });
   expect(question.textContent).toContain("Go back to 1 word? Words added");
+  expect(question.textContent).not.toContain("you can return to it");
   await user.click(button("Restore 1 word"));
   await settle();
 
