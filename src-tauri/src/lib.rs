@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Context, Credits, DataState, Day, Dialect, Explanation, Grade, History, KeyStore,
-    LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, Part, Period, Practice,
-    Provider, SavedOptions, ScheduledWord, Session, SpendingLog, Split, StoryOptions, StoryRequest,
-    Study, Summary, UpForReview, Vocabulary, credits, made_up_expenses, summarize,
+    ApiKey, Context, Credits, DataState, Day, Dialect, Drill, Explanation, Grade, History,
+    KeyStore, LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider, OtherWord, Part,
+    Period, Practice, Provider, SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog,
+    Split, StoryOptions, StoryRequest, Study, Summary, UpForReview, Vocabulary, credits,
+    made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -217,7 +218,19 @@ fn log_lookup(
     vocabulary.log_lookup(word, session.message_id(chat, message));
 }
 
-/// Finds the words of a chat to practise. If that was interrupted before, it goes on from there.
+/// The words of a chat that could be added to the vocabulary before practising.
+#[tauri::command]
+async fn get_new_words(
+    session: State<'_, Session>,
+    study: State<'_, Study>,
+    chat: Uuid,
+) -> Result<Vec<OtherWord>, String> {
+    let texts = session.texts(chat).map_err(|e| e.to_string())?;
+    study.new_words(&texts).await.map_err(|e| e.to_string())
+}
+
+/// Finds the flashcards of a chat, and settles them. If that was interrupted before, it goes on from
+/// there.
 #[tauri::command]
 async fn start_practice(
     session: State<'_, Session>,
@@ -250,15 +263,55 @@ async fn add_word(study: State<'_, Study>, word: String) -> Result<(), String> {
     study.add(&word).await.map_err(|e| e.to_string())
 }
 
+/// What a grade did.
+#[derive(Serialize)]
+struct Graded {
+    /// The id of the review, for undoing it.
+    review: Uuid,
+    drill: Drill,
+}
+
+/// Grades a flashcard of a chat.
 #[tauri::command(async)]
 fn grade_word(
+    session: State<'_, Session>,
     vocabulary: State<'_, Arc<Vocabulary>>,
+    chat: Uuid,
     word: String,
     grade: Grade,
     took_ms: u32,
-) -> Result<(), String> {
+) -> Result<Graded, String> {
+    let practice = started_practice(&session, chat)?;
     let graded = vocabulary.grade(&word, grade, took_ms, &Local::now());
-    graded.map_err(|e| e.to_string())
+    let review = graded.map_err(|e| e.to_string())?;
+    let drill = vocabulary.drill(&practice, &Local::now()).map_err(|e| {
+        // The interface will ask for the grade again, and it shouldn't count twice.
+        if let Err(error) = vocabulary.undo(review) {
+            eprintln!("A grade may count twice. {error}");
+        }
+        e.to_string()
+    })?;
+    Ok(Graded { review, drill })
+}
+
+/// Takes back a grade of a chat's flashcard.
+#[tauri::command(async)]
+fn undo_grade(
+    session: State<'_, Session>,
+    vocabulary: State<'_, Arc<Vocabulary>>,
+    chat: Uuid,
+    review: Uuid,
+) -> Result<Drill, String> {
+    let practice = started_practice(&session, chat)?;
+    vocabulary.undo(review).map_err(|e| e.to_string())?;
+    vocabulary
+        .drill(&practice, &Local::now())
+        .map_err(|e| e.to_string())
+}
+
+fn started_practice(session: &Session, chat: Uuid) -> Result<SavedPractice, String> {
+    let practice = session.practice(chat).map_err(|e| e.to_string())?;
+    practice.ok_or_else(|| "The practice hasn’t started.".into())
 }
 
 /// Blank for every word.
@@ -454,9 +507,11 @@ pub fn run() {
             split_text,
             look_up,
             log_lookup,
+            get_new_words,
             start_practice,
             finish_practice,
             grade_word,
+            undo_grade,
             add_word,
             search_words,
             get_up_for_review,

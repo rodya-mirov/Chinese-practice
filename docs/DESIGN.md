@@ -43,48 +43,68 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 **A word is up for review if it is new or due.** New means never reviewed, and every imported or added word starts that way. The two are counted separately. Ignored words are never up for review.
 
-**Each word is in one of Anki's states**, worked out from the review log and never stored: new, learning (only graded "again" so far), review, or relearning (forgotten after it was learned). Leeches are left out, and so are [short steps](#when-a-word-is-due).
+**Each word is in one of Anki's states**, worked out from the review log and never stored: new, learning (only graded "again" so far), review, or relearning (forgotten after it was learned). Leeches are left out, and so are [short steps](#when-a-word-is-due), but [the drill](#the-drill) repeats a word until it is remembered.
 
 **A story asks for 5 review words**, or any number from 0 to 10. Words last graded "again" come first, then other due words, starting with those closest to being forgotten, and then new ones in the order they were added. The model may leave some out, and that is fine.
 
-**After the story come flashcards.** A button at the bottom of the chat collects the words of the story and of every message so far:
+**After the story comes practice, in two stages.** Decided on 2026-12-28. A button at the bottom of the chat collects the words of the story and of every message so far. First come the new words, to add or skip, and then a drill on flashcards, which includes the ones just added. It is like a deck made for the occasion: only words of this chat, not everything that is due.
 
 | Word | What happens |
 |---|---|
 | In the database, not up for review and not looked up | Nothing. It comes up in a later story, once it is due |
 | In the database, up for review or looked up in this chat | A card shows the word, then its pinyin and meaning, and the user grades it again, hard, good or easy |
-| Not in the database | After the cards, it can be added as a new word, or skipped. A skipped word is offered again after the next story that has it |
+| Not in the database | Before the cards, it can be added as a new word, which gets a card, or skipped. A skipped word is offered again after the next story that has it |
 
 - **Only a graded card changes a word's schedule.** Seeing, using or looking up a word doesn't.
-- **A word that was looked up gets a card, even if it isn't due.** Decided on 2026-12-28, after looking words up had made no difference at first. It often means that the word was forgotten, but it can also be curiosity. So the card says how often it was looked up, once the answer is shown and above the pinyin where it is noticed, and the user still chooses the grade. Ignored words get no card, and words outside the vocabulary are only in the list after the cards.
+- **A word that was looked up gets a card, even if it isn't due.** Decided on 2026-12-28, after looking words up had made no difference at first. It often means that the word was forgotten, but it can also be curiosity. So the card says how often it was looked up, once the answer is shown and above the pinyin where it is noticed, and the user still chooses the grade. Ignored words get no card, and words outside the vocabulary only get one if they are added.
 - **What counts is a lookup in the same chat**: a word that was clicked in study mode, in the story or any message. The characters listed below a longer word don't count, and neither do other chats or the words page. The counts come from the [log of lookups](#data).
 - **A review word gets a card even if it is only inside a longer word**, such as 雪 in 下雪. Otherwise it could be asked for in story after story without ever being practised. The same goes for a word that was looked up, because the text may have been split differently then. The longer word is still a word of its own. Other words only count on their own.
-- **Each word is shown once per session.** Unlike in Anki, "again" doesn't bring the card back until the user gets it right. The word stays up for review, and a later story can pick it up.
+- **A missed word comes back until it is remembered**, as in Anki. At first each word was shown only once, but that is a poor way to learn it. [The drill](#the-drill) has the rules.
 - **Grades may run high**, because the word was just read in context. That is accepted.
+- **New words wait while enough others are due**, because a story asks for those first. That is intended, decided on 2026-12-29: words already begun should be learned before new ones are taken on. Stories also bring in many more words than they are asked for. It can be looked at again if they become too easy or have too little to learn.
 - **Rare words may pile up**, because they mostly appear only when they are chosen. Whether that needs an answer will show once the app has been used for a while.
 
 ### The flashcards
 
 "Mark practice", below the box for typing, replaces the chat with its flashcards until they are finished or the user goes back to the story.
 
+- **New words come before the cards**, in one list with their pinyin and meaning. "Add" saves a word at once, as a new one. "Start drill" skips the rest and settles the cards. Until then nothing has started: after leaving, the list is there again, without the words already added. If there are no new words, practice begins with the cards.
 - **Due words come first, then those that were only looked up, then new ones.** Otherwise they are in the order of the chat. That way, stopping early skips the least.
 - **An answer is saved as soon as it is given.** Stopping partway keeps the answers so far.
-- **Practice can be interrupted**, by looking at another page, going back to the story or quitting the app. The button then says "Continue practice", and goes on with the next card and the same count. The words are settled when it starts, so later messages and lookups add no cards, and each one graded since then is done, also with "again". If there are no cards, it hasn't started and can be tried again later. To know this, the chat keeps when it started and which words got a card.
-- **A chat is practised once.** "Finish", after the last card and the list of other words, closes it: the button is disabled and the chat has a check mark in the sidebar, so that the ones still to do stand out. The conversation can go on, but its words are no longer collected.
-- **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list after the cards and the [words page](#the-words-page) do the same.
-- **The keyboard is enough.** Return shows the answer and then means "good", and 1 to 4 are the four grades. Holding a key down doesn't run through the cards.
-- **The words that aren't in the vocabulary come last**, in one list with their pinyin and meaning. "Add" saves a word at once, as a new one. Leaving the list skips the rest.
+- **Practice can be interrupted**, by looking at another page, going back to the story or quitting the app. The button then says "Continue practice", and goes on with the words that aren't finished. The words are settled when the drill starts, so later messages and lookups add no cards, and new words aren't offered again. If there are no cards, it hasn't started and can be tried again later. To know this, the chat keeps when it started and which words got a card.
+- **A chat is practised once.** "Finish", after the last card, closes it: the button is disabled and the chat has a check mark in the sidebar, so that the ones still to do stand out. The conversation can go on, but its words are no longer collected.
+- **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list of new words and the [words page](#the-words-page) do the same.
+- **The keyboard is enough.** Return shows the answer and then means "good", 1 to 4 are the four grades, and Cmd+Z undoes the last one. Holding a key down doesn't run through the cards.
 - **An added word has all its readings**, as the words from Anki do: 长 is one word, "cháng / zhǎng". Surnames and mere variants are left out if the word means anything else. Places, peoples and dynasties are kept: 东北 is also "Northeast China". Words that the dictionary doesn't have aren't offered.
 - **It needs the language data**, for splitting the text, and waits for the download if it isn't there yet.
 
 `Study` in `core` finds the words, and `Vocabulary` records the grades, with the time taken up to a minute.
+
+### The drill
+
+- **The steps are like Anki's**, but without its minutes of waiting:
+
+    | Word | Finished by |
+    |---|---|
+    | Never graded "good" or "easy" before the drill | "Good" twice, or "easy" once. "Again" starts over |
+    | Missed, now or in an earlier practice that didn't get it back | "Good" or "easy" once |
+    | Any other | Anything but "again" |
+
+- **"Hard" keeps a new or missed word in the drill**, as often as it is chosen, and doesn't undo a "good". It means "right, but not sure yet". Each one also tells FSRS that the word is difficult, so over time it comes back more often.
+- **After a miss, FSRS alone decides when a word is due.** A strong word comes back in days instead of months, and a weak one the next day. An extra rule for that was considered and left out.
+- **A word that isn't finished goes to the back of the queue**, so that it doesn't come back at once unless it is the last one.
+- **The progress is the words finished, out of all the words**, and how many need one more "good", because the first round of new words otherwise seems to do nothing. Repeating a card doesn't change the total.
+- **Each button says what it would do**, as in Anki: "this session" if the word would come back in the drill, or else in how many days it would be due, such as "8d". Unlike in Anki, that isn't when it will be seen, because it waits for a story that has it. The button's tooltip says so. `core` works the outcomes out with the rules that a grade then follows.
+- **A grade can be undone**, for when the wrong one was clicked. "Undo" goes back to that card with its answer, to choose again. It can go back several cards, also after the last one, until practice is left or finished.
+- **An undone review stays in the log**, which is never changed, but is named in `undone_reviews`, and nothing counts it.
+- **The queue isn't saved anywhere.** `Drill` in `core` works it out from the chat's cards and the log: first the cards not graded since the drill started, then the unfinished ones, by when they were last graded. So it survives an interruption, and undoing a review puts its card back where it was.
 
 ### When a word is due
 
 `Scheduler` in `core` replays a word's graded reviews and says what state it is in, how well it is remembered and when it is due. Nothing of this is stored, so a changed setting applies to the whole history at once.
 
 - **The `fsrs` crate models the memory**: stability, difficulty and the chance of recall. The states and days are our own code.
-- **There are no short steps.** In Anki, a new word comes back after 1 minute with "again" and 10 with "good", and only then waits for days. Here a word is shown once per session, so it would count as due again right after it was practised. Instead, "again" leaves it up for review, and every other grade is good until at least the next day.
+- **There are no short steps.** In Anki, a new word comes back after 1 minute with "again" and 10 with "good", and only then waits for days. Here [the drill](#the-drill) repeats a word without any waiting, whatever the schedule says. "Again" leaves it up for review, and every other grade is good until at least the next day. Later reviews on the same day count for less, as FSRS has it.
 - **A word is due when the chance of recall has fallen to 90%**, but at least once in 180 days. It becomes due at 4 in the morning, when a new day starts.
 - **It uses FSRS-6, though the crate has FSRS-7 too.** After a first "easy", FSRS-6 waits 8 days and FSRS-7 about 54. That is long for a word that was just read in a story. The parameters in the settings decide the version, and none means FSRS-6 with its defaults.
 - **Unlike in Anki, the days aren't varied at random**, so words learned together can come back together.
@@ -105,6 +125,7 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 |---|---|
 | `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and whether the user has chosen to ignore it |
 | `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
+| `undone_reviews` | Append-only log: the reviews that were [undone](#the-drill) and when. They count for nothing |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
 | `settings` | What the [scheduler](#when-a-word-is-due) needs: the recall rate to aim for, the hour a new day starts, the maximum interval and FSRS's parameters |
 
@@ -281,7 +302,7 @@ It lists the words of the [vocabulary database](#data) with their pinyin and mea
 - **Changing the search clears the selection**, so that words out of sight are never ignored by accident.
 - **A long list is drawn in parts** while scrolling, so that thousands of words stay quick. "Select all" still covers all of them.
 
-Words are added after [practising a story](#the-flashcards). Editing and deleting them isn't built.
+Words are added when [practising a story](#the-flashcards). Editing and deleting them isn't built.
 
 ## Architecture
 
@@ -464,6 +485,6 @@ GitHub holds the current issues. This is the overview.
    **2.6. Story history.** Keep [every story and its conversation](#history). A sidebar lists past chats by day, and any of them can be reopened and continued.
    **2.7. Story creation options.** Choose what kind of story to get, starting with standard Mandarin or 东北 dialect. The [prompts](#what-the-model-is-asked-for-in-milestone-2) move into template files first.
 3. **Word lists.** Build the [vocabulary database](#data), fill it [once](#filling-the-database) from Anki decks, and add a page for looking through the words. Show which words of a story are in it.
-4. **Word scheduling.** Work out which words are [up for review](#practising-words), and ask for a few of them in each story. Afterwards, flashcards go through the story's words, and words that aren't in the database can be added.
+4. **Word scheduling.** Work out which words are [up for review](#practising-words), and ask for a few of them in each story. Afterwards, words that aren't in the database can be added, and flashcards drill the story's words.
 
 **After that, in no fixed order:** corrections, listening and speaking, iOS, and sync.

@@ -2,6 +2,7 @@ mod cedict;
 mod credits;
 mod database;
 mod dictionary;
+mod drill;
 mod files;
 mod history;
 mod key;
@@ -22,6 +23,7 @@ mod vocabulary;
 
 pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
+pub use drill::{Drill, Outcomes};
 pub use history::{History, SavedPractice};
 #[cfg(target_vendor = "apple")]
 pub use key::KeychainKeyStore;

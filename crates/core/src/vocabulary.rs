@@ -14,9 +14,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::StoryOptions;
 use crate::database::{self, OpenError};
+use crate::drill::{Drill, Drilled};
 use crate::schedule::{Schedule, ScheduleSettings, Scheduler, State};
+use crate::{SavedPractice, StoryOptions};
 
 /// A written word. One with several readings, such as 长, is still one word.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -169,6 +170,7 @@ impl From<OpenError> for VocabularyError {
 const MIGRATIONS: &[&str] = &[
     include_str!("../saved/vocabulary/migration-1.sql"),
     include_str!("../saved/vocabulary/migration-2.sql"),
+    include_str!("../saved/vocabulary/migration-3.sql"),
 ];
 
 /// The file is opened for each use, so a problem with it can clear up without a restart.
@@ -304,14 +306,15 @@ impl Vocabulary {
         Ok(word.optional()?)
     }
 
-    /// Records how well the user remembered a word just now, after thinking for this long.
+    /// Records how well the user remembered a word just now, after thinking for this long. Returns
+    /// the review's id, for [`Self::undo`].
     pub fn grade<Tz: TimeZone>(
         &self,
         word: &str,
         grade: Grade,
         took_ms: u32,
         now: &DateTime<Tz>,
-    ) -> Result<(), VocabularyError> {
+    ) -> Result<Uuid, VocabularyError> {
         let scheduler = Scheduler::new(read_settings(&self.open()?)?, now.timezone());
         let now = now.to_utc();
         let reviews = self.reviews(word)?.into_iter();
@@ -322,8 +325,9 @@ impl Vocabulary {
         let before = scheduler.schedule(reviews.iter().copied(), now);
         reviews.push((now, grade));
         let after = scheduler.schedule(reviews, now);
+        let id = Uuid::new_v4();
         self.add_review(&Review {
-            id: Uuid::new_v4(),
+            id,
             word: word.into(),
             at: now,
             grade: Some(grade),
@@ -337,7 +341,52 @@ impl Vocabulary {
             ease: None,
             // Longer than this, and the user was doing something else. Anki does the same.
             took_ms: Some(took_ms.min(60_000)),
-        })
+        })?;
+        Ok(id)
+    }
+
+    /// Makes a review count for nothing, as if it had never been given. It stays in the log.
+    pub fn undo(&self, review: Uuid) -> Result<(), VocabularyError> {
+        self.add_undone(review, Utc::now())
+    }
+
+    fn add_undone(&self, review: Uuid, at: DateTime<Utc>) -> Result<(), VocabularyError> {
+        self.open()?.execute(
+            "INSERT INTO undone_reviews (review, at) VALUES (?1, ?2)
+             ON CONFLICT (review) DO NOTHING",
+            params![review.to_string(), at],
+        )?;
+        Ok(())
+    }
+
+    /// How far the practising of a chat's words has come.
+    pub fn drill<Tz: TimeZone>(
+        &self,
+        practice: &SavedPractice,
+        now: &DateTime<Tz>,
+    ) -> Result<Drill, VocabularyError> {
+        let db = self.open()?;
+        let scheduler = Scheduler::new(read_settings(&db)?, now.timezone());
+        let mut ignored = db.prepare("SELECT ignored FROM words WHERE simplified = ?1")?;
+        let mut reviews = db.prepare(&format!(
+            "SELECT at, grade FROM reviews WHERE word = ?1 AND grade IS NOT NULL AND {COUNTS}"
+        ))?;
+        let mut words = Vec::new();
+        for word in &practice.cards {
+            let ignored = ignored.query_row([word], |row| row.get(0)).optional()?;
+            let reviews =
+                reviews.query_map([word], |row| Ok((row.get(0)?, read_grade(row, 1)?)))?;
+            let mut reviews: Vec<_> = reviews.collect::<Result<_, _>>()?;
+            reviews.sort_by_key(|(at, _)| *at);
+            words.push(Drilled {
+                word: word.clone(),
+                // One that isn't in the vocabulary can't be graded.
+                ignored: ignored.unwrap_or(true),
+                reviews,
+            });
+        }
+        let now = now.to_utc();
+        Ok(Drill::new(practice.started, words, &scheduler, now))
     }
 
     /// Does nothing if a review with this id is there already.
@@ -361,22 +410,20 @@ impl Vocabulary {
         Ok(())
     }
 
-    /// A word's reviews, oldest first.
+    /// A word's reviews, oldest first, without those that were undone.
     pub fn reviews(&self, word: &str) -> Result<Vec<Review>, VocabularyError> {
         let db = self.open()?;
-        let mut query = db.prepare(
+        let mut query = db.prepare(&format!(
             "SELECT id, word, at, grade, kind, interval_before_s, interval_after_s, ease, took_ms
-             FROM reviews WHERE word = ?1 ORDER BY at, id",
-        )?;
+             FROM reviews WHERE word = ?1 AND {COUNTS} ORDER BY at, id"
+        ))?;
         let reviews = query.query_map([word], |row| {
-            let grade: Option<u8> = row.get(3)?;
+            let graded = row.get::<_, Option<u8>>(3)?.is_some();
             Ok(Review {
                 id: read_id(row, 0)?,
                 word: row.get(1)?,
                 at: row.get(2)?,
-                grade: grade
-                    .map(|grade| find(3, Grade::ALL, |known| known as u8 == grade))
-                    .transpose()?,
+                grade: graded.then(|| read_grade(row, 3)).transpose()?,
                 kind: read_name(row, 4, ReviewKind::ALL, ReviewKind::name)?,
                 interval_before: row.get(5)?,
                 interval_after: row.get(6)?,
@@ -397,14 +444,13 @@ impl Vocabulary {
         let now = now.to_utc();
         let mut reviews: HashMap<String, Vec<(DateTime<Utc>, Grade)>> = HashMap::new();
         // One without a grade was no test, so it says nothing about the memory.
-        let mut query =
-            db.prepare("SELECT word, at, grade FROM reviews WHERE grade IS NOT NULL")?;
+        let mut query = db.prepare(&format!(
+            "SELECT word, at, grade FROM reviews WHERE grade IS NOT NULL AND {COUNTS}"
+        ))?;
         let mut rows = query.query([])?;
         while let Some(row) = rows.next()? {
-            let grade: u8 = row.get(2)?;
-            let grade = find(2, Grade::ALL, |known| known as u8 == grade)?;
             let word = reviews.entry(row.get(0)?).or_default();
-            word.push((row.get(1)?, grade));
+            word.push((row.get(1)?, read_grade(row, 2)?));
         }
         let mut query = db.prepare(&format!("SELECT {WORD} FROM words ORDER BY id"))?;
         let words = query.query_map([], read_word)?;
@@ -539,6 +585,9 @@ fn read_settings(db: &Connection) -> Result<ScheduleSettings, VocabularyError> {
     })
 }
 
+/// Leaves out the reviews that were undone.
+const COUNTS: &str = "id NOT IN (SELECT review FROM undone_reviews)";
+
 /// The columns that [`read_word`] expects.
 const WORD: &str = "simplified, traditional, pinyin, meaning, ignored";
 
@@ -550,6 +599,11 @@ fn read_word(row: &Row) -> rusqlite::Result<Word> {
         meaning: row.get(3)?,
         ignored: row.get(4)?,
     })
+}
+
+fn read_grade(row: &Row, column: usize) -> rusqlite::Result<Grade> {
+    let grade: u8 = row.get(column)?;
+    find(column, Grade::ALL, |known| known as u8 == grade)
 }
 
 fn read_id(row: &Row, column: usize) -> rusqlite::Result<Uuid> {

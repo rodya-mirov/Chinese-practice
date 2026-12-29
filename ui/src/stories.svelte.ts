@@ -163,11 +163,11 @@ export class Stories {
     }
   }
 
-  /** Finds what there is to practise in a chat, or what is left of it. */
+  /** Settles the cards of a chat, or finds those that are left. */
   async startPractice(chat: LiveChat) {
     const practice = await startPractice(chat.id);
     // Without cards it hasn't started, because later messages may still bring some.
-    if (practice.done + practice.cards.length > 0) chat.practice = "started";
+    if (practice.drill.done + practice.cards.length > 0) chat.practice = "started";
     return practice;
   }
 

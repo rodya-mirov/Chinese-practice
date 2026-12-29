@@ -187,23 +187,41 @@ export type Card = SavedWord & { entries: Entry[]; looked_up: number };
 /** A word that isn't in the vocabulary. */
 export type OtherWord = Pick<Card, "simplified" | "entries">;
 
-/**
- * `cards` are the words of a chat that are up for review or were looked up in it, each once. `others`
- * are those that aren't in the vocabulary. If this was interrupted before, it goes on from there, and `done` is how many
- * cards were done.
- */
-export const startPractice = (chat: string) =>
-  invoke<{ cards: Card[]; others: OtherWord[]; done: number }>("start_practice", { chat });
-/** Closes the chat for practice. */
-export const finishPractice = (chat: string) => invoke("finish_practice", { chat });
+/** The chat's words that could be added to the vocabulary before practising. */
+export const getNewWords = (chat: string) => invoke<OtherWord[]>("get_new_words", { chat });
 /** Adds a word to the vocabulary as a new one. */
 export const addWord = (word: string) => invoke("add_word", { word });
 
+/**
+ * Settles the cards of a chat, or goes on after an interruption with those that aren't finished.
+ */
+export const startPractice = (chat: string) =>
+  invoke<{ cards: Card[]; drill: Drill }>("start_practice", { chat });
+/** Closes the chat for practice. */
+export const finishPractice = (chat: string) => invoke("finish_practice", { chat });
+
 export type Grade = "again" | "hard" | "good" | "easy";
 
-/** Records how well a word was remembered, after this many milliseconds. */
-export const gradeWord = (word: string, grade: Grade, tookMs: number) =>
-  invoke("grade_word", { word, grade, tookMs });
+export interface Drill {
+  /** The words that aren't finished, in the order they come next. */
+  left: string[];
+  /** How many words are finished. */
+  done: number;
+  /** How many of those left have been graded, and only need one more "good". */
+  halfway: number;
+  /**
+   * In how many days the first word left would be due after each grade. Null if it would come back
+   * in this drill instead.
+   */
+  outcomes: Record<Grade, number | null> | null;
+}
+
+/** Records how well a card's word was remembered, after this many milliseconds. */
+export const gradeWord = (chat: string, word: string, grade: Grade, tookMs: number) =>
+  invoke<{ review: string; drill: Drill }>("grade_word", { chat, word, grade, tookMs });
+/** Takes back a grade, by the id of its review. */
+export const undoGrade = (chat: string, review: string) =>
+  invoke<Drill>("undo_grade", { chat, review });
 
 export interface Credit {
   name: string;

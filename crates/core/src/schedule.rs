@@ -1,8 +1,8 @@
 //! Works out from a word's reviews what state it is in and when it is due, much as Anki does.
 //!
 //! FSRS models the memory. The days are worked out here. Anki's short steps of a few minutes are left
-//! out, because a word is only shown once in a session: "again" leaves it up for review, and every
-//! other grade is good for at least a day.
+//! out, because a drill repeats a word by itself until it is remembered: "again" leaves it up for
+//! review, and every other grade is good for at least a day.
 
 #[cfg(test)]
 mod tests;
@@ -72,6 +72,13 @@ pub struct Schedule {
     pub last_grade: Option<Grade>,
     #[serde(skip)]
     pub last_review: Option<DateTime<Utc>>,
+}
+
+impl Schedule {
+    /// The days from the last review until it is due.
+    pub fn days(&self) -> Option<u32> {
+        self.interval.map(|seconds| seconds / DAY)
+    }
 }
 
 /// What reviews have made of a word so far.
