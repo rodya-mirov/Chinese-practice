@@ -193,7 +193,7 @@ The vocabulary can be backed up from the settings, and any backup can be restore
 - **A backup is the whole database**: words, reviews, lookups and the scheduler's settings. Stories and spending aren't part of it.
 - **Restoring asks first**, and says how many words there would be and how many there are now. Reviews since the backup are gone from the vocabulary afterwards.
 - **Restoring backs up the current vocabulary first**, so it can be taken back too. If that backup fails, nothing is restored.
-- **A damaged vocabulary can still be replaced.** The page lists the backups even if the current words can't be read.
+- **A damaged vocabulary can often be replaced.** The page lists the backups even if the current words can't be read. But a restore is refused if the file is so damaged that it can't be opened and copied.
 - **A backup is checked before it is used.** One from an older version is brought up to date in a copy. One that is damaged, or from a newer version, is refused. SQLite then replaces everything in one transaction, so a crash can't leave half of it.
 - **They are ordinary database files**, in a folder beside the vocabulary that is named after it, such as `vocabulary-backups` for `vocabulary.sqlite`. So tests have their own. The name of a file has its time and the reason for it: `2026-12-29T14-40-17-120Z_asked.sqlite`.
 - **A practice that was started before a restore goes on** with the words that are still there.
