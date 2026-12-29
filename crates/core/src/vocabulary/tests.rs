@@ -387,7 +387,7 @@ fn a_word_graded_again_stays_up_for_review() {
 fn an_older_file_gets_the_default_settings() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("words.sqlite");
-    let db = database::open(&path, &MIGRATIONS[..1]).unwrap();
+    let db = database::open(&path, &MIGRATIONS[..1], None).unwrap();
     db.execute(
         "INSERT INTO words (simplified, traditional, pinyin, meaning) VALUES ('做', '', '', '')",
         [],

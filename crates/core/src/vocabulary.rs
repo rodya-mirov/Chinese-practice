@@ -154,6 +154,11 @@ pub enum VocabularyError {
     TooNew,
     #[error("The file for the vocabulary is another program’s database.")]
     Foreign,
+    #[error(
+        "Your vocabulary has to be updated for this version of the app, but it couldn’t be backed \
+         up first: {0}. It hasn’t changed."
+    )]
+    NotBackedUp(std::io::Error),
     #[error("Couldn’t use the folder for backups: {0}")]
     Backup(std::io::Error),
     #[error("That backup isn’t there any more.")]
@@ -169,6 +174,7 @@ impl From<OpenError> for VocabularyError {
             OpenError::Database(error) => Self::Database(error),
             OpenError::TooNew => Self::TooNew,
             OpenError::Foreign => Self::Foreign,
+            OpenError::Backup(error) => Self::NotBackedUp(error),
         }
     }
 }
@@ -552,7 +558,8 @@ impl Vocabulary {
     }
 
     fn open(&self) -> Result<Connection, VocabularyError> {
-        Ok(database::open(&self.path, MIGRATIONS)?)
+        let backup = || database::before_update(&self.path);
+        Ok(database::open(&self.path, MIGRATIONS, Some(&backup))?)
     }
 }
 

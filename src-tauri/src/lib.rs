@@ -403,7 +403,7 @@ struct Backups {
 
 #[tauri::command(async)]
 fn get_backups(vocabulary: State<'_, Arc<Vocabulary>>) -> Result<Backups, String> {
-    let words = vocabulary.count_if_readable();
+    let words = vocabulary.count_if_readable().map_err(|e| e.to_string())?;
     let backups = vocabulary.backups().map_err(|e| e.to_string())?;
     Ok(Backups { words, backups })
 }
