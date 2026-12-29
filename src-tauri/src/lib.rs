@@ -3,11 +3,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, Explanation,
-    Grade, History, KeyStore, LanguageData, MockProvider, Model, OpenChat, OpenRouterProvider,
-    OtherWord, Part, Period, Practice, Provider, SavedOptions, SavedPractice, ScheduledWord,
-    Session, SpendingLog, Split, StoryOptions, StoryRequest, Study, Summary, UpForReview,
-    Vocabulary, credits, made_up_expenses, summarize,
+    ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, EDITIONS,
+    Edition, Explanation, Grade, History, KeyStore, LanguageData, ListPreview, MockProvider, Model,
+    OpenChat, OpenRouterProvider, OtherWord, Part, Period, Practice, Provider, SavedOptions,
+    SavedPractice, ScheduledWord, Session, SpendingLog, Split, StoryOptions, StoryRequest, Study,
+    Summary, UpForReview, Vocabulary, WordList, credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -261,6 +261,51 @@ fn finish_practice(session: State<'_, Session>, chat: Uuid) -> Result<(), String
 #[tauri::command]
 async fn add_word(study: State<'_, Study>, word: String) -> Result<(), String> {
     study.add(&word).await.map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct Lists {
+    #[serde(flatten)]
+    edition: &'static Edition,
+    /// How many words the list of each level has, the lowest first.
+    sizes: Vec<usize>,
+}
+
+/// The lists of words that can be added at once.
+#[tauri::command]
+fn get_word_lists() -> Vec<Lists> {
+    let lists = EDITIONS.iter().map(|edition| Lists {
+        edition,
+        sizes: edition.sizes(),
+    });
+    lists.collect()
+}
+
+fn word_list(edition: &str, level: usize) -> Result<WordList, String> {
+    WordList::find(edition, level).ok_or_else(|| "There is no such list.".into())
+}
+
+#[tauri::command]
+async fn preview_word_list(
+    study: State<'_, Study>,
+    edition: String,
+    level: usize,
+) -> Result<ListPreview, String> {
+    let preview = study.preview(word_list(&edition, level)?).await;
+    preview.map_err(|e| e.to_string())
+}
+
+/// Returns how many words were new.
+#[tauri::command]
+async fn add_word_list(
+    study: State<'_, Study>,
+    edition: String,
+    level: usize,
+) -> Result<usize, String> {
+    let added = study
+        .add_list(word_list(&edition, level)?, Utc::now())
+        .await;
+    added.map_err(|e| e.to_string())
 }
 
 /// What a grade did.
@@ -541,6 +586,9 @@ pub fn run() {
             grade_word,
             undo_grade,
             add_word,
+            get_word_lists,
+            preview_word_list,
+            add_word_list,
             search_words,
             get_up_for_review,
             ignore_words,

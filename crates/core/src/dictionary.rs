@@ -30,6 +30,18 @@ impl Entry {
     pub(crate) fn is_variant(&self) -> bool {
         only_variants(self.definitions.iter().map(String::as_str))
     }
+
+    /// The word and pinyin that this only adds 儿 to, if the dictionary says nothing else about it.
+    /// Such as 面条 and "miàn tiáo" for 面条儿, which is an "erhua variant of 面条[miàn tiáo]".
+    fn without_er(&self) -> Option<(&str, &str)> {
+        let [definition] = &self.definitions[..] else {
+            return None;
+        };
+        let word = ["erhua variant of ", "erhua form of "]
+            .iter()
+            .find_map(|start| definition.strip_prefix(start))?;
+        word.strip_suffix(']')?.split_once('[')
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +67,7 @@ impl Dictionary {
         for line in cedict::lines(cedict) {
             lines.entry(line.simplified).or_default().push(line);
         }
-        let entries = lines
+        let mut entries: HashMap<String, Vec<Entry>> = lines
             .into_iter()
             .map(|(word, mut lines)| {
                 if lines.len() > 1 {
@@ -65,6 +77,7 @@ impl Dictionary {
                 (word.into(), lines.into_iter().map(entry).collect())
             })
             .collect();
+        explain_er(&mut entries);
         Self { entries }
     }
 
@@ -173,6 +186,33 @@ fn only_variants<'a>(mut definitions: impl Iterator<Item = &'a str>) -> bool {
             .split_once("variant of ")
             .is_some_and(|(before, _)| !before.trim_start_matches('(').contains('('))
     })
+}
+
+/// Gives words that only add 儿 to another one the definitions of that one, because "erhua variant
+/// of 面条" says nothing to someone who is learning 面条儿. It stays if the other one isn't there.
+fn explain_er(entries: &mut HashMap<String, Vec<Entry>>) {
+    let mut found = Vec::new();
+    for (word, own) in &*entries {
+        for (index, entry) in own.iter().enumerate() {
+            let Some((plain, pinyin)) = entry.without_er() else {
+                continue;
+            };
+            // About its traditional form, such as for 花儿.
+            let itself = format!("variant of {plain}[");
+            let plain = entries.get(plain).into_iter().flatten();
+            let plain = plain.filter(|plain| plain.pinyin == pinyin && !plain.is_variant());
+            let definitions = plain.flat_map(|plain| plain.definitions.clone());
+            let definitions: Vec<_> = definitions.filter(|d| !d.starts_with(&itself)).collect();
+            if !definitions.is_empty() {
+                found.push((word.clone(), index, definitions));
+            }
+        }
+    }
+    for (word, index, definitions) in found {
+        if let Some(own) = entries.get_mut(&word) {
+            own[index].definitions = definitions;
+        }
+    }
 }
 
 fn entry(line: Line) -> Entry {

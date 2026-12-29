@@ -157,16 +157,34 @@ Decided on 2026-12-28, after a renamed field made a finished chat look unpractis
 
 ### Filling the database
 
-**The first words come from the user's Anki decks, in a one-time import.** It is done by hand, by the user and a coding agent, with a throwaway script. The app has no import feature and nothing to maintain. The decks name their fields differently and need cleaning up: HTML, definitions that hold several fields in one, the same word in two decks, and the odd typo.
+**The first words came from the user's Anki decks, in a one-time import.** It was done by hand, by the user and a coding agent, with a throwaway script. The app can't import decks. It can add the [HSK's word lists](#word-lists). The decks name their fields differently and need cleaning up: HTML, definitions that hold several fields in one, the same word in two decks, and the odd typo.
 
 **Only the words are imported, not the Anki history.** The review log starts empty, and reviews done in Anki stay there. Every imported word starts as new, even one already studied in Anki. Practice will sort that out.
 
 - **Words missing from CC-CEDICT** are added by hand, with their pinyin and meaning. The splitter gets the database's words too, so that it finds them in a story.
 - **HSK 2** came next, in the same way. The decks have every word of levels 1 and 3 of the 2012 revision of old HSK, so level 2 is from that revision too. Other lists of old HSK 2 differ by a few words.
     - The word list is from [glxxyz/hskhsk.com](https://github.com/glxxyz/hskhsk.com). The pinyin and meanings are mostly from [clem109/hsk-vocabulary](https://github.com/clem109/hsk-vocabulary), with the pinyin matched to CC-CEDICT's and the meanings corrected by hand. Both are under the MIT license, which allows this use.
-    - Neither the lists nor the words are in the repo or shipped with the app, so there is nothing to credit in it.
-- **Higher levels aren't imported.** They can be added in the same way.
+    - The meanings that were corrected by hand aren't in the repo or shipped with the app.
 - **Sounds, pictures and example sentences are left out** for now.
+
+### Word lists
+
+The words page can add a whole HSK list at once. Levels 1 to 3 of two editions are built into the app, in `crates/core/src/word_lists/`.
+
+| Different words | HSK 2.0 | HSK 3.0 | In both |
+|---|---|---|---|
+| Level 1 | 150 | 300 | 146 |
+| Level 2 | 301 | 497 | 282 |
+| Level 3 | 598 | 988 | 565 |
+
+- **HSK 2.0** is the six-level test from 2010, with the lists as revised in 2012. **HSK 3.0** is the newer standard, with the lists of the final syllabus from November 2025. Many copies online have the lists of 2021 instead, which are different.
+- **Both are offered, with an explanation**, because either can be the right one.
+- **A level includes the ones below it**, and the editions overlap. A word that is already in the vocabulary is left as it is, with its reviews and whether it is ignored.
+- **The counts are of different written words.** The official totals are a little different, mostly because they count some words more than once.
+- **Nothing is added by accident.** The page shows how many words are new, which ones, who made the list and when it was revised. Then it asks, with the size that the vocabulary would have. The vocabulary is [backed up](#backups) first.
+- **Pinyin and meanings come from the dictionary**, as for any word that is added. Where it only says that a word is another one with 儿, such as 面条儿, the meaning is that of the other one, in lookups and on flashcards too. It doesn't have 打篮球 and 踢足球, so the app has its own for those.
+
+**Rights.** The lists were made by the Center for Language Education and Cooperation (formerly Hanban) and Chinese Testing International. They come from copies on GitHub, by [glxxyz](https://github.com/glxxyz/hskhsk.com) and [aixwork](https://github.com/aixwork/hsk-3.0-word-list), but the licenses there can only cover those authors' own work. The official site's [legal notice](https://www.chinesetest.cn/legal-notice) allows reproducing its contents, with their source, as free public information. Decided on 2026-12-29: including the bare words and levels, with credit, is fine for a free, open-source learning app. **It has to be settled properly before the app is ever charged for.**
 
 ### Backups
 
@@ -227,7 +245,7 @@ Splitting text into words and looking words up need free data, which the app dow
 | jieba's `dict.txt`, from GitHub | Word frequencies, for choosing between possible splits | One fixed commit |
 
 - **It is downloaded in the background when the app starts**, if it isn't there yet. The app works without it, and only features that need the data wait for it.
-- **After a failure**, the app tries again at the next start, when [study mode](#study-mode) is turned on, or when a story with review words arrives, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
+- **After a failure**, the app tries again at the next start, when [study mode](#study-mode) is turned on, when a story with review words arrives, or when a word list is chosen, and Settings has a button for trying sooner. Only the missing files are downloaded, and one website that fails doesn't hold up the others.
 - **A file is saved under its real name only once it is complete and checked.** Unihan and jieba's list must match a known checksum. CC-CEDICT changes nearly every day, so it relies on the checksum inside its gzip file.
 - **There are no automatic updates yet.** Deleting the `language` folder in the app's data directory fetches everything again.
 
@@ -316,7 +334,7 @@ It lists the words of the [vocabulary database](#data) with their pinyin and mea
 - **Changing the search clears the selection**, so that words out of sight are never ignored by accident.
 - **A long list is drawn in parts** while scrolling, so that thousands of words stay quick. "Select all" still covers all of them.
 
-Words are added when [practising a story](#the-flashcards). Editing and deleting them isn't built.
+Words are added when [practising a story](#the-flashcards), or as a whole [list](#word-lists). Editing and deleting them isn't built.
 
 ## Architecture
 

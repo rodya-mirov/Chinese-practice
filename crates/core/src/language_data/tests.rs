@@ -11,7 +11,7 @@ use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
 use super::*;
-use crate::{Study, StudyError, Vocabulary};
+use crate::{Study, StudyError, Vocabulary, WordList};
 
 const CEDICT_TEXT: &str = "# CC-CEDICT\n貓 猫 [mao1] /cat/CL:隻|只[zhi1]/\n";
 const JIEBA_TEXT: &str = "小猫 10 n\n";
@@ -269,6 +269,30 @@ async fn no_connection_is_an_ordinary_failure() {
         panic!("{state:?}");
     };
     assert!(message.contains("internet connection"), "{message}");
+}
+
+#[tokio::test]
+async fn no_word_list_is_added_without_the_dictionary() {
+    let (folder, server) = (TempDir::new().unwrap(), MockServer::start().await);
+    serve(&server, "/cedict", ResponseTemplate::new(500)).await;
+    let vocabulary = Vocabulary::new(folder.path().join("words.sqlite"));
+    let study = Study::new(
+        Arc::new(data(&folder, &server)),
+        Arc::new(Vocabulary::new(folder.path().join("words.sqlite"))),
+    );
+    let list = WordList::find("hsk-2.0", 1).unwrap();
+
+    let preview = study.preview(list).await.map(|_| ());
+    let added = study.add_list(list, chrono::Utc::now()).await.map(|_| ());
+
+    for result in [preview, added] {
+        let Err(StudyError::Data(message)) = result else {
+            panic!("{result:?}");
+        };
+        assert!(message.contains("language data"), "{message}");
+    }
+    assert!(vocabulary.words().unwrap().is_empty());
+    assert!(vocabulary.backups().unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -4,15 +4,16 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::{Arc, RwLock};
 
-use chrono::{DateTime, TimeZone};
+use chrono::{DateTime, TimeZone, Utc};
 use serde::Serialize;
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 
 use crate::splitter::is_chinese;
+use crate::word_lists::missing_from_dictionary;
 use crate::{
-    DataState, Dictionary, Drill, Entry, LanguageData, Lookup, PieceKind, SavedPractice,
-    ScheduledWord, Splitter, State, Vocabulary, VocabularyError, Word,
+    BackupReason, DataState, Dictionary, Drill, Entry, LanguageData, Lookup, PieceKind,
+    SavedPractice, ScheduledWord, Splitter, State, Vocabulary, VocabularyError, Word, WordList,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -94,6 +95,17 @@ pub struct OtherWord {
     pub word: Word,
     /// The same as in study mode, likeliest first.
     pub entries: Vec<Entry>,
+}
+
+/// What adding a list of words would do.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ListPreview {
+    /// How many words the list has.
+    pub words: usize,
+    /// Those that aren't in the vocabulary, in the order of the list.
+    pub new: Vec<Word>,
+    /// How many words the vocabulary has now.
+    pub vocabulary: usize,
 }
 
 struct Tools {
@@ -251,6 +263,36 @@ impl Study {
         let added = tokio::task::spawn_blocking(move || vocabulary.add_words(&[word]));
         added.await.map_err(io::Error::other)??;
         Ok(())
+    }
+
+    /// What adding a list would do. Changes nothing.
+    pub async fn preview(&self, list: WordList) -> Result<ListPreview, StudyError> {
+        let tools = self.tools().await?;
+        let vocabulary = self.vocabulary.clone();
+        let words = tokio::task::spawn_blocking(move || vocabulary.words());
+        let words = words.await.map_err(io::Error::other)??;
+        let saved: HashSet<_> = words.iter().map(|word| &*word.simplified).collect();
+        let new = list.words().filter(|word| !saved.contains(word));
+        Ok(ListPreview {
+            words: list.words().count(),
+            new: new.filter_map(|word| tools.list_word(word)).collect(),
+            vocabulary: words.len(),
+        })
+    }
+
+    /// Adds the words of a list that aren't in the vocabulary yet, as new ones, after backing it
+    /// up. Returns how many there were. If anything fails, nothing is added.
+    pub async fn add_list(&self, list: WordList, now: DateTime<Utc>) -> Result<usize, StudyError> {
+        let new = self.preview(list).await?.new;
+        if new.is_empty() {
+            return Ok(0);
+        }
+        let vocabulary = self.vocabulary.clone();
+        let added = tokio::task::spawn_blocking(move || {
+            vocabulary.back_up(BackupReason::BeforeList, now)?;
+            vocabulary.add_words(&new)
+        });
+        Ok(added.await.map_err(io::Error::other)??)
     }
 
     /// How often each of these words is in a text, in the same order.
@@ -427,9 +469,14 @@ impl Tools {
                 readings.push(&entry.pinyin);
             }
         }
+        // Such as "variant of 岁[suì], year" for 岁, about the traditional form.
+        let itself = format!("variant of {simplified}[");
         let mut meanings = Vec::new();
         for entry in &entries {
             for definition in &entry.definitions {
+                if definition.starts_with(&itself) && !entry.is_variant() {
+                    continue;
+                }
                 // The first reading goes without saying.
                 let meaning = if alike(&entry.pinyin, &first.pinyin) {
                     definition.clone()
@@ -451,6 +498,17 @@ impl Tools {
         })
     }
 
+    /// A word of one of the app's own lists, as it would be added. The dictionary has them all,
+    /// but a later version of it could lose one, and the rest of the list is still useful then.
+    fn list_word(&self, simplified: &str) -> Option<Word> {
+        let word = self.new_word(simplified);
+        let word = word.or_else(|| missing_from_dictionary(simplified));
+        if word.is_none() {
+            log::warn!("The dictionary doesn’t have {simplified}, so it is left out of the list.");
+        }
+        word
+    }
+
     fn entries(&self, word: &str) -> Vec<Entry> {
         match self.dictionary.look_up(word) {
             Lookup::Found(entries) => entries.to_vec(),
@@ -461,8 +519,6 @@ impl Tools {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
-
     use super::*;
     use crate::{BackupReason, Grade};
 
@@ -690,6 +746,46 @@ T恤 T恤 [T xu4] /T-shirt/
         assert_eq!(word("脚"), expected("腳", "jiǎo / jué", foot));
     }
 
+    #[test]
+    fn meanings_do_not_only_point_to_other_entries() {
+        let cedict = "\
+麵條 面条 [mian4 tiao2] /noodles/
+麵條兒 面条儿 [mian4 tiao2 r5] /erhua variant of 麵條|面条[mian4 tiao2]/
+女孩 女孩 [nu:3 hai2] /girl; lass/
+女孩兒 女孩儿 [nu:3 hai2 r5] /erhua form of 女孩[nu:3 hai2]/
+好玩 好玩 [hao3 wan2] /amusing/fun/
+好玩 好玩 [hao4 wan2] /to be playful/
+好玩兒 好玩儿 [hao3 wan2 r5] /erhua variant of 好玩[hao3 wan2]/
+沒門兒 没门儿 [mei2 men2 r5] /erhua variant of 沒門|没门[mei2 men2]/
+嵗 岁 [sui4] /variant of 歲|岁[sui4], year/years old/
+歲 岁 [sui4] /year/
+花 花 [hua1] /flower/variant of 花[hua1]/
+花兒 花儿 [hua1 r5] /erhua variant of 花[hua1]/
+";
+        let tools = Tools {
+            splitter: RwLock::new(Splitter::new(cedict, "")),
+            dictionary: Dictionary::new(cedict, ""),
+        };
+        let meaning = |word| tools.new_word(word).unwrap().meaning;
+        assert_eq!(meaning("面条儿"), "noodles");
+        assert_eq!(meaning("女孩儿"), "girl; lass");
+        // Only the reading that it is a form of.
+        assert_eq!(meaning("好玩儿"), "amusing; fun");
+        // Better than nothing.
+        assert_eq!(meaning("没门儿"), "erhua variant of 没门[méi mén]");
+        // The note is only about the traditional form.
+        assert_eq!(meaning("岁"), "years old; year");
+        // Cards and lookups show these, and not what is saved.
+        assert_eq!(tools.entries("面条儿")[0].definitions, ["noodles"]);
+        let saved = word("面条儿");
+        let entries = tools.entries_or_saved("面条儿", Some(&saved));
+        assert_eq!(entries[0].definitions, ["noodles"]);
+        assert_eq!(meaning("花儿"), "flower");
+        let noodles = tools.new_word("面条儿").unwrap();
+        assert_eq!(noodles.traditional, "麵條兒");
+        assert!(noodles.pinyin.starts_with("miàn tiáo"));
+    }
+
     #[tokio::test]
     async fn a_practice_opens_without_words_that_a_restore_took_away() {
         let folder = tempfile::tempdir().unwrap();
@@ -757,6 +853,78 @@ T恤 T恤 [T xu4] /T-shirt/
         );
         let unknown = study.add("囧").await;
         assert!(matches!(unknown, Err(StudyError::UnknownWord)));
+    }
+
+    #[tokio::test]
+    async fn a_list_adds_only_what_is_missing_and_can_be_taken_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("words.sqlite");
+        let vocabulary = Vocabulary::new(&path);
+        let known = [word("爱"), word("猫")];
+        vocabulary.add_words(&known).unwrap();
+        vocabulary.set_ignored(&["爱".into()], true).unwrap();
+        vocabulary
+            .grade("爱", Grade::Good, 1000, &Utc::now())
+            .unwrap();
+        let before = vocabulary.words().unwrap();
+        // A small dictionary with some words of the first level, and one of the second.
+        let study = study(folder.path(), Vocabulary::new(&path));
+        let cedict =
+            "爱 爱 [ai4] /love/\n書 书 [shu1] /book/\n茶 茶 [cha2] /tea/\n白 白 [bai2] /white/\n";
+        std::fs::write(folder.path().join("cedict.txt"), cedict).unwrap();
+        let first = WordList::find("hsk-2.0", 1).unwrap();
+        let second = WordList::find("hsk-2.0", 2).unwrap();
+
+        let preview = study.preview(first).await.unwrap();
+        assert_eq!((preview.words, preview.vocabulary), (150, 2));
+        let names = |words: &[Word]| {
+            words
+                .iter()
+                .map(|w| w.simplified.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&preview.new), ["茶", "书"]);
+        assert_eq!(vocabulary.words().unwrap(), before);
+        assert_eq!(vocabulary.backups().unwrap(), []);
+
+        assert_eq!(study.add_list(first, Utc::now()).await.unwrap(), 2);
+        let words = vocabulary.words().unwrap();
+        assert_eq!(words[..2], before);
+        assert_eq!(words[2..], preview.new);
+        assert_eq!(vocabulary.reviews("爱").unwrap().len(), 1);
+        assert!(vocabulary.reviews("书").unwrap().is_empty());
+        // Again, there is nothing to add, and so nothing to back up either.
+        assert_eq!(study.preview(first).await.unwrap().new, []);
+        assert_eq!(study.add_list(first, Utc::now()).await.unwrap(), 0);
+        let backups = vocabulary.backups().unwrap();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(backups[0].reason, BackupReason::BeforeList);
+
+        // The next level only adds its own, with what the dictionary doesn't have.
+        let new = study.preview(second).await.unwrap().new;
+        assert_eq!(names(&new), ["白", "打篮球", "踢足球"]);
+        assert!(
+            new.iter()
+                .all(|w| !w.pinyin.is_empty() && !w.meaning.is_empty())
+        );
+
+        vocabulary.restore(&backups[0].name, Utc::now()).unwrap();
+        assert_eq!(vocabulary.words().unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn a_list_that_cannot_be_backed_up_first_is_not_added() {
+        let folder = tempfile::tempdir().unwrap();
+        let vocabulary = Vocabulary::new(folder.path().join("words.sqlite"));
+        // In the way of the folder for backups.
+        std::fs::write(folder.path().join("words-backups"), "").unwrap();
+        let study = study(
+            folder.path(),
+            Vocabulary::new(folder.path().join("words.sqlite")),
+        );
+        let list = WordList::find("hsk-2.0", 2).unwrap();
+        assert!(study.add_list(list, Utc::now()).await.is_err());
+        assert_eq!(vocabulary.words().unwrap(), []);
     }
 
     #[tokio::test]

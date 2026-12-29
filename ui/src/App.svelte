@@ -7,10 +7,11 @@
   import Spending from "./Spending.svelte";
   import { Stories } from "./stories.svelte";
   import StoriesScreen from "./StoriesScreen.svelte";
+  import WordLists from "./WordLists.svelte";
   import Words from "./Words.svelte";
 
   let screen = $state<
-    "stories" | "words" | "settings" | "key" | "spending" | "backups" | "credits"
+    "stories" | "words" | "lists" | "settings" | "key" | "spending" | "backups" | "credits"
   >("stories");
   // Here, so that chats and requests carry on while another page is open.
   const stories = new Stories();
@@ -27,7 +28,9 @@
     onsettings={() => (screen = "settings")}
   />
 {:else if screen === "words"}
-  <Words onback={() => (screen = "stories")} />
+  <Words onback={() => (screen = "stories")} onlists={() => (screen = "lists")} />
+{:else if screen === "lists"}
+  <WordLists onback={() => (screen = "words")} />
 {:else if screen === "settings"}
   <Settings
     onback={() => (screen = "stories")}

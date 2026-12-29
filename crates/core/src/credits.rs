@@ -2,6 +2,8 @@
 
 use serde::Serialize;
 
+use crate::word_lists::{HSKHSK_URL, OFFICIAL_URL, OPENHSK_URL};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Credit {
     pub name: &'static str,
@@ -51,7 +53,7 @@ impl Credits {
 const LANGUAGE: &[Credit] = &[
     Credit {
         name: "CC-CEDICT",
-        used_for: "The Chinese-English dictionary, published by MDBG: the list of words, their pinyin and their meanings. The app rearranges it: it puts likelier readings first and writes pinyin with tone marks.",
+        used_for: "The Chinese-English dictionary, published by MDBG: the list of words, their pinyin and their meanings. The app rearranges it: it puts likelier readings first, writes pinyin with tone marks, and gives words that only add 儿 the meanings of the word without it.",
         url: "https://www.mdbg.net/chinese/dictionary?page=cc-cedict",
         license: "Creative Commons Attribution-ShareAlike 4.0",
         license_url: Some("https://creativecommons.org/licenses/by-sa/4.0/"),
@@ -65,6 +67,30 @@ const LANGUAGE: &[Credit] = &[
         license: "Unicode License V3",
         license_url: Some("https://www.unicode.org/license.txt"),
         notice: Some(include_str!("credits/unicode.txt")),
+    },
+    Credit {
+        name: "HSK word lists",
+        used_for: "The words of each level, chosen by the Center for Language Education and Cooperation (formerly Hanban) and Chinese Testing International, who run the HSK. Only the words and their levels are used, with credit, to help people learn Chinese for free. They belong to their makers, who haven’t put them under an open license.",
+        url: OFFICIAL_URL,
+        license: "The official site’s legal notice",
+        license_url: Some("https://www.chinesetest.cn/legal-notice"),
+        notice: None,
+    },
+    Credit {
+        name: "hskhsk.com",
+        used_for: "The copy of the HSK 2.0 lists that the app’s words were taken from. Repeated words were removed. The license is for its author’s own work.",
+        url: HSKHSK_URL,
+        license: "MIT",
+        license_url: None,
+        notice: Some(include_str!("credits/hskhsk.txt")),
+    },
+    Credit {
+        name: "OpenHSK",
+        used_for: "The copy of the HSK 3.0 lists that the app’s words were taken from. Only the words were kept, and repeated ones were removed. The license is for its authors’ own work.",
+        url: OPENHSK_URL,
+        license: "Creative Commons Attribution 4.0",
+        license_url: Some("https://creativecommons.org/licenses/by/4.0/"),
+        notice: None,
     },
     Credit {
         name: "jieba",
@@ -233,6 +259,10 @@ mod tests {
         let credits = credits();
         assert!(credits.link_to("https://creativecommons.org/licenses/by-sa/4.0/"));
         assert!(credits.link_to("https://tauri.app"));
+        for edition in crate::EDITIONS {
+            assert!(credits.link_to(edition.official_url));
+            assert!(credits.link_to(edition.source_url));
+        }
         assert!(!credits.link_to("https://example.com"));
         assert!(!credits.link_to(""));
     }
