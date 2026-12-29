@@ -12,17 +12,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::{Dialect, Message, Model, Sender, Story, StoryOptions, StoryRequest, files};
+use crate::{
+    Dialect, GrammarLevel, Message, Model, Sender, Story, StoryOptions, StoryRequest, WordLevel,
+    files,
+};
 
 /// The version of the file format that this app writes, and the newest it can read.
 ///
 /// 2 added the story options. Chats without them are in standard Mandarin.
 /// 3 added the words to practise.
 /// 4 added the practising of a chat. At first that was only `practised`, for less than an hour.
+/// 5 added the levels of the story's words and grammar to its options.
 ///
 /// Fields are never renamed or given another meaning or shape, because people have files with the
 /// old ones. See `saved/README.md` for how to change the format.
-const FORMAT: u32 = 4;
+const FORMAT: u32 = 5;
 
 /// Fields that this version doesn't know. They are kept when the file is saved again.
 pub type Unknown = Map<String, Value>;
@@ -73,6 +77,8 @@ fn first_options() -> ChatOptions {
     let options = StoryOptions {
         dialect: Dialect::Standard,
         review_words: 0,
+        vocabulary: WordLevel::Hsk1,
+        grammar: GrammarLevel::Beginner,
     };
     options.into()
 }

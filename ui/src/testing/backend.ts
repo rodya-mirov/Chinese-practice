@@ -1,7 +1,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { screen } from "@testing-library/svelte";
 import type { UserEvent } from "@testing-library/user-event";
-import type { Chat, Dialect, Model } from "../api";
+import type { Chat, Dialect, Level, Model, StoryOptions } from "../api";
 
 type Command = (args: any) => unknown;
 
@@ -16,6 +16,24 @@ export const dialects: Dialect[] = [
   { id: "dongbei", name: "东北话" },
 ];
 
+export const vocabulary: Level[] = [
+  { id: "hsk-1", name: "HSK 1", summary: "About 300 words." },
+  { id: "unrestricted", name: "No restrictions", summary: "Any words." },
+];
+
+export const grammar: Level[] = [
+  { id: "beginner", name: "Beginner", summary: "Short sentences." },
+  { id: "unrestricted", name: "No restrictions", summary: "Any sentences." },
+];
+
+/** What is chosen until a test chooses something else. */
+export const firstOptions: StoryOptions = {
+  dialect: dialects[0].id,
+  review_words: 5,
+  vocabulary: vocabulary[0].id,
+  grammar: grammar[0].id,
+};
+
 /** Commands that a test ran into without having planned for them. */
 export const unexpected: string[] = [];
 
@@ -26,14 +44,20 @@ export const unexpected: string[] = [];
 export function fakeBackend(commands: Record<string, Command> = {}) {
   const calls: { name: string; args: unknown }[] = [];
   let chosen = models[0].id;
-  let options = { dialect: dialects[0].id, review_words: 5 };
+  let options = firstOptions;
   const all: Record<string, Command> = {
     get_models: () => ({ all: models, chosen }),
     list_chats: () => [],
     choose_model: ({ id }) => {
       chosen = id;
     },
-    get_story_options: () => ({ dialects, most_review_words: 10, chosen: options }),
+    get_story_options: () => ({
+      dialects,
+      vocabulary,
+      grammar,
+      most_review_words: 10,
+      chosen: options,
+    }),
     save_story_options: (args) => {
       options = args.options;
     },

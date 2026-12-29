@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use chinese_practice_core::{
     ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, EDITIONS,
-    Edition, Explanation, Grade, History, KeyStore, LanguageData, ListPreview, MockProvider, Model,
-    OpenChat, OpenRouterProvider, OtherWord, Part, Period, Practice, Provider, SavedOptions,
-    SavedPractice, ScheduledWord, Session, SpendingLog, Split, StoryOptions, StoryRequest, Study,
-    Summary, UpForReview, Vocabulary, WordList, credits, made_up_expenses, summarize,
+    Edition, Explanation, Grade, GrammarLevel, History, KeyStore, LanguageData, ListPreview,
+    MockProvider, Model, OpenChat, OpenRouterProvider, OtherWord, Part, Period, Practice, Provider,
+    SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog, Split, StoryOptions,
+    StoryRequest, Study, Summary, UpForReview, Vocabulary, WordLevel, WordList, credits,
+    made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -48,9 +49,20 @@ struct Choice {
     name: &'static str,
 }
 
+/// A level of difficulty.
+#[derive(Serialize)]
+struct LevelChoice {
+    id: &'static str,
+    name: &'static str,
+    summary: &'static str,
+}
+
 #[derive(Serialize)]
 struct StoryChoices {
     dialects: Vec<Choice>,
+    /// The easiest first, as for the grammar.
+    vocabulary: Vec<LevelChoice>,
+    grammar: Vec<LevelChoice>,
     most_review_words: usize,
     /// What was chosen last.
     chosen: StoryOptions,
@@ -62,8 +74,20 @@ fn get_story_options(saved: State<'_, SavedOptions>) -> StoryChoices {
         id: dialect.id(),
         name: dialect.name(),
     });
+    let vocabulary = WordLevel::ALL.iter().map(|level| LevelChoice {
+        id: level.id(),
+        name: level.name(),
+        summary: level.summary(),
+    });
+    let grammar = GrammarLevel::ALL.iter().map(|level| LevelChoice {
+        id: level.id(),
+        name: level.name(),
+        summary: level.summary(),
+    });
     StoryChoices {
         dialects: dialects.collect(),
+        vocabulary: vocabulary.collect(),
+        grammar: grammar.collect(),
         most_review_words: StoryOptions::MOST_REVIEW_WORDS,
         chosen: saved.load(),
     }

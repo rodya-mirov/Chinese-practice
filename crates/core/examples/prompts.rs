@@ -3,18 +3,24 @@
 //!
 //! `cargo run -p chinese-practice-core --example prompts`
 //!
-//! For a story in dialect, name it: `-- dongbei`
+//! For a story in dialect, name it: `-- dongbei`. For other levels, `-- words=hsk-3
+//! grammar=unrestricted`.
 
-use chinese_practice_core::{Dialect, Message, Sender, StoryOptions, StoryRequest, prompts};
+use chinese_practice_core::{
+    Dialect, GrammarLevel, Message, Sender, StoryOptions, StoryRequest, WordLevel, prompts,
+};
 
 fn main() {
-    let dialect = std::env::args().nth(1).map_or(Dialect::Standard, |id| {
-        Dialect::find(&id).expect("the argument is a dialect")
-    });
-    let options = StoryOptions {
-        dialect,
-        ..StoryOptions::default()
-    };
+    let mut options = StoryOptions::default();
+    for arg in std::env::args().skip(1) {
+        if let Some(id) = arg.strip_prefix("words=") {
+            options.vocabulary = WordLevel::find(id).expect("there is such a word level");
+        } else if let Some(id) = arg.strip_prefix("grammar=") {
+            options.grammar = GrammarLevel::find(id).expect("there is such a grammar level");
+        } else {
+            options.dialect = Dialect::find(&arg).expect("the argument is a dialect or a level");
+        }
+    }
     let words = ["(a word to practise)", "(another)"].map(String::from);
     let request = StoryRequest::new(options.clone(), words.into());
 

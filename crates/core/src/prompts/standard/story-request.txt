@@ -1,8 +1,10 @@
 Please write me a story in simplified Chinese.
 
-Length: about 200 characters, in 16 to 20 short sentences. That is 100 to 150 words. Under 160 characters is too short, and over 240 is too long.
+Length: about 200 characters, which is 100 to 150 words. Under 160 characters is too short, and over 240 is too long.
 
-Words: I have only finished HSK 1, the old list of 150 words. Use those words, plus the small words that hold sentences together, such as 但是, 因为, 所以, 就, 还, 也, 再, 然后 and 已经. If the plot needs a word beyond that, use at most three, and use each one more than once. Prefer a plain word I know to a better one I don't. Keep sentences short.
+{{words}}
+
+{{grammar}}
 
 Plot: one clear problem or misunderstanding, and an ending that follows from it and is a little funny, surprising or touching. Every step should make sense to someone reading slowly: who knows what, who has what, and why they do what they do. Let the ending happen, without explaining it or having everyone laugh. Call nobody 小明.
 

@@ -14,6 +14,7 @@ import {
   type Chat,
   type Day,
   type Dialect,
+  type Level,
   type Message,
   type StoryOptions,
 } from "./api";
@@ -119,6 +120,8 @@ export class Stories {
   storyError = $state("");
 
   dialects = $state.raw<Dialect[]>([]);
+  vocabulary = $state.raw<Level[]>([]);
+  grammar = $state.raw<Level[]>([]);
   mostReviewWords = $state(0);
   /** What the next story should be like. Undefined until the last choice has been read. */
   options = $state.raw<StoryOptions>();
@@ -179,8 +182,10 @@ export class Stories {
   }
 
   async loadOptions() {
-    const { dialects, most_review_words, chosen } = await getStoryOptions();
+    const { dialects, vocabulary, grammar, most_review_words, chosen } = await getStoryOptions();
     this.dialects = dialects;
+    this.vocabulary = vocabulary;
+    this.grammar = grammar;
     this.mostReviewWords = most_review_words;
     this.options = chosen;
   }

@@ -30,7 +30,7 @@ This is the target for milestone 4. How words are chosen and practised is under 
 
 1. **Pick review words.** Choose a few words from the database that are [up for review](#practising-words).
 2. **Pick a premise.** Rust draws a genre, setting and situation at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
-3. **Generate.** The prompt stays simple: write at roughly this HSK level, with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
+3. **Generate.** The prompt stays simple: write at roughly this [level](#difficulty), with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
 4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Every word that is up for review or was looked up can be practised afterwards, not only the chosen ones.
 
 An unfamiliar word is not an error, and a story is never rewritten or refused because of one. This matters most for 东北话, whose words are mostly not in the database.
@@ -214,7 +214,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
-- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, and the practising of its words made it 4. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. Premises and summaries can be added when they are needed.
+- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. Premises and summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -307,10 +307,11 @@ How it works:
 
 The app opens to a sidebar of past chats beside the new-story screen. Starting the app never asks for a story, because that takes time and money. Only "Write story" does.
 
-**The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects) and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
+**The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
 
 - **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
-- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with 5 review words.
+- **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with HSK 1 vocabulary, Beginner grammar and 5 review words.
+- **Each level says what it does** in a tip, and a short paragraph below sums up the two that are chosen. It warns that models don’t always keep to them.
 - **A problem with that file never stops a story.** Whatever can't be read, or isn't known to this version, has its default.
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, the file is `story-options-test.json`.
 - **A chat keeps the options its story was written with.** One in a dialect says so under its title.
@@ -433,22 +434,61 @@ Stories are given review words since milestone 4. The next comparison is of seve
 
 ### What the model is asked for in milestone 2
 
-The first message is a story using HSK 1 words plus conversational glue (the small words that hold sentences together). After that it is an ordinary conversation, probably in English, and the model knows its first message was a story.
+The first message is a story at the chosen [level](#difficulty), which was always HSK 1 at first, plus conversational glue (the small words that hold sentences together). After that it is an ordinary conversation, probably in English, and the model knows its first message was a story.
 
 **The prompts are plain text files** in `crates/core/src/prompts/`, one for each piece, and they are built into the app. `prompts.rs` beside that folder puts the pieces together, and the code that calls the model only sends the result. A piece can have named placeholders, such as `{{place}}`, and the tests fail if one is misspelled, missing or left unfilled. To read everything a model is told, run `cargo run -p chinese-practice-core --example prompts`. It needs no key and costs nothing.
 
 Rust adds a random premise (who, where and what happens) to each story request. The request is otherwise the same every time, and without a premise nearly every story was about a grandparent or a pet, even when the prompt asked for variety. This is a small early piece of step 3 in [How a story gets made](#how-a-story-gets-made). It doesn't remember earlier stories.
 
-"HSK 1" in the prompt means the older 150-word list. That only guides the model, and doesn't decide where word lists come from.
+**The review words** are a paragraph of their own between the request and the premise, in the language of the request. It asks for each word at least twice, and says that they are allowed however hard they are, and don't count towards the limit on harder words. The conversation isn't told about them. The app's log says how often the story used each one. No fluent speaker has read the 东北话 version of the paragraph yet.
 
-**The review words** are a paragraph of their own between the request and the premise, in the language of the request. It asks for each word at least twice, and says that they don't count towards the limit on harder words. The conversation isn't told about them. The app's log says how often the story used each one. No fluent speaker has read the 东北话 version of the paragraph yet.
+### Difficulty
+
+Two options say how hard a story can be. Each level is a paragraph of the story request, in `words/` and `grammar/` in each dialect's folder. To add one, add it to `WordLevel` or `GrammarLevel` in `options.rs` and its files to `prompts.rs`.
+
+| Vocabulary | What the model is told |
+|---|---|
+| Extremely basic | Only the commonest words, roughly the easier half of HSK 1 |
+| HSK 1 (default), HSK 2, HSK 3 | The words up to that level (300, 500 or 1,000), and at most three harder ones |
+| No restrictions | The words a native speaker would use, without looking for rare ones |
+
+| Grammar | What the model is told |
+|---|---|
+| Beginner (default) | 16 to 20 short sentences, joined with words such as 因为 and 但是, mostly without 把 and 被 |
+| No restrictions | Whatever a native speaker would write |
+
+- **The levels are those of HSK 3.0**, decided on 2026-12-29 because its lists are longer. Until then, every standard story was asked for with the 150 words of old HSK 1.
+- **The model isn't given a list**, not even for "Extremely basic", where a fixed list could make the stories stilted.
+- **The length stays at about 200 characters.** How many sentences that makes depends on the grammar.
+- **In 东北话, the words should be about as hard as the HSK level**, because the lists have few dialect words. The request says that words such as 寻思 and 瞅 count as hard ones. Stories still use some of them, also at the lowest levels.
+- **The conversation keeps to the levels too**, where it uses Chinese. The request is replayed with every reply, so the system prompt only refers to it.
+
+**How well it works.** On 2026-12-29, Sonnet 5.6 wrote 30 stories at different levels. There were two more levels of grammar then, "Extremely basic" and "Intermediate". The table has how many different words of each story aren't in the list of HSK 1, nor made of words that are:
+
+| Vocabulary | Grammar | Standard | 东北话 | 东北话, final wording |
+|---|---|---|---|---|
+| Extremely basic | Extremely basic | 15, 8 | 44, 29 | 31 |
+| HSK 1 | Beginner | 18, 24 | 29, 30 | 41 |
+| HSK 1 | Intermediate | 26, 26 | 60, 38 | 47 |
+| HSK 2 | Intermediate | 28, 35 | 53, 46 | 44 |
+| HSK 3 | Intermediate | 46, 47 | 56, 54 | 44 |
+| No restrictions | No restrictions | 69, 65 | 56, 66 | 59 |
+
+- **The levels differ, but no story keeps to "at most three" harder words.** Most of the extra ones are common, such as 着, 就 and 快, and names count too.
+- **The levels of 东北话 are closer together**, partly because everyday words such as 啥 and 咋 are in no list. The final wording says that dialect words count as hard. It has only one story for each level, and wasn't better at every one, so 东北话 may need more work.
+
+**What a fluent speaker said.** They read some of the 东北话 stories. The stories do get harder from level to level, which works well, though the levels don't obviously match any exact vocabulary. One sentence, in a story with HSK 2 words and Intermediate grammar, made no sense: "哎，这句还挺像" doesn't say what it is like.
+
+**So there are only two levels of grammar.** Asking for Intermediate may have made the model try to be too clever, though one sentence doesn't prove that. Two levels are also more realistic. No stories have been written yet with Beginner grammar and extremely basic, HSK 2 or HSK 3 words.
+
+`cargo run -p chinese-practice-core --example stories -- 2 levels standard dongbei` repeats this. With `reply`, it shows a reply to each story too.
 
 ### Dialects
 
 A story can be in standard Mandarin or in 东北话, the dialect of the Northeast. Each has a folder in `crates/core/src/prompts/`, with its own story request and its own line on how to write Chinese in the conversation. To add a dialect, add it to `Dialect` in `options.rs` and its files to `prompts.rs`.
 
 - **The 东北话 request is written in Chinese, and separately from the standard one.** It asks for a story that is thought up in 东北话, as if told at home, and for plain words wherever a dialect word is doubtful. It gives no list of dialect words.
-- **It names no HSK level.** It asks for a simple story, short sentences and the commonest words. The review words are asked for in the same way as in a standard story.
+- **It follows the same [levels](#difficulty)**, since 2026-12-29. Before that it named no HSK level, and the stories were too hard. The review words are asked for in the same way as in a standard story.
 - **The conversation follows the story's dialect**, including after a restart, because the options are saved with the chat.
 - **Every chat welcomes questions about dialect**, also one in standard Mandarin.
 

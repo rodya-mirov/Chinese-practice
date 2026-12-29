@@ -35,8 +35,13 @@ const FIRST: &str = include_str!("../../saved/chat/format-1.json");
 const SECOND: &str = include_str!("../../saved/chat/format-2.json");
 const THIRD: &str = include_str!("../../saved/chat/format-3.json");
 const FOURTH_AT_FIRST: &str = include_str!("../../saved/chat/format-4-first.json");
-const FINISHED: &str = include_str!("../../saved/chat/format-4-finished.json");
-const INTERRUPTED: &str = include_str!("../../saved/chat/format-4-interrupted.json");
+const FOURTH_FINISHED: &str = include_str!("../../saved/chat/format-4-finished.json");
+const FOURTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-4-interrupted.json");
+const FINISHED: &str = include_str!("../../saved/chat/format-5-finished.json");
+const INTERRUPTED: &str = include_str!("../../saved/chat/format-5-interrupted.json");
+const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-5-extremely-basic.json");
+const HSK_2: &str = include_str!("../../saved/chat/format-5-hsk-2.json");
+const UNRESTRICTED: &str = include_str!("../../saved/chat/format-5-unrestricted.json");
 
 fn read(json: &str) -> Chat {
     serde_json::from_str(json).unwrap()
@@ -96,10 +101,27 @@ fn sample_messages() -> Vec<SavedMessage> {
     ]
 }
 
+/// Those of chats from before there were levels.
 fn options(dialect: Dialect, review_words: usize) -> ChatOptions {
+    with_levels(
+        dialect,
+        review_words,
+        WordLevel::Hsk1,
+        GrammarLevel::Beginner,
+    )
+}
+
+fn with_levels(
+    dialect: Dialect,
+    review_words: usize,
+    vocabulary: WordLevel,
+    grammar: GrammarLevel,
+) -> ChatOptions {
     let options = StoryOptions {
         dialect,
         review_words,
+        vocabulary,
+        grammar,
     };
     options.into()
 }
@@ -155,31 +177,72 @@ fn reads_the_third_format() {
     assert_eq!(read(THIRD), expected);
 }
 
+/// It has everything but the levels.
+#[test]
+fn reads_the_fourth_format() {
+    let interrupted = Chat {
+        format: 4,
+        id: id(1),
+        options: options(Dialect::Standard, 0),
+        words: Vec::new(),
+        practice: Some(practice()),
+        practised: None,
+        story: sample_story(),
+        messages: Vec::new(),
+        unknown: Unknown::new(),
+    };
+    assert_eq!(read(FOURTH_INTERRUPTED), interrupted);
+    let finished = Chat {
+        options: options(Dialect::Dongbei, 5),
+        words: vec!["猫".into(), "狗".into()],
+        practice: Some(finished_practice()),
+        messages: sample_messages(),
+        ..interrupted
+    };
+    assert_eq!(read(FOURTH_FINISHED), finished);
+}
+
 /// It was only used for a short time, and said when a chat was practised but not with which words.
 #[test]
 fn reads_the_first_version_of_the_fourth_format() {
     let at = "2026-12-26T15:00:00Z".parse().unwrap();
-    let [(_, finished), _] = newest();
     let expected = Chat {
+        format: FORMAT,
         practice: Some(SavedPractice {
             started: at,
             finished: Some(at),
             ..SavedPractice::default()
         }),
-        ..finished.clone()
+        ..read(FOURTH_FINISHED)
     };
     let (chat, _) = load_and_save(FOURTH_AT_FIRST);
     assert!(chat.practised());
     assert_eq!(chat, expected);
 
     // It looked unpractised for a while, so it can have been practised again.
-    let mut both: Value = serde_json::from_str(FINISHED).unwrap();
+    let mut both: Value = serde_json::from_str(FOURTH_FINISHED).unwrap();
     both["practised"] = "2026-12-26T15:00:00Z".into();
     let (chat, _) = load_and_save(&both.to_string());
     assert_eq!(
         (chat.practice, chat.practised),
-        (finished.practice, Some(at))
+        (Some(finished_practice()), Some(at))
     );
+}
+
+fn practice() -> SavedPractice {
+    SavedPractice {
+        started: "2026-12-26T15:00:00Z".parse().unwrap(),
+        cards: vec!["猫".into(), "有".into()],
+        finished: None,
+        unknown: Unknown::new(),
+    }
+}
+
+fn finished_practice() -> SavedPractice {
+    SavedPractice {
+        finished: Some("2026-12-26T15:05:00.500Z".parse().unwrap()),
+        ..practice()
+    }
 }
 
 /// Everything that is in `old` is still in `new`, which can have more.
@@ -202,7 +265,14 @@ fn assert_kept(old: &Value, new: &Value) {
 
 #[test]
 fn an_older_chat_is_saved_in_the_newest_format() {
-    for sample in [FIRST, SECOND, THIRD, FOURTH_AT_FIRST] {
+    for sample in [
+        FIRST,
+        SECOND,
+        THIRD,
+        FOURTH_AT_FIRST,
+        FOURTH_FINISHED,
+        FOURTH_INTERRUPTED,
+    ] {
         let (chat, saved) = load_and_save(sample);
         assert_eq!(chat.format, FORMAT);
         assert_eq!(saved["format"], FORMAT);
@@ -221,7 +291,7 @@ fn an_older_chat_is_saved_in_the_newest_format() {
 /// Until 2026-12-29, a chat kept its old number when it was saved with newer fields.
 #[test]
 fn reads_newer_fields_under_an_older_number() {
-    let [(sample, finished), _] = newest();
+    let [(sample, finished), ..] = newest();
     for number in 1..FORMAT {
         let mut json: Value = serde_json::from_str(sample).unwrap();
         json["format"] = number.into();
@@ -232,35 +302,47 @@ fn reads_newer_fields_under_an_older_number() {
 }
 
 /// The chats in the samples of the newest format.
-fn newest() -> [(&'static str, Chat); 2] {
-    let practice = SavedPractice {
-        started: "2026-12-26T15:00:00Z".parse().unwrap(),
-        cards: vec!["猫".into(), "有".into()],
-        finished: None,
-        unknown: Unknown::new(),
-    };
-    let interrupted = Chat {
-        format: 4,
+fn newest() -> [(&'static str, Chat); 5] {
+    let plain = |vocabulary, grammar| Chat {
+        format: 5,
         id: id(1),
-        options: options(Dialect::Standard, 0),
+        options: with_levels(Dialect::Standard, 0, vocabulary, grammar),
         words: Vec::new(),
-        practice: Some(practice.clone()),
+        practice: None,
         practised: None,
         story: sample_story(),
         messages: Vec::new(),
         unknown: Unknown::new(),
     };
     let finished = Chat {
-        options: options(Dialect::Dongbei, 5),
+        options: with_levels(
+            Dialect::Dongbei,
+            5,
+            WordLevel::Hsk3,
+            GrammarLevel::Unrestricted,
+        ),
         words: vec!["猫".into(), "狗".into()],
-        practice: Some(SavedPractice {
-            finished: Some("2026-12-26T15:05:00.500Z".parse().unwrap()),
-            ..practice
-        }),
+        practice: Some(finished_practice()),
         messages: sample_messages(),
-        ..interrupted.clone()
+        ..plain(WordLevel::Hsk3, GrammarLevel::Unrestricted)
     };
-    [(FINISHED, finished), (INTERRUPTED, interrupted)]
+    let interrupted = Chat {
+        practice: Some(practice()),
+        ..plain(WordLevel::Hsk1, GrammarLevel::Beginner)
+    };
+    [
+        (FINISHED, finished),
+        (INTERRUPTED, interrupted),
+        (
+            EXTREMELY_BASIC,
+            plain(WordLevel::ExtremelyBasic, GrammarLevel::Beginner),
+        ),
+        (HSK_2, plain(WordLevel::Hsk2, GrammarLevel::Beginner)),
+        (
+            UNRESTRICTED,
+            plain(WordLevel::Unrestricted, GrammarLevel::Unrestricted),
+        ),
+    ]
 }
 
 #[test]
@@ -303,9 +385,15 @@ fn keeps_fields_it_does_not_know() {
 }
 
 #[test]
-fn every_dialect_is_in_a_sample() {
+fn every_choice_is_in_a_sample() {
+    let sampled = newest().map(|(_, chat)| chat.options.story);
     for dialect in Dialect::ALL {
-        let sampled = |(_, chat): &(&str, Chat)| chat.options.story.dialect == *dialect;
-        assert!(newest().iter().any(sampled), "{dialect:?}");
+        assert!(sampled.iter().any(|options| options.dialect == *dialect));
+    }
+    for level in WordLevel::ALL {
+        assert!(sampled.iter().any(|options| options.vocabulary == *level));
+    }
+    for level in GrammarLevel::ALL {
+        assert!(sampled.iter().any(|options| options.grammar == *level));
     }
 }
