@@ -41,3 +41,27 @@ pub(crate) fn open(path: &Path, migrations: &[&str]) -> Result<Connection, OpenE
     update.commit()?;
     Ok(db)
 }
+
+/// For checking the files in `saved`, which are never changed.
+#[cfg(test)]
+pub(crate) mod samples {
+    use rusqlite::types::Value;
+
+    use super::*;
+
+    /// A file as it was when `sample` was the newest, with its number counted from 1.
+    pub fn create(path: &Path, migrations: &[&str], number: usize, sample: &str) {
+        let db = open(path, &migrations[..number]).unwrap();
+        db.execute_batch(sample).unwrap();
+    }
+
+    /// The names of a table's columns, and then every row.
+    pub fn table(path: &Path, name: &str) -> (Vec<String>, Vec<Vec<Value>>) {
+        let db = Connection::open(path).unwrap();
+        let mut query = db.prepare(&format!("SELECT * FROM {name}")).unwrap();
+        let columns: Vec<String> = query.column_names().map(Into::into).collect();
+        let rows = query.query_map([], |row| (0..columns.len()).map(|n| row.get(n)).collect());
+        let rows = rows.unwrap().collect::<Result<_, _>>().unwrap();
+        (columns, rows)
+    }
+}

@@ -760,7 +760,7 @@ T恤 T恤 [T xu4] /T-shirt/
         let practice = SavedPractice {
             started,
             cards: ["谢谢", "长", "脑", "囧囧"].map(String::from).into(),
-            finished: None,
+            ..SavedPractice::default()
         };
         let texts = ["长，电脑，谢谢。囧囧。".into()];
         let resume = async |now: DateTime<Utc>| {

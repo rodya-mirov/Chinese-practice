@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::files;
 
@@ -97,8 +97,16 @@ impl SavedOptions {
         }
     }
 
+    /// Keeps whatever else is in the file, such as an option from a newer version.
     pub fn save(&self, options: &StoryOptions) -> io::Result<()> {
-        let mut json = serde_json::to_string_pretty(options)?;
+        let saved = std::fs::read_to_string(&self.path).ok();
+        let mut all: Map<String, Value> = saved
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
+        if let Value::Object(options) = serde_json::to_value(options)? {
+            all.extend(options);
+        }
+        let mut json = serde_json::to_string_pretty(&all)?;
         json.push('\n');
         files::save(&self.path, &json)
     }
@@ -144,6 +152,41 @@ mod tests {
         // From a newer version, with an option that this one doesn't have.
         std::fs::write(&path, r#"{"length": 9, "dialect": "dongbei"}"#).unwrap();
         assert_eq!(SavedOptions::new(&path).load().dialect, Dialect::Dongbei);
+    }
+
+    /// The samples are never changed. See `saved/README.md`.
+    #[test]
+    fn reads_every_format_and_writes_the_newest() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("options.json");
+        let saved = SavedOptions::new(&path);
+        let mut options = StoryOptions {
+            dialect: Dialect::Dongbei,
+            review_words: 5,
+        };
+        std::fs::write(&path, include_str!("../saved/story-options/1.json")).unwrap();
+        assert_eq!(saved.load(), options);
+
+        let newest = include_str!("../saved/story-options/2.json");
+        options.review_words = 3;
+        std::fs::write(&path, newest).unwrap();
+        assert_eq!(saved.load(), options);
+        std::fs::remove_file(&path).unwrap();
+        saved.save(&options).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newest);
+    }
+
+    #[test]
+    fn options_it_does_not_know_are_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("options.json");
+        std::fs::write(&path, r#"{"length": 9, "dialect": "dongbei"}"#).unwrap();
+        SavedOptions::new(&path)
+            .save(&StoryOptions::default())
+            .unwrap();
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let expected = r#"{"length": 9, "dialect": "standard", "review_words": 5}"#;
+        assert_eq!(saved, serde_json::from_str::<Value>(expected).unwrap());
     }
 
     #[test]

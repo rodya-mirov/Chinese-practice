@@ -56,6 +56,8 @@ The user wants the agent to handle issue filing and upkeep.
 - **Logic goes in Rust, in `crates/core`.** The interface only draws screens. `core` must not depend on Tauri.
 - **Databases are swappable.** Open whichever file path is given, and never hardcode one.
 - **Test spending goes in the user's real spending record, as test usage.** The spending page should show everything the key has spent. When testing with a real model, start the app with `CHINESE_PRACTICE_CONTEXT=test`. New code that calls a model outside the app records its cost too. If a test has to use a copy of the record, add its entries to the real one afterwards.
+- **Never rename a saved field or stored name, or change what it means or its shape.** That goes for the chat files, the story options and the databases. Add a new one, with a new format number or migration, and convert the old one when it is read. A format is fixed as soon as any build has saved real data with it, merged or not, and the user often tries out unmerged branches. The steps are in `crates/core/saved/README.md`.
+- **Samples and migrations in `crates/core/saved` are only added, never edited.** If a test fails because of one, the code is wrong, not the sample.
 - **Simplified characters** throughout.
 - **Keep `docs/DESIGN.md` current.** A change to the design updates it in the same pull request.
 - **Open questions belong to the user.** Don't settle one listed in the design doc by writing code that assumes an answer.

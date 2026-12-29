@@ -84,17 +84,10 @@ impl From<OpenError> for SpendingError {
     }
 }
 
-/// Only ever add to the end.
+/// Only ever add to the end. See `saved/README.md`.
 const MIGRATIONS: &[&str] = &[
-    "CREATE TABLE expenses (
-        id INTEGER PRIMARY KEY,
-        at TEXT NOT NULL,
-        cost_usd REAL,
-        model TEXT NOT NULL,
-        action TEXT NOT NULL
-    ) STRICT;",
-    // Until then only the app itself recorded anything.
-    "ALTER TABLE expenses ADD COLUMN context TEXT NOT NULL DEFAULT 'actual usage';",
+    include_str!("../saved/spending/migration-1.sql"),
+    include_str!("../saved/spending/migration-2.sql"),
 ];
 
 /// The file is opened for each use, so a problem with it can clear up without a restart.
@@ -231,5 +224,58 @@ mod tests {
             }
         });
         assert_eq!(log.expenses().unwrap().len(), 8);
+    }
+
+    // The samples are never changed. See `saved/README.md`.
+    const SAMPLES: [&str; 2] = [
+        include_str!("../saved/spending/sample-1.sql"),
+        include_str!("../saved/spending/sample-2.sql"),
+    ];
+
+    fn sample_expenses() -> [Expense; 2] {
+        [
+            Expense {
+                at: "2026-12-26T10:00:00Z".parse().unwrap(),
+                cost: Some(0.5),
+                model: "maker/model".into(),
+                action: Action::InitialStory.name().into(),
+                context: Context::ActualUsage.name().into(),
+            },
+            expense("2026-12-26T11:00:00.250Z", None),
+        ]
+    }
+
+    #[test]
+    fn reads_every_format() {
+        assert_eq!(
+            SAMPLES.len(),
+            MIGRATIONS.len(),
+            "a migration needs a sample"
+        );
+        for (number, sample) in (1..).zip(SAMPLES) {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.path().join("spending.sqlite");
+            database::samples::create(&path, MIGRATIONS, number, sample);
+            let mut expected = sample_expenses();
+            if number == 1 {
+                // It didn't say, and then it was actual usage.
+                expected[1].context = Context::ActualUsage.name().into();
+            }
+            assert_eq!(SpendingLog::new(&path).expenses().unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn writes_the_newest_format() {
+        let folder = tempfile::tempdir().unwrap();
+        let sample = folder.path().join("sample.sqlite");
+        let newest = SAMPLES.last().unwrap();
+        database::samples::create(&sample, MIGRATIONS, MIGRATIONS.len(), newest);
+        let written = folder.path().join("written.sqlite");
+        for expense in sample_expenses() {
+            SpendingLog::new(&written).add(&expense).unwrap();
+        }
+        let read = |path| database::samples::table(path, "expenses");
+        assert_eq!(read(&written), read(&sample));
     }
 }

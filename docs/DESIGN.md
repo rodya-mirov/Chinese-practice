@@ -122,6 +122,16 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 
 IDs for events, chats and messages are UUIDs, so two devices' logs can later be merged by taking the union. An event names its message by that ID.
 
+### Changing what is saved
+
+Decided on 2026-12-28, after a renamed field made a finished chat look unpractised.
+
+- **Saved fields and stored names are never renamed**, and never get another meaning or shape. Something new gets a new field, and the old one is converted when it is read.
+- **A format is fixed once any build has saved real data with it**, even one that was never merged. After that, a change needs a new format number or a new migration.
+- **There is a sample of every format**, in `crates/core/saved`. The tests read each one, and check that the app writes exactly the newest. The migrations are there too.
+- **Samples and migrations are only ever added.** CI checks every commit of a pull request for that, because a sample could otherwise be changed along with the code.
+- **Fields that the app doesn't know are kept** when a chat or the story options are saved again, and the log names those of a chat. A mistake can then hide something, but not destroy it.
+
 ### Filling the database
 
 **The first words come from the user's Anki decks, in a one-time import.** It is done by hand, by the user and a coding agent, with a throwaway script. The app has no import feature and nothing to maintain. The decks name their fields differently and need cleaning up: HTML, definitions that hold several fields in one, the same word in two decks, and the odd typo.
