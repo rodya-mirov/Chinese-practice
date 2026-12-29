@@ -1,6 +1,7 @@
 //! The user's words, and a log of how each has been practised. One self-contained file.
 
 mod backups;
+mod outlook;
 mod search;
 #[cfg(test)]
 mod tests;
@@ -9,7 +10,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::de::DeserializeOwned;
@@ -22,6 +23,7 @@ use crate::schedule::{Schedule, ScheduleSettings, Scheduler, State};
 use crate::{SavedPractice, StoryOptions};
 
 pub use backups::{Backup, BackupReason};
+pub use outlook::{DayAhead, Group, Outlook};
 
 /// A written word. One with several readings, such as 长, is still one word.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -252,14 +254,20 @@ impl Vocabulary {
     /// The words that match by their characters, pinyin (with or without tones) or meaning. Exact
     /// matches come first. A blank query finds every word.
     ///
-    /// With an order they are sorted by that instead, and only ties stay as they were.
+    /// With a group, only the words in it are found. With an order they are sorted by that instead,
+    /// and only ties stay as they were.
     pub fn search<Tz: TimeZone>(
         &self,
         query: &str,
+        group: Option<Group>,
         order: Option<ReviewOrder>,
         now: &DateTime<Tz>,
     ) -> Result<Vec<ScheduledWord>, VocabularyError> {
-        let mut found = search::search(self.schedule(now)?, query);
+        let (today, mut words) = self.schedule_today(now)?;
+        if let Some(group) = group {
+            words.retain(|word| group.has(word, today));
+        }
+        let mut found = search::search(words, query);
         // A new word has no due date, and `None` comes before any date.
         let due = |word: &ScheduledWord| word.schedule.due.filter(|_| !word.word.ignored);
         match order {
@@ -317,6 +325,12 @@ impl Vocabulary {
             due: due.len(),
             new: new.len(),
         })
+    }
+
+    /// How many words are new, due and coming up.
+    pub fn outlook<Tz: TimeZone>(&self, now: &DateTime<Tz>) -> Result<Outlook, VocabularyError> {
+        let (today, words) = self.schedule_today(now)?;
+        Ok(Outlook::new(&words, today))
     }
 
     /// Sets whether the user wants to leave these words out of practice. Returns the ones that this
@@ -481,6 +495,14 @@ impl Vocabulary {
         &self,
         now: &DateTime<Tz>,
     ) -> Result<Vec<ScheduledWord>, VocabularyError> {
+        Ok(self.schedule_today(now)?.1)
+    }
+
+    /// The same, with the scheduler's day that it is now.
+    fn schedule_today<Tz: TimeZone>(
+        &self,
+        now: &DateTime<Tz>,
+    ) -> Result<(NaiveDate, Vec<ScheduledWord>), VocabularyError> {
         let db = self.open()?;
         let scheduler = Scheduler::new(read_settings(&db)?, now.timezone());
         let now = now.to_utc();
@@ -496,7 +518,7 @@ impl Vocabulary {
         }
         let mut query = db.prepare(&format!("SELECT {WORD} FROM words ORDER BY id"))?;
         let words = query.query_map([], read_word)?;
-        words
+        let words = words
             .map(|word| {
                 let word = word?;
                 let mut reviews = reviews.remove(&word.simplified).unwrap_or_default();
@@ -508,7 +530,8 @@ impl Vocabulary {
                     schedule,
                 })
             })
-            .collect()
+            .collect::<Result<_, VocabularyError>>()?;
+        Ok((scheduler.day(now), words))
     }
 
     /// Does nothing if an event with this id is there already.

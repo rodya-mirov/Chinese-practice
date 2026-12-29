@@ -4,9 +4,9 @@ use std::sync::Arc;
 
 use chinese_practice_core::{
     ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, EDITIONS,
-    Edition, Explanation, Grade, GrammarLevel, History, KeyStore, LanguageData, ListPreview,
-    MockProvider, Model, OpenChat, OpenRouterProvider, OtherWord, Part, Period, Practice, Provider,
-    ReviewOrder, SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog, Split,
+    Edition, Explanation, Grade, GrammarLevel, Group, History, KeyStore, LanguageData, ListPreview,
+    MockProvider, Model, OpenChat, OpenRouterProvider, OtherWord, Outlook, Part, Period, Practice,
+    Provider, ReviewOrder, SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog, Split,
     StoryOptions, StoryRequest, Study, Summary, UpForReview, Vocabulary, WordLevel, WordList,
     credits, made_up_expenses, summarize,
 };
@@ -383,15 +383,23 @@ fn started_practice(session: &Session, chat: Uuid) -> Result<SavedPractice, Stri
     practice.ok_or_else(|| "The practice hasn’t started.".into())
 }
 
-/// Blank for every word. Without an order they are as the search found them.
+/// Blank for every word. Without a group, words of every kind are found.
+/// Without an order they are as the search found them.
 #[tauri::command(async)]
 fn search_words(
     vocabulary: State<'_, Arc<Vocabulary>>,
     query: String,
+    group: Option<Group>,
     order: Option<ReviewOrder>,
 ) -> Result<Vec<ScheduledWord>, String> {
-    let words = vocabulary.search(&query, order, &Local::now());
+    let words = vocabulary.search(&query, group, order, &Local::now());
     words.map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn get_outlook(vocabulary: State<'_, Arc<Vocabulary>>) -> Result<Outlook, String> {
+    let outlook = vocabulary.outlook(&Local::now());
+    outlook.map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
@@ -615,6 +623,7 @@ pub fn run() {
             preview_word_list,
             add_word_list,
             search_words,
+            get_outlook,
             get_up_for_review,
             ignore_words,
             get_lookups,

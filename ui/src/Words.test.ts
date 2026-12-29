@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import type { SavedWord } from "./api";
 import App from "./App.svelte";
-import { fakeBackend, later, settle } from "./testing/backend";
+import { fakeBackend, later, outlook, settle } from "./testing/backend";
 import Words from "./Words.svelte";
 
 const word = (simplified: string, pinyin: string, meaning: string, ignored = false): SavedWord => ({
@@ -77,7 +77,7 @@ test("searching shows what was found", async () => {
   await user.type(search, "do");
   await settle();
   expect(listed()).toEqual(["狗"]);
-  expect(calls("search_words").at(-1)).toEqual({ query: "do", order: null });
+  expect(calls("search_words").at(-1)).toEqual({ query: "do", group: null, order: null });
 
   await user.type(search, "x");
   await settle();
@@ -112,11 +112,11 @@ test("the header sorts by next review, and keeps the selection", async () => {
   // A search and a change both keep the order.
   await user.type(screen.getByRole("searchbox"), "d");
   await settle();
-  expect(calls("search_words").at(-1)).toEqual({ query: "d", order: "latest" });
+  expect(calls("search_words").at(-1)).toEqual({ query: "d", group: null, order: "latest" });
   await user.click(button("狗"));
   await user.click(panel().getByRole("button", { name: "Ignore" }));
   await settle();
-  expect(calls("search_words").at(-1)).toEqual({ query: "d", order: "latest" });
+  expect(calls("search_words").at(-1)).toEqual({ query: "d", group: null, order: "latest" });
 
   button("Next review, latest first").focus();
   await user.keyboard("{Enter}");
@@ -139,6 +139,141 @@ test("changing the order draws a long list from the top again", async () => {
   await settle();
   expect(rows()).toHaveLength(200);
   expect(scrolled).toEqual([{ top: 0 }]);
+});
+
+/** Finds only the new words, and the ones due on January 5. */
+const grouped = {
+  ...vocabulary,
+  search_words: (args: { query: string; group: unknown }) => {
+    const { group } = args;
+    const due = typeof group === "object" && group ? "2027-01-05T12:00:00Z" : null;
+    const found = vocabulary.search_words(args);
+    return group ? found.filter((w) => !w.ignored && w.due === due) : found;
+  },
+};
+const january = (from: number) =>
+  Array.from({ length: 14 }, (_, i) => ({
+    date: `2027-01-${String(from + i).padStart(2, "0")}`,
+    words: from + i === 5 ? 1 : 0,
+  }));
+
+test("a count lists only its words, and there are ways back", async () => {
+  const calls = fakeBackend({
+    ...grouped,
+    get_outlook: () => outlook({ new: 1, week: 1234, days: january(2) }),
+  });
+  saved[1] = { ...saved[1], state: "review", due: "2027-01-05T12:00:00Z" };
+  const user = await openPage();
+  const group = () => (calls("search_words").at(-1) as { group: unknown }).group;
+  button("1,234 Next 7 days");
+  await user.click(box("Select 狗"));
+
+  await user.click(button("1 New"));
+  await settle();
+  expect(group()).toBe("new");
+  expect(listed()).toEqual(["猫"]);
+  expect(button("1 New").getAttribute("aria-pressed")).toBe("true");
+  screen.getByText("Only words that are new");
+  expect(screen.queryByText("1 word selected")).toBeNull();
+  await user.click(button("Show all words"));
+  await settle();
+  expect(listed()).toEqual(["猫", "狗", "鸟"]);
+
+  await user.click(button("Tuesday, January 5: 1 word due"));
+  await settle();
+  expect(group()).toEqual({ day: "2027-01-05" });
+  expect(listed()).toEqual(["狗"]);
+  screen.getByText("Only words that are due on Jan 5");
+  await user.click(button("Tuesday, January 5: 1 word due"));
+  await settle();
+  expect(group()).toBeNull();
+  expect(listed()).toEqual(["猫", "狗", "鸟"]);
+});
+
+test("a group without words says so, and doesn't look like an empty database", async () => {
+  saved = [{ ...saved[1], state: "review", due: "2027-01-05T12:00:00Z" }];
+  fakeBackend(grouped);
+  const user = await openPage();
+  await user.click(button("0 New"));
+  await settle();
+  screen.getByText("No words are new.");
+  await user.type(screen.getByRole("searchbox"), "x");
+  await settle();
+  screen.getByText("No words that match “x” are new.");
+  await user.clear(screen.getByRole("searchbox"));
+  await user.click(button("Show all words"));
+  await settle();
+  expect(listed()).toEqual(["狗"]);
+});
+
+test("ignored words and a group aren't listed together", async () => {
+  fakeBackend(grouped);
+  const user = await openPage();
+  await user.click(box("Only ignored words"));
+  await user.click(button("0 New"));
+  await settle();
+  expect(box("Only ignored words").checked).toBe(false);
+  expect(listed()).toEqual(["猫", "狗"]);
+  await user.click(box("Only ignored words"));
+  await settle();
+  expect(listed()).toEqual(["鸟"]);
+  expect(screen.queryByRole("button", { name: "Show all words" })).toBeNull();
+});
+
+test("the counts and the list follow changes and the time", async () => {
+  let now = outlook({ new: 2, days: january(2) });
+  fakeBackend({ ...grouped, get_outlook: () => now });
+  const user = await openPage();
+  await user.click(button("Tuesday, January 5: 1 word due"));
+  await settle();
+  screen.getByText("No words are due on Jan 5.");
+
+  // That day starts, so it isn't ahead any more.
+  now = outlook({ new: 2, due: 1, days: january(6) });
+  await fireEvent.focus(window);
+  await settle();
+  button("1 Due now");
+  expect(screen.queryByRole("button", { name: "Show all words" })).toBeNull();
+  expect(listed()).toEqual(["猫", "狗", "鸟"]);
+
+  await user.click(button("猫"));
+  now = outlook({ new: 1, due: 1, days: january(6) });
+  await user.click(panel().getByRole("button", { name: "Ignore" }));
+  await settle();
+  button("1 New");
+});
+
+test("arrow keys move between the days of the forecast", async () => {
+  fakeBackend({ ...grouped, get_outlook: () => outlook({ days: january(2) }) });
+  const user = await openPage();
+  const chart = within(screen.getByRole("group", { name: "Words that come due each day" }));
+  const bars = chart.getAllByRole("button");
+  expect(bars.map((bar) => bar.tabIndex)).toEqual([0, ...Array(13).fill(-1)]);
+  bars[0].focus();
+  await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{Enter}");
+  await settle();
+  expect(bars[3].getAttribute("aria-pressed")).toBe("true");
+  expect(bars[3].tabIndex).toBe(0);
+  await user.keyboard("{End}");
+  expect(document.activeElement).toBe(bars[13]);
+});
+
+test("with nothing coming up, the forecast says so", async () => {
+  fakeBackend({ ...vocabulary, get_outlook: () => outlook({ new: 2 }) });
+  await openPage();
+  screen.getByText(/^Nothing comes due in these days/);
+});
+
+test("counts that fail say why, and the list still works", async () => {
+  fakeBackend({
+    ...vocabulary,
+    get_outlook: () => {
+      throw "damaged";
+    },
+  });
+  await openPage();
+  expect(screen.getByRole("alert").textContent).toBe("Couldn’t count the words: damaged");
+  expect(listed()).toHaveLength(3);
 });
 
 test("an answer to an earlier search doesn't replace a later one", async () => {
