@@ -129,11 +129,16 @@ test("changing the order draws a long list from the top again", async () => {
   saved = Array.from({ length: 1000 }, (_, i) => word(`字${i}`, "zì", "character"));
   fakeBackend(vocabulary);
   const user = await openPage();
-  await fireEvent.scroll(screen.getByRole("list", { name: "Words" }));
+  const list = screen.getByRole("list", { name: "Words" });
+  await fireEvent.scroll(list);
   expect(rows()).toHaveLength(400);
+  // Nothing can really be scrolled here.
+  const scrolled: unknown[] = [];
+  list.scrollTo = (to?: unknown) => void scrolled.push(to);
   await user.click(button("Next review, not sorted"));
   await settle();
   expect(rows()).toHaveLength(200);
+  expect(scrolled).toEqual([{ top: 0 }]);
 });
 
 test("an answer to an earlier search doesn't replace a later one", async () => {
