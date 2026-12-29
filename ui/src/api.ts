@@ -37,6 +37,10 @@ export interface StoryOptions {
   dialect: string;
   /** How many words to practise the story is asked to use. */
   review_words: number;
+  /** The id of one of the levels of vocabulary. */
+  vocabulary: string;
+  /** The id of one of the levels of grammar. */
+  grammar: string;
 }
 
 export interface Dialect {
@@ -44,11 +48,25 @@ export interface Dialect {
   name: string;
 }
 
-/** `chosen` is what was saved last. */
-export const getStoryOptions = () =>
-  invoke<{ dialects: Dialect[]; most_review_words: number; chosen: StoryOptions }>(
-    "get_story_options",
-  );
+/** How hard the words or the grammar of a story can be. */
+export interface Level {
+  id: string;
+  name: string;
+  /** What a story will aim for. */
+  summary: string;
+}
+
+export interface StoryChoices {
+  dialects: Dialect[];
+  /** The easiest first, as for the grammar. */
+  vocabulary: Level[];
+  grammar: Level[];
+  most_review_words: number;
+  /** What was saved last. */
+  chosen: StoryOptions;
+}
+
+export const getStoryOptions = () => invoke<StoryChoices>("get_story_options");
 /** Remembers them, also after the app is quit. */
 export const saveStoryOptions = (options: StoryOptions) =>
   invoke("save_story_options", { options });

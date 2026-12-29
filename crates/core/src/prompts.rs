@@ -9,7 +9,7 @@
 
 use serde::Serialize;
 
-use crate::{Dialect, Sender, StoryOptions, StoryRequest};
+use crate::{Dialect, GrammarLevel, Sender, StoryOptions, StoryRequest, WordLevel};
 
 const SYSTEM: &str = include_str!("prompts/system.txt");
 const PREMISE: &str = include_str!("prompts/premise.txt");
@@ -21,26 +21,61 @@ const PEOPLE: &str = include_str!("prompts/people.txt");
 const PLACES: &str = include_str!("prompts/places.txt");
 const SITUATIONS: &str = include_str!("prompts/situations.txt");
 
-/// The parts of the prompts that depend on the dialect.
+/// The parts of the prompts that depend on the options.
 struct Wording {
     /// Written for each dialect by itself. When 东北话 was only a paragraph added to the standard
     /// request, the stories read like standard Mandarin with some words replaced.
     story_request: &'static str,
+    /// How hard its words can be.
+    words: &'static str,
+    /// How hard its grammar can be, and how many sentences that makes.
+    grammar: &'static str,
     /// Asks for the words to practise, if there are any.
     review_words: &'static str,
-    /// How to write Chinese in the conversation, as an item of the system prompt's list.
+    /// How to write Chinese in the conversation, as an item of the system prompt's list. It refers
+    /// to the story's levels without naming them, because the request is replayed with every reply.
     conversation: &'static str,
 }
 
-fn wording(dialect: Dialect) -> Wording {
-    match dialect {
+fn wording(options: &StoryOptions) -> Wording {
+    match options.dialect {
         Dialect::Standard => Wording {
             story_request: include_str!("prompts/standard/story-request.txt"),
+            words: match options.vocabulary {
+                WordLevel::ExtremelyBasic => {
+                    include_str!("prompts/standard/words/extremely-basic.txt")
+                }
+                WordLevel::Hsk1 => include_str!("prompts/standard/words/hsk-1.txt"),
+                WordLevel::Hsk2 => include_str!("prompts/standard/words/hsk-2.txt"),
+                WordLevel::Hsk3 => include_str!("prompts/standard/words/hsk-3.txt"),
+                WordLevel::Unrestricted => include_str!("prompts/standard/words/unrestricted.txt"),
+            },
+            grammar: match options.grammar {
+                GrammarLevel::Beginner => include_str!("prompts/standard/grammar/beginner.txt"),
+                GrammarLevel::Unrestricted => {
+                    include_str!("prompts/standard/grammar/unrestricted.txt")
+                }
+            },
             review_words: include_str!("prompts/standard/review-words.txt"),
             conversation: include_str!("prompts/standard/conversation.txt"),
         },
         Dialect::Dongbei => Wording {
             story_request: include_str!("prompts/dongbei/story-request.txt"),
+            words: match options.vocabulary {
+                WordLevel::ExtremelyBasic => {
+                    include_str!("prompts/dongbei/words/extremely-basic.txt")
+                }
+                WordLevel::Hsk1 => include_str!("prompts/dongbei/words/hsk-1.txt"),
+                WordLevel::Hsk2 => include_str!("prompts/dongbei/words/hsk-2.txt"),
+                WordLevel::Hsk3 => include_str!("prompts/dongbei/words/hsk-3.txt"),
+                WordLevel::Unrestricted => include_str!("prompts/dongbei/words/unrestricted.txt"),
+            },
+            grammar: match options.grammar {
+                GrammarLevel::Beginner => include_str!("prompts/dongbei/grammar/beginner.txt"),
+                GrammarLevel::Unrestricted => {
+                    include_str!("prompts/dongbei/grammar/unrestricted.txt")
+                }
+            },
             review_words: include_str!("prompts/dongbei/review-words.txt"),
             conversation: include_str!("prompts/dongbei/conversation.txt"),
         },
@@ -85,7 +120,7 @@ pub fn for_story(request: &StoryRequest) -> Vec<Message> {
     let text = &mut messages[1].content;
     if !request.words.is_empty() {
         let words = request.words.join("、");
-        let template = wording(request.options.dialect).review_words;
+        let template = wording(&request.options).review_words;
         text.push_str("\n\n");
         text.push_str(&fill(template, &[("words", &words)]));
     }
@@ -130,11 +165,15 @@ pub fn text_description() -> String {
 }
 
 fn opening(options: &StoryOptions) -> Vec<Message> {
-    let wording = wording(options.dialect);
+    let wording = wording(options);
     let chinese = wording.conversation.trim_end();
+    let levels = [
+        ("words", wording.words.trim_end()),
+        ("grammar", wording.grammar.trim_end()),
+    ];
     vec![
         Message::new("system", fill(SYSTEM, &[("chinese", chinese)])),
-        Message::new("user", fill(wording.story_request, &[])),
+        Message::new("user", fill(wording.story_request, &levels)),
     ]
 }
 

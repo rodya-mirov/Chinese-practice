@@ -33,7 +33,7 @@ pub use language_data::{DataState, LanguageData};
 pub use mock::{MockProvider, made_up_expenses};
 pub use model::Model;
 pub use openrouter::OpenRouterProvider;
-pub use options::{Dialect, SavedOptions, StoryOptions};
+pub use options::{Dialect, GrammarLevel, SavedOptions, StoryOptions, WordLevel};
 pub use provider::{Message, Provider, ProviderError, Sender, Story, StoryRequest};
 pub use schedule::{Schedule, ScheduleSettings, Scheduler, State};
 pub use session::{ChatPractice, Day, ListedChat, OpenChat, Session, SessionError};

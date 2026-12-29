@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getUpForReview } from "./api";
+  import { getUpForReview, type Level } from "./api";
   import ModelPicker from "./ModelPicker.svelte";
   import type { Stories } from "./stories.svelte";
 
@@ -18,6 +18,8 @@
     }
   }
 
+  const summary = (levels: Level[], chosen?: string) => levels.find(({ id }) => id === chosen)?.summary;
+
   onMount(() => {
     count();
     // Words come due while the screen is open, and a new day starts.
@@ -27,6 +29,24 @@
 </script>
 
 <svelte:window onfocus={count} />
+
+{#snippet difficulty(kind: "vocabulary" | "grammar", name: string)}
+  <fieldset class="levels">
+    <legend>{name}</legend>
+    {#each stories[kind] as level (level.id)}
+      <label title={level.summary}>
+        <input
+          type="radio"
+          name={kind}
+          value={level.id}
+          checked={stories.options?.[kind] === level.id}
+          onchange={() => stories.choose({ [kind]: level.id })}
+        />
+        {level.name}
+      </label>
+    {/each}
+  </fieldset>
+{/snippet}
 
 <main>
   <div class="middle">
@@ -69,7 +89,14 @@
             </label>
           {/each}
         </fieldset>
+        {@render difficulty("vocabulary", "Vocabulary")}
+        {@render difficulty("grammar", "Grammar")}
         {#if stories.options}
+          <p class="summary" aria-live="polite">
+            <span>{summary(stories.vocabulary, stories.options.vocabulary)}</span>
+            <span>{summary(stories.grammar, stories.options.grammar)}</span>
+            Review words can be harder. Models don’t always keep to this, so results will vary.
+          </p>
           <label class="number">
             Review words
             <select
@@ -120,7 +147,7 @@
     display: flex;
     flex-direction: column;
     gap: 1.5rem;
-    width: min(24rem, 100%);
+    width: min(36rem, 100%);
   }
 
   h1 {
@@ -138,6 +165,7 @@
 
   fieldset {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     min-width: 0;
     margin: 0;
@@ -147,6 +175,12 @@
 
   legend {
     padding: 0 0 0.375rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  .summary {
+    margin: 0;
     color: var(--muted);
     font-size: 0.9375rem;
   }
@@ -178,6 +212,12 @@
     background: var(--surface);
     text-align: center;
     cursor: pointer;
+  }
+
+  /* As wide as their names need, so that each stays on one line. */
+  .levels label {
+    flex: auto;
+    white-space: nowrap;
   }
 
   fieldset label:has(:checked) {

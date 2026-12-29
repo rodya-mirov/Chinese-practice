@@ -9,6 +9,18 @@ fn options(dialect: Dialect) -> StoryOptions {
     }
 }
 
+fn all_options() -> impl Iterator<Item = StoryOptions> {
+    Dialect::ALL.iter().flat_map(|&dialect| {
+        WordLevel::ALL.iter().flat_map(move |&vocabulary| {
+            GrammarLevel::ALL.iter().map(move |&grammar| StoryOptions {
+                vocabulary,
+                grammar,
+                ..options(dialect)
+            })
+        })
+    })
+}
+
 /// The system prompt and the story request, without a premise.
 fn opening_in(dialect: Dialect) -> [String; 2] {
     let messages = for_reply(&options(dialect), &[]);
@@ -25,8 +37,7 @@ fn assert_finished(text: &str) {
 
 #[test]
 fn every_prompt_is_filled_in() {
-    for &dialect in Dialect::ALL {
-        let options = options(dialect);
+    for options in all_options() {
         let request = StoryRequest::new(options.clone(), vec!["猫".into()]);
         let all = for_story(&request)
             .into_iter()
@@ -146,10 +157,66 @@ fn an_unfinished_placeholder_is_caught() {
 fn each_dialect_has_its_own_wording() {
     let [system, request] = opening_in(Dialect::Standard);
     assert!(request.starts_with("Please write me a story"));
-    assert!(system.contains("beginner's words.\n- Write plain text"));
+    assert!(system.contains("asked for in the story.\n- Write plain text"));
 
     let [system, request] = opening_in(Dialect::Dongbei);
     assert!(request.starts_with("你是土生土长的东北人"));
     assert!(system.contains("they are learning it"));
-    assert!(!system.contains("and beginner's words."));
+}
+
+/// Such as when one file is used for two levels.
+#[test]
+fn every_combination_of_options_has_its_own_request() {
+    let requests: HashSet<_> = all_options()
+        .map(|options| for_reply(&options, &[])[1].content.clone())
+        .collect();
+    assert_eq!(requests.len(), all_options().count());
+}
+
+#[test]
+fn the_request_names_the_level() {
+    for &dialect in Dialect::ALL {
+        for (vocabulary, size) in [
+            (WordLevel::Hsk1, "300"),
+            (WordLevel::Hsk2, "500"),
+            (WordLevel::Hsk3, "1000"),
+        ] {
+            let options = StoryOptions {
+                vocabulary,
+                ..options(dialect)
+            };
+            let request = &for_reply(&options, &[])[1].content;
+            assert!(request.replace(',', "").contains(size), "{request}");
+            assert!(request.contains("3.0"), "{request}");
+        }
+    }
+}
+
+/// The levels that have no number to look for. Each has wording that no other level has.
+#[test]
+fn each_level_has_the_wording_meant_for_it() {
+    for options in all_options() {
+        let request = &for_reply(&options, &[])[1].content;
+        let [easiest, any_words, beginner, any_grammar] = match options.dialect {
+            Dialect::Standard => [
+                "the easier half",
+                "Words: no limits",
+                "Grammar: a beginner's",
+                "Grammar: no limits",
+            ],
+            Dialect::Dongbei => ["简单的那一半", "用词：不限", "句子：要短", "句子：不限"],
+        };
+        for (wording, expected) in [
+            (easiest, options.vocabulary == WordLevel::ExtremelyBasic),
+            (any_words, options.vocabulary == WordLevel::Unrestricted),
+            (beginner, options.grammar == GrammarLevel::Beginner),
+            (any_grammar, options.grammar == GrammarLevel::Unrestricted),
+        ] {
+            assert_eq!(
+                request.contains(wording),
+                expected,
+                "{options:?}: {wording}"
+            );
+        }
+    }
 }

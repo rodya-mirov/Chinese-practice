@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import App from "./App.svelte";
-import { chat, fakeBackend, later, settle } from "./testing/backend";
+import { chat, fakeBackend, firstOptions, later, settle } from "./testing/backend";
 
 const saved = {
   list_chats: () => [{ date: "2025-12-24", chats: [{ id: "旧的", title: "旧的", practised: false }] }],
@@ -29,7 +29,7 @@ test("a story is asked for with the options that are showing", async () => {
   await user.click(button("Write story"));
   await settle();
 
-  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei", review_words: 5 } }]);
+  expect(calls("get_story")).toEqual([{ options: { ...firstOptions, dialect: "dongbei" } }]);
   within(screen.getByRole("log")).getByText("东北话");
 });
 
@@ -67,7 +67,7 @@ test("a choice is remembered, and leaves a chat that is open alone", async () =>
   const calls = fakeBackend(saved);
   const { user, app } = await openApp();
   await user.click(dialect("东北话"));
-  expect(calls("save_story_options")).toEqual([{ options: { dialect: "dongbei", review_words: 5 } }]);
+  expect(calls("save_story_options")).toEqual([{ options: { ...firstOptions, dialect: "dongbei" } }]);
   app.unmount();
 
   const again = await openApp();
@@ -84,7 +84,7 @@ test("options can be chosen with the keyboard", async () => {
   dialect("Standard Mandarin").focus();
   await user.keyboard("{ArrowRight}{Enter}");
   await settle();
-  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei", review_words: 5 } }]);
+  expect(calls("get_story")).toEqual([{ options: { ...firstOptions, dialect: "dongbei" } }]);
 });
 
 test("after a failure the options are still there, and can be changed", async () => {
@@ -106,7 +106,7 @@ test("after a failure the options are still there, and can be changed", async ()
   await user.click(button("Write story"));
 
   await screen.findByRole("heading", { name: "好了" });
-  expect(calls("get_story")[1]).toEqual({ options: { dialect: "standard", review_words: 5 } });
+  expect(calls("get_story")[1]).toEqual({ options: firstOptions });
 });
 
 test("a choice that can't be saved still counts", async () => {
@@ -120,7 +120,7 @@ test("a choice that can't be saved still counts", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("disk full");
   await user.click(button("Write story"));
   await settle();
-  expect(calls("get_story")).toEqual([{ options: { dialect: "dongbei", review_words: 5 } }]);
+  expect(calls("get_story")).toEqual([{ options: { ...firstOptions, dialect: "dongbei" } }]);
 });
 
 test("the words up for review are counted again whenever the screen is shown", async () => {
@@ -189,5 +189,35 @@ test("the number of review words can be chosen, and is remembered", async () => 
   expect(number().value).toBe("0");
   await again.user.click(button("Write story"));
   await settle();
-  expect(calls("get_story")).toEqual([{ options: { dialect: "standard", review_words: 0 } }]);
+  expect(calls("get_story")).toEqual([{ options: { ...firstOptions, review_words: 0 } }]);
+});
+
+test("the levels are remembered, and each choice says what it does", async () => {
+  const calls = fakeBackend();
+  const { user, app } = await openApp();
+  const level = (group: string, name: string) =>
+    within(screen.getByRole("group", { name: group })).getByRole<HTMLInputElement>("radio", { name });
+  expect(level("Vocabulary", "HSK 1").checked).toBe(true);
+  expect(level("Grammar", "Beginner").checked).toBe(true);
+  screen.getByText("About 300 words.");
+  screen.getByText("Short sentences.");
+  screen.getByTitle("Any sentences.");
+
+  // The same name in both groups, which mustn't affect each other.
+  await user.click(level("Vocabulary", "No restrictions"));
+  expect(level("Grammar", "Beginner").checked).toBe(true);
+  await user.click(level("Grammar", "No restrictions"));
+  screen.getByText("Any words.");
+  screen.getByText("Any sentences.");
+  expect(screen.queryByText("Short sentences.")).toBeNull();
+  app.unmount();
+
+  const again = await openApp();
+  expect(level("Vocabulary", "No restrictions").checked).toBe(true);
+  expect(level("Grammar", "No restrictions").checked).toBe(true);
+  await again.user.click(button("Write story"));
+  await settle();
+  expect(calls("get_story")).toEqual([
+    { options: { ...firstOptions, vocabulary: "unrestricted", grammar: "unrestricted" } },
+  ]);
 });

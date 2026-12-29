@@ -105,6 +105,7 @@ async fn main() {
                     options: StoryOptions {
                         dialect,
                         review_words: count,
+                        ..StoryOptions::default()
                     },
                     words: words[..count].iter().map(ToString::to_string).collect(),
                     premise: premise.clone(),
