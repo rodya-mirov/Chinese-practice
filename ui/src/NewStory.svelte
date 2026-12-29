@@ -103,6 +103,8 @@
   }
 
   .middle {
+    /* Holds the hidden radio buttons, which could otherwise make the page itself scroll. */
+    position: relative;
     display: grid;
     padding: 2rem;
     overflow-y: auto;

@@ -59,6 +59,8 @@
     line-height: 1.5;
     background: var(--bg);
     color: var(--text);
+    /* Scrolling past the end of a list or a chat would otherwise pull the whole page along. */
+    overscroll-behavior: none;
   }
 
   @media (prefers-color-scheme: dark) {
