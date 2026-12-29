@@ -491,6 +491,28 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
 }
 
 #[tokio::test]
+async fn an_older_chat_changes_its_format_only_when_it_is_continued() {
+    let setup = setup();
+    let sample = include_str!("../../saved/chat/format-1.json");
+    let chat: Chat = serde_json::from_str(sample).unwrap();
+    let month = setup.folder.path().join("2026-12");
+    let file = month.join(format!("2026-12-26T14-40-17Z_{}.json", chat.id));
+    std::fs::create_dir(&month).unwrap();
+    std::fs::write(&file, sample).unwrap();
+    let saved = || std::fs::read_to_string(&file).unwrap();
+
+    assert_eq!(setup.session.chats(&chrono::Utc).unwrap().len(), 1);
+    setup.session.open(chat.id).unwrap();
+    assert_eq!(saved(), sample);
+
+    let reply = setup.session.send_message(chat.id, "再见".into()).await;
+    reply.unwrap();
+    assert!(!saved().contains("\"format\": 1"), "{}", saved());
+    let messages = [user("你好"), app("Hello!"), user("再见"), app("re: 再见")];
+    assert_eq!(setup.saved_messages(chat.id), messages);
+}
+
+#[tokio::test]
 async fn a_copied_month_changes_nothing() {
     let Setup {
         session, folder, ..

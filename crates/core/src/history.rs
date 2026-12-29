@@ -137,8 +137,11 @@ impl Chat {
         }
     }
 
-    /// Turns what older versions saved into what this one uses.
+    /// Turns what older versions saved into what this one uses. The file only changes when the
+    /// chat is next saved.
     fn convert(&mut self) {
+        // Whatever is saved from here on has the newest fields, and an older app would lose them.
+        self.format = FORMAT;
         // If it was practised again since, that counts, and the old mark just stays in the file.
         if self.practice.is_none()
             && let Some(at) = self.practised.take()
@@ -159,8 +162,6 @@ impl Chat {
             finished: None,
             unknown: Unknown::new(),
         });
-        // An older app would lose this if it saved the chat.
-        self.format = FORMAT;
     }
 
     pub fn add_user_message(&mut self, text: String) {
