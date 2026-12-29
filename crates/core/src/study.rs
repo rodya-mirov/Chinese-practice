@@ -11,8 +11,8 @@ use uuid::Uuid;
 
 use crate::splitter::is_chinese;
 use crate::{
-    DataState, Dictionary, Entry, LanguageData, Lookup, PieceKind, SavedPractice, ScheduledWord,
-    Splitter, State, Vocabulary, VocabularyError, Word,
+    DataState, Dictionary, Drill, Entry, LanguageData, Lookup, PieceKind, SavedPractice,
+    ScheduledWord, Splitter, State, Vocabulary, VocabularyError, Word,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -64,8 +64,7 @@ pub struct Practice {
     /// then those that were only looked up, then new ones. Otherwise they are in the order of the
     /// chat. After an interruption, those that aren't finished, in the order of the [`Drill`].
     pub cards: Vec<Card>,
-    /// How many words were finished before an interruption.
-    pub done: usize,
+    pub drill: Drill,
 }
 
 impl Practice {
@@ -177,8 +176,9 @@ impl Study {
         let vocabulary = self.vocabulary.clone();
         let messages = messages.to_vec();
         let practice = started.cloned();
+        let at = now.clone();
         let read = tokio::task::spawn_blocking(move || {
-            let drill = practice.map(|practice| vocabulary.drill(&practice));
+            let drill = practice.map(|practice| vocabulary.drill(&practice, &now));
             Ok::<_, VocabularyError>((
                 vocabulary.schedule(&now)?,
                 vocabulary.lookups_in(&messages)?,
@@ -205,7 +205,7 @@ impl Study {
         if let Some(drill) = drill {
             return Ok(Practice {
                 cards: drill.left.iter().filter_map(card).collect(),
-                done: drill.done,
+                drill,
             });
         }
 
@@ -230,7 +230,16 @@ impl Study {
             _ if card.word.up => 0,
             _ => 1,
         });
-        Ok(Practice { cards, done: 0 })
+        let words = cards.iter().map(|card| card.word.word.simplified.clone());
+        let practice = SavedPractice {
+            started: at.to_utc(),
+            cards: words.collect(),
+            ..SavedPractice::default()
+        };
+        let vocabulary = self.vocabulary.clone();
+        let drill = tokio::task::spawn_blocking(move || vocabulary.drill(&practice, &at));
+        let drill = drill.await.map_err(io::Error::other)??;
+        Ok(Practice { cards, drill })
     }
 
     /// Adds a word to the vocabulary, with what the dictionary says about it. Does nothing if it is
@@ -773,7 +782,10 @@ T恤 T恤 [T xu4] /T-shirt/
         let study = study(folder.path(), Vocabulary::new(&path));
         let texts = ["长，囧囧，电脑。".into()];
         let practice = study.practice(&texts, &[], &[], None, Utc::now());
-        let cards = practice.await.unwrap().cards;
+        let Practice { cards, drill } = practice.await.unwrap();
+        // A drill that only starts has everything left, and says what the grades would do.
+        assert_eq!((drill.left.len(), drill.done, drill.halfway), (2, 0, 0));
+        assert_eq!(drill.outcomes.unwrap().easy, Some(8));
         let others = study.new_words(&texts).await.unwrap();
 
         let entries = [&cards[0].entries, &cards[1].entries, &others[0].entries];
@@ -806,7 +818,8 @@ T恤 T恤 [T xu4] /T-shirt/
         let texts = ["长，电脑，谢谢。囧囧。".into()];
         let resume = async |now: DateTime<Utc>| {
             let practice = study.practice(&texts, &[], &[], Some(&practice), now);
-            let Practice { cards, done } = practice.await.unwrap();
+            let Practice { cards, drill } = practice.await.unwrap();
+            let done = drill.done;
             let cards = cards.into_iter().map(|card| card.word.word.simplified);
             (done, cards.collect::<Vec<_>>().join(" "))
         };

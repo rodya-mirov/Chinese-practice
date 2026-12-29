@@ -1,10 +1,10 @@
 //! The queue of flashcards after a story. Everything is worked out from the log of reviews, so it
 //! goes on where it was after an interruption, and a review that is undone leaves no trace.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeZone, Utc};
 use serde::Serialize;
 
-use crate::Grade;
+use crate::{Grade, Scheduler};
 
 /// How far a drill has come.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -13,6 +13,20 @@ pub struct Drill {
     pub left: Vec<String>,
     /// How many words are finished.
     pub done: usize,
+    /// How many of those that are left only need one more pass.
+    pub halfway: usize,
+    /// What each grade would do to the first word that is left.
+    pub outcomes: Option<Outcomes>,
+}
+
+/// In how many days a word would be due after each grade. `None` if it would come back in the same
+/// drill instead.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Outcomes {
+    pub again: Option<u32>,
+    pub hard: Option<u32>,
+    pub good: Option<u32>,
+    pub easy: Option<u32>,
 }
 
 /// A word on one of the cards, with its graded reviews, oldest first.
@@ -26,8 +40,14 @@ pub(crate) struct Drilled {
 impl Drill {
     /// Takes the words in the order of their cards. Those that weren't graded since the drill
     /// started come first. One that was graded without being finished went to the back.
-    pub(crate) fn new(started: DateTime<Utc>, words: Vec<Drilled>) -> Self {
+    pub(crate) fn new<Tz: TimeZone>(
+        started: DateTime<Utc>,
+        words: Vec<Drilled>,
+        scheduler: &Scheduler<Tz>,
+        now: DateTime<Utc>,
+    ) -> Self {
         let mut done = 0;
+        let mut halfway = 0;
         let mut left = Vec::new();
         for Drilled {
             word,
@@ -38,14 +58,31 @@ impl Drill {
             if is_finished(started, &reviews) {
                 done += 1;
             } else if !ignored {
-                let last = reviews.last().map(|(at, _)| *at);
-                left.push((last.filter(|at| *at >= started), word));
+                let last = reviews.last().filter(|(at, _)| *at >= started).copied();
+                halfway += usize::from(last.is_some_and(|(_, grade)| grade != Grade::Again));
+                left.push((last.map(|(at, _)| at), word, reviews));
             }
         }
-        left.sort_by_key(|(last, _)| *last);
+        left.sort_by_key(|(last, ..)| *last);
+        let outcomes = left.first().map(|(_, _, reviews)| {
+            let after = |grade| {
+                let mut reviews = reviews.clone();
+                reviews.push((now, grade));
+                let finished = is_finished(started, &reviews);
+                finished.then(|| scheduler.schedule(reviews, now).days())?
+            };
+            Outcomes {
+                again: after(Grade::Again),
+                hard: after(Grade::Hard),
+                good: after(Grade::Good),
+                easy: after(Grade::Easy),
+            }
+        });
         Self {
-            left: left.into_iter().map(|(_, word)| word).collect(),
+            left: left.into_iter().map(|(_, word, _)| word).collect(),
             done,
+            halfway,
+            outcomes,
         }
     }
 }
@@ -67,6 +104,7 @@ fn is_finished(started: DateTime<Utc>, reviews: &[(DateTime<Utc>, Grade)]) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ScheduleSettings;
     use Grade::*;
     use chrono::TimeDelta;
 
@@ -82,8 +120,13 @@ mod tests {
         }
     }
 
+    fn drill(words: Vec<Drilled>) -> Drill {
+        let scheduler = Scheduler::new(ScheduleSettings::default(), Utc);
+        Drill::new(START, words, &scheduler, START + TimeDelta::hours(1))
+    }
+
     fn finished(reviews: &[(i64, Grade)]) -> bool {
-        Drill::new(START, vec![drilled("猫", reviews)]).done == 1
+        drill(vec![drilled("猫", reviews)]).done == 1
     }
 
     #[test]
@@ -120,9 +163,34 @@ mod tests {
             // A review from before the start doesn't move it.
             drilled("五", &[(-1, Good)]),
         ];
-        let drill = Drill::new(START, words);
+        let drill = drill(words);
         assert_eq!(drill.left, ["四", "五", "二", "一"]);
-        assert_eq!(drill.done, 1);
+        assert_eq!((drill.done, drill.halfway), (1, 1));
+    }
+
+    #[test]
+    fn each_grade_says_what_it_would_do_to_the_next_word() {
+        let outcomes = |reviews| drill(vec![drilled("猫", reviews)]).outcomes;
+        let days = |hard, good, easy| {
+            Some(Outcomes {
+                again: None,
+                hard,
+                good,
+                easy,
+            })
+        };
+        // Only "easy" finishes a new word at once.
+        assert_eq!(outcomes(&[]), days(None, None, Some(8)));
+        assert_eq!(outcomes(&[(1, Again)]).unwrap().good, None);
+        let second = outcomes(&[(1, Good)]).unwrap();
+        assert_eq!(second.again, None);
+        assert!(second.hard.unwrap() >= 1 && second.good >= second.hard);
+        assert!(second.easy > second.good);
+        // A known one is finished by any other grade.
+        let known = outcomes(&[(-20 * 24 * 60, Good)]).unwrap();
+        assert!(known.again.is_none() && known.hard.is_some() && known.good > known.hard);
+        // Nothing is left.
+        assert_eq!(outcomes(&[(1, Easy)]), None);
     }
 
     #[test]
@@ -132,7 +200,7 @@ mod tests {
             ..drilled(word, reviews)
         };
         let words = vec![ignored("一", &[(1, Easy)]), ignored("二", &[(2, Again)])];
-        let drill = Drill::new(START, words);
+        let drill = drill(words);
         assert_eq!((drill.left.len(), drill.done), (0, 1));
     }
 }

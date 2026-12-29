@@ -27,7 +27,7 @@
   let others = $state.raw<OtherWord[]>([]);
   /** By their words. Undefined until the drill starts. */
   let cards = $state.raw<Map<string, Card>>();
-  let drill = $state.raw<Drill>({ left: [], done: 0 });
+  let drill = $state.raw<Drill>({ left: [], done: 0, halfway: 0, outcomes: null });
   let loading = $state(false);
   let error = $state("");
 
@@ -70,7 +70,7 @@
     // They should get a card too.
     await Promise.allSettled(adding);
     const practice = await stories.startPractice(chat);
-    drill = { left: practice.cards.map((card) => card.simplified), done: practice.done };
+    drill = practice.drill;
     cards = new Map(practice.cards.map((card) => [card.simplified, card]));
     shownAt = performance.now();
   }
@@ -134,6 +134,17 @@
     }
   }
 
+  /** What a grade would do to the card, in short and in full. */
+  function outcome(grade: Grade) {
+    const days = drill.outcomes?.[grade];
+    if (!days) return { short: "this session", full: "comes back in this session" };
+    // Unlike in Anki, that isn't when it will be seen.
+    return {
+      short: `${days}d`,
+      full: `due in ${days} ${days === 1 ? "day" : "days"}, and then comes back with a later story`,
+    };
+  }
+
   function onkeydown(event: KeyboardEvent) {
     // Holding a key down would otherwise go through one card after another.
     if (event.repeat) {
@@ -162,7 +173,11 @@
     <button onclick={onclose}>← Back to the story</button>
     <h1 lang="zh-Hans">{chat.title}</h1>
     {#if cards && total > 0}
-      <span class="progress">{drill.done} of {total} done</span>
+      <span class="progress">
+        {drill.done} of {total} done{#if drill.halfway > 0}
+          {" "}· {drill.halfway} {drill.halfway === 1 ? "needs" : "need"} one more pass
+        {/if}
+      </span>
       <button disabled={given.length === 0} title="Undo the last grade (⌘Z)" onclick={undo}>Undo</button>
     {/if}
   </header>
@@ -204,11 +219,14 @@
                 {#each grades as { grade, name }, place (grade)}
                   <button
                     aria-disabled={saving}
-                    title="{name} ({place + 1})"
+                    aria-label={name}
+                    title="{name} ({place + 1}): {outcome(grade).full}"
                     onclick={() => choose(grade)}
                     {@attach (node) => {
                       if (grade === "good") focus(node);
-                    }}>{name}</button>
+                    }}
+                    >{name}<span class="outcome">{outcome(grade).short}</span>
+                  </button>
                 {/each}
               </div>
             </div>
@@ -280,7 +298,7 @@
   }
 
   .progress {
-    flex: none;
+    text-align: right;
   }
 
   .middle {
@@ -349,6 +367,12 @@
 
   .grades button {
     padding-inline: 0.25rem;
+  }
+
+  .outcome {
+    display: block;
+    color: var(--muted);
+    font-size: 0.8125rem;
   }
 
   .end {

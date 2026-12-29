@@ -360,8 +360,13 @@ impl Vocabulary {
     }
 
     /// How far the practising of a chat's words has come.
-    pub fn drill(&self, practice: &SavedPractice) -> Result<Drill, VocabularyError> {
+    pub fn drill<Tz: TimeZone>(
+        &self,
+        practice: &SavedPractice,
+        now: &DateTime<Tz>,
+    ) -> Result<Drill, VocabularyError> {
         let db = self.open()?;
+        let scheduler = Scheduler::new(read_settings(&db)?, now.timezone());
         let mut ignored = db.prepare("SELECT ignored FROM words WHERE simplified = ?1")?;
         let mut reviews = db.prepare(&format!(
             "SELECT at, grade FROM reviews WHERE word = ?1 AND grade IS NOT NULL AND {COUNTS}"
@@ -380,7 +385,8 @@ impl Vocabulary {
                 reviews,
             });
         }
-        Ok(Drill::new(practice.started, words))
+        let now = now.to_utc();
+        Ok(Drill::new(practice.started, words, &scheduler, now))
     }
 
     /// Does nothing if a review with this id is there already.

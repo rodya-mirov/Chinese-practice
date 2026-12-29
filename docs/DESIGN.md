@@ -83,7 +83,8 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 - **Any grade but "again" finishes a word.** One that had never been remembered before the drill needs a little more: "hard" or "good" twice, without "again" in between, or "easy" once.
 - **A word that isn't finished goes to the back of the queue**, so that it doesn't come back at once unless it is the last one.
-- **The progress is the words finished, out of all the words.** Repeating a card doesn't change the total.
+- **The progress is the words finished, out of all the words**, and how many need one more pass, because the first round of new words otherwise seems to do nothing. Repeating a card doesn't change the total.
+- **Each button says what it would do**, as in Anki: "this session" if the word would come back in the drill, or else in how many days it would be due, such as "8d". Unlike in Anki, that isn't when it will be seen, because it waits for a story that has it. The button's tooltip says so. `core` works the outcomes out with the rules that a grade then follows.
 - **A grade can be undone**, for when the wrong one was clicked. "Undo" goes back to that card with its answer, to choose again. It can go back several cards, also after the last one, until practice is left or finished.
 - **An undone review stays in the log**, which is never changed, but is named in `undone_reviews`, and nothing counts it.
 - **The queue isn't saved anywhere.** `Drill` in `core` works it out from the chat's cards and the log: first the cards not graded since the drill started, then the unfinished ones, by when they were last graded. So it survives an interruption, and undoing a review puts its card back where it was.

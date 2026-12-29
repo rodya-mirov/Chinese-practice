@@ -74,6 +74,13 @@ pub struct Schedule {
     pub last_review: Option<DateTime<Utc>>,
 }
 
+impl Schedule {
+    /// The days from the last review until it is due.
+    pub fn days(&self) -> Option<u32> {
+        self.interval.map(|seconds| seconds / DAY)
+    }
+}
+
 /// What reviews have made of a word so far.
 struct Progress {
     state: State,

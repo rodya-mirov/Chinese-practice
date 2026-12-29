@@ -284,7 +284,9 @@ fn grade_word(
     let practice = started_practice(&session, chat)?;
     let graded = vocabulary.grade(&word, grade, took_ms, &Local::now());
     let review = graded.map_err(|e| e.to_string())?;
-    let drill = vocabulary.drill(&practice).map_err(|e| e.to_string())?;
+    let drill = vocabulary
+        .drill(&practice, &Local::now())
+        .map_err(|e| e.to_string())?;
     Ok(Graded { review, drill })
 }
 
@@ -298,7 +300,9 @@ fn undo_grade(
 ) -> Result<Drill, String> {
     let practice = started_practice(&session, chat)?;
     vocabulary.undo(review).map_err(|e| e.to_string())?;
-    vocabulary.drill(&practice).map_err(|e| e.to_string())
+    vocabulary
+        .drill(&practice, &Local::now())
+        .map_err(|e| e.to_string())
 }
 
 fn started_practice(session: &Session, chat: Uuid) -> Result<SavedPractice, String> {

@@ -20,6 +20,8 @@ const word = (simplified: string, pinyin: string, meaning: string): Card => ({
 });
 
 const cards = [word("猫", "māo", "cat"), word("狗", "gǒu", "dog")];
+const outcomes = { again: null, hard: 1, good: 2, easy: 8 };
+
 /** Keeps a queue as the real one does, except that one pass finishes any word. */
 function drilling(cards: Card[], others: OtherWord[] = []) {
   const words = cards.map((card) => card.simplified);
@@ -28,15 +30,15 @@ function drilling(cards: Card[], others: OtherWord[] = []) {
     const last = (word: string) => reviews.map((review) => review.word).lastIndexOf(word);
     const unfinished = words.filter((word) => (reviews[last(word)]?.grade ?? "again") === "again");
     const left = unfinished.sort((a, b) => last(a) - last(b));
-    return { left, done: words.length - left.length };
+    return { left, done: words.length - left.length, halfway: 0, outcomes };
   };
   return {
     list_chats: () => [{ date: "2025-12-24", chats: ["旧的", "别的"].map((id) => ({ id, title: id, practised: false })) }],
     open_chat: ({ id }: { id: string }) => chat(id),
     get_new_words: () => others,
     start_practice: () => {
-      const { left, done } = drill();
-      return { cards: left.map((word) => cards.find((card) => card.simplified === word)), done };
+      const now = drill();
+      return { cards: now.left.map((word) => cards.find((card) => card.simplified === word)), drill: now };
     },
     grade_word: (review: { word: string; grade: Grade }) => {
       reviews = [...reviews, review];
@@ -135,6 +137,30 @@ test("an answer says how often the word was looked up", async () => {
   expect(calls("grade_word")).toMatchObject([{ grade: "easy" }, { grade: "hard" }, { grade: "good" }]);
 });
 
+test("each grade says what it would do", async () => {
+  const drill = { left: ["猫", "狗"], done: 0, halfway: 0, outcomes: { again: null, hard: null, good: null, easy: 8 } };
+  const next = { left: ["狗", "猫"], done: 0, halfway: 1, outcomes: { again: null, hard: 1, good: 12, easy: 20 } };
+  fakeBackend({
+    ...drilling(cards),
+    start_practice: () => ({ cards, drill }),
+    grade_word: () => ({ review: "1", drill: next }),
+  });
+  const user = await practise();
+  const names = ["Again", "Hard", "Good", "Easy"];
+  const labels = () => names.map((name) => button(name).querySelector(".outcome")?.textContent);
+  screen.getByText("0 of 2 done");
+  await user.click(button(show));
+  expect(labels()).toEqual(["this session", "this session", "this session", "8d"]);
+  await user.click(button("Good"));
+  await settle();
+  // It counts for something, although the word isn't finished.
+  screen.getByText("0 of 2 done · 1 needs one more pass");
+  await user.click(button(show));
+  expect(labels()).toEqual(["this session", "1d", "12d", "20d"]);
+  expect(button("Hard").title).toBe("Hard (2): due in 1 day, and then comes back with a later story");
+  expect(button("Again").title).toBe("Again (1): comes back in this session");
+});
+
 test("works with the keyboard", async () => {
   const calls = fakeBackend(drilling(cards));
   const user = await practise();
@@ -164,7 +190,7 @@ test("an answer that can't be saved can be given again", async () => {
     () => {
       throw "disk full";
     },
-    () => ({ review: "1", drill: { left: ["狗"], done: 1 } }),
+    () => ({ review: "1", drill: { left: ["狗"], done: 1, halfway: 0, outcomes } }),
   ];
   fakeBackend({ ...drilling(cards), grade_word: () => answers.shift()!() });
   const user = await practise();
@@ -187,7 +213,7 @@ test("two quick answers count once", async () => {
   await user.click(button(show));
   await user.keyboard("33");
   expect(calls("grade_word")).toHaveLength(1);
-  saved.resolve({ review: "1", drill: { left: ["狗"], done: 1 } });
+  saved.resolve({ review: "1", drill: { left: ["狗"], done: 1, halfway: 0, outcomes } });
   await settle();
   screen.getByRole("heading", { name: "狗" });
 });
@@ -206,7 +232,7 @@ test("a failure to find the words can be tried again", async () => {
     () => {
       throw "no internet";
     },
-    () => ({ cards, done: 0 }),
+    drilling(cards).start_practice,
   ];
   fakeBackend({ ...drilling(cards), start_practice: () => answers.shift()!() });
   const user = await practise();
@@ -355,7 +381,7 @@ test("words outside the vocabulary can be added before the cards", async () => {
     add_word: () => {
       added.push(word("就", "jiù", "then"));
     },
-    start_practice: () => ({ cards: [cards[1], ...added], done: 0 }),
+    start_practice: () => drilling([cards[1], ...added]).start_practice(),
   });
   const user = await practise();
   screen.getByText("Not in your vocabulary");

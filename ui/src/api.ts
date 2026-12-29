@@ -194,19 +194,26 @@ export const addWord = (word: string) => invoke("add_word", { word });
 
 /**
  * Settles the cards of a chat, or goes on after an interruption with those that aren't finished.
- * `done` is how many words were finished before.
  */
 export const startPractice = (chat: string) =>
-  invoke<{ cards: Card[]; done: number }>("start_practice", { chat });
+  invoke<{ cards: Card[]; drill: Drill }>("start_practice", { chat });
 /** Closes the chat for practice. */
 export const finishPractice = (chat: string) => invoke("finish_practice", { chat });
 
 export type Grade = "again" | "hard" | "good" | "easy";
 
-/** The words that aren't finished, in the order they come next, and how many are finished. */
 export interface Drill {
+  /** The words that aren't finished, in the order they come next. */
   left: string[];
+  /** How many words are finished. */
   done: number;
+  /** How many of those left only need one more pass. */
+  halfway: number;
+  /**
+   * In how many days the first word left would be due after each grade. Null if it would come back
+   * in this drill instead.
+   */
+  outcomes: Record<Grade, number | null> | null;
 }
 
 /** Records how well a card's word was remembered, after this many milliseconds. */

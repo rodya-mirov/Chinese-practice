@@ -575,7 +575,11 @@ fn an_undone_review_stays_in_the_log_but_counts_for_nothing() {
     let state = || {
         let schedule = vocabulary.schedule(&now).unwrap();
         let reviews = vocabulary.reviews("猫").unwrap();
-        (schedule, reviews, vocabulary.drill(&practice).unwrap())
+        (
+            schedule,
+            reviews,
+            vocabulary.drill(&practice, &now).unwrap(),
+        )
     };
     let steps = [
         ("猫", Grade::Again),
@@ -595,7 +599,7 @@ fn an_undone_review_stays_in_the_log_but_counts_for_nothing() {
         vocabulary.undo(review).unwrap();
         vocabulary.grade(word, grade, 0, &at).unwrap();
     }
-    let drill = vocabulary.drill(&practice).unwrap();
+    let drill = vocabulary.drill(&practice, &now).unwrap();
     assert_eq!((drill.left, drill.done), (vec!["狗".to_string()], 1));
     // One from before, and three that were given twice.
     let (_, rows) = database::samples::table(&vocabulary.path, "reviews");
