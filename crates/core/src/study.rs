@@ -515,7 +515,7 @@ impl Tools {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Grade;
+    use crate::{BackupReason, Grade};
 
     const CEDICT: &str = "\
 電 电 [dian4] /electric/
@@ -739,6 +739,32 @@ T恤 T恤 [T xu4] /T-shirt/
         );
         let foot = "foot; role (variant of 角[jué]) (jué)";
         assert_eq!(word("脚"), expected("腳", "jiǎo / jué", foot));
+    }
+
+    #[tokio::test]
+    async fn a_practice_opens_without_words_that_a_restore_took_away() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("words.sqlite");
+        let vocabulary = Vocabulary::new(&path);
+        vocabulary.add_words(&[word("谢谢")]).unwrap();
+        let now = Utc::now();
+        vocabulary.back_up(BackupReason::Asked, now).unwrap();
+        vocabulary.add_words(&[word("电脑")]).unwrap();
+        let study = study(folder.path(), Vocabulary::new(&path));
+        let texts = ["谢谢，电脑。".to_string()];
+        let practice = study.practice(&texts, &[], &[], None, now).await.unwrap();
+        let started = SavedPractice {
+            started: now,
+            cards: practice.words(),
+            ..SavedPractice::default()
+        };
+        assert_eq!(started.cards, ["谢谢", "电脑"]);
+
+        let name = vocabulary.backups().unwrap()[0].name.clone();
+        vocabulary.restore(&name, now).unwrap();
+
+        let practice = study.practice(&texts, &[], &[], Some(&started), now).await;
+        assert_eq!(practice.unwrap().words(), ["谢谢"]);
     }
 
     #[tokio::test]

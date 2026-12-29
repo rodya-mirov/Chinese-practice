@@ -64,6 +64,14 @@ impl Vocabulary {
         Ok(())
     }
 
+    /// How many words there are now. `None` if they can't be read, which is when a backup is needed
+    /// most.
+    pub fn count_if_readable(&self) -> Option<usize> {
+        let words = self.words();
+        let words = words.inspect_err(|error| log::warn!("Couldn’t read the vocabulary: {error}"));
+        words.ok().map(|words| words.len())
+    }
+
     /// The newest first. Files with other names aren't listed.
     pub fn backups(&self) -> Result<Vec<Backup>, VocabularyError> {
         let folder = self.backups_folder();
@@ -116,7 +124,14 @@ impl Vocabulary {
 
     /// Each vocabulary has its own, so that a test can't restore the real words or the reverse.
     fn backups_folder(&self) -> PathBuf {
-        let mut name = self.path.file_stem().unwrap_or_default().to_owned();
+        // Only the usual extension is left out, because `words.db` may be beside `words.sqlite`.
+        let usual = self.path.extension().is_some_and(|e| e == "sqlite");
+        let name = if usual {
+            self.path.file_stem()
+        } else {
+            self.path.file_name()
+        };
+        let mut name = name.unwrap_or_default().to_owned();
         name.push("-backups");
         self.path.with_file_name(name)
     }
@@ -293,7 +308,25 @@ mod tests {
             file.set_len(length / 2).unwrap();
         };
         type Maker<'a> = &'a dyn Fn(&Path);
-        let makers: [(Maker, &str); 4] = [
+        // Only a page in the middle is damaged, and the words can still be counted.
+        let damaged_inside = |path: &Path| {
+            let whole = Vocabulary::new(path);
+            let many: Vec<_> = (0..2000).map(|n| word(&n.to_string())).collect();
+            whole.add_words(&many).unwrap();
+            let root = "SELECT rootpage FROM sqlite_schema WHERE name = 'reviews'";
+            let db = whole.open().unwrap();
+            let page: u32 = db.query_row(root, [], |row| row.get(0)).unwrap();
+            let size: u32 = db
+                .query_row("PRAGMA page_size", [], |row| row.get(0))
+                .unwrap();
+            drop(db);
+            let mut file = std::fs::read(path).unwrap();
+            let (page, size) = (page as usize, size as usize);
+            file[(page - 1) * size..page * size].fill(0xff);
+            std::fs::write(path, file).unwrap();
+            assert_eq!(count_words(path).unwrap(), 2000);
+        };
+        let makers: [(Maker, &str); 5] = [
             (&|path| std::fs::write(path, "").unwrap(), "damaged"),
             (
                 &|path| std::fs::write(path, "not a database").unwrap(),
@@ -301,6 +334,7 @@ mod tests {
             ),
             (&too_new, "newer version"),
             (&cut_off, "damaged"),
+            (&damaged_inside, "damaged"),
         ];
         for (make, reason) in makers {
             let (_folder, vocabulary) = temporary();
@@ -313,6 +347,48 @@ mod tests {
             assert_eq!(everything(&vocabulary), before);
             assert_eq!(vocabulary.backups().unwrap().len(), 1);
         }
+    }
+
+    #[test]
+    fn nothing_is_restored_if_the_vocabulary_cannot_be_backed_up_first() {
+        let (_folder, vocabulary) = temporary();
+        let now = at("2026-12-05T10:00:00Z");
+        vocabulary.back_up(BackupReason::Asked, now).unwrap();
+        let name = vocabulary.backups().unwrap()[0].name.clone();
+        vocabulary.add_words(&[word("猫")]).unwrap();
+        let before = everything(&vocabulary);
+        // The name that the backup would get is taken.
+        let taken = file_name(now, BackupReason::BeforeRestore);
+        std::fs::write(vocabulary.backups_folder().join(taken), "").unwrap();
+
+        let error = vocabulary.restore(&name, now);
+
+        assert!(matches!(error, Err(VocabularyError::Backup(_))));
+        assert_eq!(everything(&vocabulary), before);
+    }
+
+    #[test]
+    fn a_damaged_vocabulary_can_be_replaced_with_a_backup() {
+        let (_folder, vocabulary) = temporary();
+        let many: Vec<_> = (0..5000).map(|n| word(&n.to_string())).collect();
+        vocabulary.add_words(&many).unwrap();
+        let before = everything(&vocabulary);
+        let first = at("2026-12-05T10:00:00Z");
+        vocabulary.back_up(BackupReason::Asked, first).unwrap();
+        let mut file = std::fs::read(&vocabulary.path).unwrap();
+        let quarter = file.len() / 4096 / 4 * 4096;
+        let end = file.len();
+        file[end - quarter..].fill(0xff);
+        std::fs::write(&vocabulary.path, file).unwrap();
+        assert_eq!(vocabulary.count_if_readable(), None);
+
+        let name = vocabulary.backups().unwrap()[0].name.clone();
+        vocabulary
+            .restore(&name, at("2026-12-05T11:00:00Z"))
+            .unwrap();
+
+        assert_eq!(everything(&vocabulary), before);
+        assert_eq!(vocabulary.count_if_readable(), Some(5000));
     }
 
     #[test]
@@ -344,6 +420,10 @@ mod tests {
         real.back_up(BackupReason::Asked, Utc::now()).unwrap();
         assert_eq!(real.backups().unwrap().len(), 1);
         assert_eq!(test.backups().unwrap(), []);
+        let other = Vocabulary::new(folder.path().join("vocabulary.db"));
+        assert_eq!(other.backups().unwrap(), []);
+        // Backups have been made there, so it can't change.
+        assert!(folder.path().join("vocabulary-backups").is_dir());
     }
 
     #[test]
