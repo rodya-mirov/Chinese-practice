@@ -473,7 +473,7 @@ impl Tools {
         let itself = format!("variant of {simplified}[");
         let mut meanings = Vec::new();
         for entry in &entries {
-            for definition in self.meanings(entry) {
+            for definition in &entry.definitions {
                 if definition.starts_with(&itself) && !entry.is_variant() {
                     continue;
                 }
@@ -496,21 +496,6 @@ impl Tools {
             meaning: meanings.join("; "),
             ignored: false,
         })
-    }
-
-    /// The definitions of an entry, or those of the word without 儿 if it only points to that.
-    fn meanings(&self, entry: &Entry) -> Vec<String> {
-        let plain = entry.without_er().map(|(word, pinyin)| {
-            let mut entries = self.entries(word);
-            entries.retain(|plain| plain.pinyin == pinyin && !plain.is_variant());
-            entries.into_iter().flat_map(|plain| plain.definitions)
-        });
-        let plain: Vec<_> = plain.into_iter().flatten().collect();
-        if plain.is_empty() {
-            entry.definitions.clone()
-        } else {
-            plain
-        }
     }
 
     /// A word of one of the app's own lists, as it would be added. The dictionary has them all,
@@ -788,6 +773,11 @@ T恤 T恤 [T xu4] /T-shirt/
         assert_eq!(meaning("没门儿"), "erhua variant of 没门[méi mén]");
         // The note is only about the traditional form.
         assert_eq!(meaning("岁"), "years old; year");
+        // Cards and lookups show these, and not what is saved.
+        assert_eq!(tools.entries("面条儿")[0].definitions, ["noodles"]);
+        let saved = word("面条儿");
+        let entries = tools.entries_or_saved("面条儿", Some(&saved));
+        assert_eq!(entries[0].definitions, ["noodles"]);
         let noodles = tools.new_word("面条儿").unwrap();
         assert_eq!(noodles.traditional, "麵條兒");
         assert!(noodles.pinyin.starts_with("miàn tiáo"));
