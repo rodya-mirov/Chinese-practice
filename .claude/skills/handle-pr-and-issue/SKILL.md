@@ -61,7 +61,7 @@ Check each finding against the code before acting on it, since a reviewer can be
 
 Then:
 
-- Look at `git status` before switching branches, and never discard changes you didn't make. If the checkout is in use, such as by a running `cargo tauri dev`, make the fixes in a separate worktree. Git won't check out a branch that another worktree has, so start it detached (`git worktree add --detach <path> origin/<branch>`) and push with `git push origin HEAD:<branch>`.
+- Make the fixes in the main checkout, as `CLAUDE.md` says, not in a separate worktree or clone. Look at `git status`, the current branch, and whether the app or another session is using it. If it is clean and nobody is using it, switch to the pull request's branch. Otherwise say what is there and ask the user before changing anything. Never discard changes you didn't make.
 - Run all the checks in `README.md`, and try anything visible in the app. Real model calls follow the test spending rule in `CLAUDE.md`.
 - Commit, push, and merge the new commits into any handled branch that is based on this one. Don't force-push.
 - Update the pull request's description if it is no longer accurate.
