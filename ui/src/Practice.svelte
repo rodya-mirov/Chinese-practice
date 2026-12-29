@@ -68,7 +68,9 @@
 
   async function start() {
     // They should get a card too.
-    await Promise.allSettled(adding);
+    const added = await Promise.allSettled(adding);
+    // The list says which one failed, and it can be tried again.
+    if (added.some(({ status }) => status === "rejected")) return;
     const practice = await stories.startPractice(chat);
     drill = practice.drill;
     cards = new Map(practice.cards.map((card) => [card.simplified, card]));

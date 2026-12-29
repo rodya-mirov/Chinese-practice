@@ -416,6 +416,23 @@ test("the drill waits for a word that is still being added", async () => {
   screen.getByRole("heading", { name: "猫" });
 });
 
+test("the drill doesn't start past a word that couldn't be added", async () => {
+  const saved = later();
+  const calls = fakeBackend({ ...drilling(cards, others), add_word: () => saved.promise });
+  const user = await practise();
+  await user.click(button("Add 就"));
+  await user.click(button("Start drill"));
+  saved.reject("disk full");
+  await settle();
+  expect(screen.getByRole("alert").textContent).toContain("disk full");
+  expect(calls("start_practice")).toEqual([]);
+
+  // It can be left out.
+  await user.click(button("Start drill"));
+  await settle();
+  screen.getByRole("heading", { name: "猫" });
+});
+
 test("a drill that goes on doesn't offer new words", async () => {
   const calls = fakeBackend({
     ...drilling(cards, others),

@@ -86,11 +86,11 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
     | Word | Finished by |
     |---|---|
-    | Never remembered before the drill | "Good" twice, or "easy" once. "Again" starts over |
+    | Never graded "good" or "easy" before the drill | "Good" twice, or "easy" once. "Again" starts over |
     | Missed, now or in an earlier practice that didn't get it back | "Good" or "easy" once |
     | Any other | Anything but "again" |
 
-- **"Hard" keeps a new or missed word in the drill**, as often as it is chosen, and doesn't undo a "good". It means "right, but not sure yet". Each one also makes the word come back sooner afterwards, because FSRS takes it as more difficult.
+- **"Hard" keeps a new or missed word in the drill**, as often as it is chosen, and doesn't undo a "good". It means "right, but not sure yet". Each one also tells FSRS that the word is difficult, so over time it comes back more often.
 - **After a miss, FSRS alone decides when a word is due.** A strong word comes back in days instead of months, and a weak one the next day. An extra rule for that was considered and left out.
 - **A word that isn't finished goes to the back of the queue**, so that it doesn't come back at once unless it is the last one.
 - **The progress is the words finished, out of all the words**, and how many need one more "good", because the first round of new words otherwise seems to do nothing. Repeating a card doesn't change the total.

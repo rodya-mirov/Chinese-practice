@@ -89,17 +89,21 @@ impl Drill {
 }
 
 /// How many more times a word has to be graded "good" to be finished, much as with Anki's learning
-/// steps: twice for one that had never been remembered before the drill, and once for one that was
-/// missed. "Hard" changes nothing about that, so the word keeps coming back, and "easy" finishes it
-/// at once. "Again" starts over. A known word that isn't missed is finished by any other grade.
+/// steps: twice for one that had never been graded "good" or "easy" before the drill, and once for
+/// one that was missed. "Hard" changes nothing about that, so the word keeps coming back, and
+/// "easy" finishes it at once. "Again" starts over. A known word that isn't missed is finished by
+/// any other grade.
 fn goods_left(started: DateTime<Utc>, reviews: &[(DateTime<Utc>, Grade)]) -> u8 {
     let (before, since) = reviews.split_at(reviews.partition_point(|(at, _)| *at < started));
-    let mut known = before.iter().any(|(_, grade)| *grade != Grade::Again);
+    let learned = |(_, grade): &(DateTime<Utc>, Grade)| matches!(grade, Grade::Good | Grade::Easy);
+    let mut known = before.iter().any(learned);
     // Whether it has to be learned, for the first time or again. If not, it only has to be tested.
-    let mut learning = !known
-        || before
-            .last()
-            .is_some_and(|(_, grade)| *grade == Grade::Again);
+    // "Hard" after a miss didn't get it back.
+    let mut latest = before
+        .iter()
+        .rev()
+        .filter(|(_, grade)| *grade != Grade::Hard);
+    let mut learning = !latest.next().is_some_and(learned);
     let steps = |known| -> u8 { if known { 1 } else { 2 } };
     let mut left = steps(known);
     for (_, grade) in since {
@@ -164,6 +168,8 @@ mod tests {
         // Also if it was missed in an earlier practice, and not learned again there.
         assert!(!finished(&[(-9, Good), (-5, Again), (1, Hard)]));
         assert!(finished(&[(-9, Good), (-5, Again), (1, Good)]));
+        assert!(!finished(&[(-9, Good), (-5, Again), (-4, Hard), (1, Hard)]));
+        assert!(finished(&[(-9, Good), (-5, Again), (-4, Good), (1, Hard)]));
         // It was finished and then missed, such as in another chat.
         assert!(!finished(&[(-5, Good), (1, Good), (2, Again)]));
     }
@@ -182,6 +188,7 @@ mod tests {
         assert!(finished(&[(1, Again), (2, Easy)]));
         // One that was only ever missed isn't known either.
         assert!(!finished(&[(-5, Again), (1, Good)]));
+        assert!(!finished(&[(-5, Again), (-4, Hard), (1, Hard), (2, Good)]));
     }
 
     #[test]

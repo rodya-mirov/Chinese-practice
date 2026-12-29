@@ -284,9 +284,13 @@ fn grade_word(
     let practice = started_practice(&session, chat)?;
     let graded = vocabulary.grade(&word, grade, took_ms, &Local::now());
     let review = graded.map_err(|e| e.to_string())?;
-    let drill = vocabulary
-        .drill(&practice, &Local::now())
-        .map_err(|e| e.to_string())?;
+    let drill = vocabulary.drill(&practice, &Local::now()).map_err(|e| {
+        // The interface will ask for the grade again, and it shouldn't count twice.
+        if let Err(error) = vocabulary.undo(review) {
+            eprintln!("A grade may count twice. {error}");
+        }
+        e.to_string()
+    })?;
     Ok(Graded { review, drill })
 }
 
