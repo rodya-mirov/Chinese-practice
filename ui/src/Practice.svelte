@@ -109,6 +109,11 @@
           {#if answer}
             <div class="answer" aria-live="polite">
               <Readings entries={card.entries} />
+              {#if card.looked_up > 0}
+                <p class="looked-up">
+                  You looked this up {card.looked_up === 1 ? "once" : `${card.looked_up} times`} during the story.
+                </p>
+              {/if}
             </div>
             <div class="bottom">
               {#if gradeError}
@@ -233,6 +238,11 @@
     margin: -0.5rem 0 0.75rem;
     text-align: left;
     --pinyin-size: 1.5rem;
+  }
+
+  .looked-up {
+    margin-top: 0.75rem;
+    color: var(--muted);
   }
 
   /* Some words have a long answer, and the grades stay in reach below it. */

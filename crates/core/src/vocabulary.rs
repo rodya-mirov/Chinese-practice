@@ -4,7 +4,7 @@ mod search;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use chrono::{DateTime, TimeZone, Utc};
@@ -459,6 +459,22 @@ impl Vocabulary {
         let events = self.events(word)?.into_iter().rev();
         let lookups = events.filter(|event| event.kind == EventKind::LookedUp);
         Ok(lookups.map(|event| event.at).collect())
+    }
+
+    /// How often each word was looked up in these stories and messages, without those that weren't.
+    pub fn lookups_in(&self, messages: &[Uuid]) -> Result<BTreeMap<String, u32>, VocabularyError> {
+        let db = self.open()?;
+        let mut query = db.prepare(
+            "SELECT word, count(*) FROM word_events WHERE message = ?1 AND kind = ?2 GROUP BY word",
+        )?;
+        let mut lookups = BTreeMap::new();
+        for message in messages {
+            let mut rows = query.query([&message.to_string(), EventKind::LookedUp.name()])?;
+            while let Some(row) = rows.next()? {
+                *lookups.entry(row.get(0)?).or_default() += row.get::<_, u32>(1)?;
+            }
+        }
+        Ok(lookups)
     }
 
     /// What happened to a word, oldest first.

@@ -282,6 +282,14 @@ impl Session {
         Ok(story.into_iter().chain(messages).collect())
     }
 
+    /// The ids of the story of a chat and of every message.
+    pub fn message_ids(&self, chat: Uuid) -> Result<Vec<Uuid>, SessionError> {
+        let live = self.live(chat)?;
+        let chat = live.chat.lock().unwrap();
+        let messages = chat.messages.iter().map(|message| message.id);
+        Ok(std::iter::once(chat.story.id).chain(messages).collect())
+    }
+
     /// The words to practise that the story of a chat was asked for.
     pub fn words(&self, chat: Uuid) -> Result<Vec<String>, SessionError> {
         let live = self.live(chat)?;

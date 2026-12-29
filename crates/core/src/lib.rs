@@ -39,7 +39,7 @@ pub use spending::{
     Totals, summarize,
 };
 pub use splitter::{Piece, PieceKind, Splitter};
-pub use study::{Character, Explained, Explanation, Part, Practice, Study, StudyError};
+pub use study::{Card, Character, Explanation, OtherWord, Part, Practice, Study, StudyError};
 pub use vocabulary::{
     EventKind, Grade, Review, ReviewKind, ScheduledWord, UpForReview, Vocabulary, VocabularyError,
     Word, WordEvent,

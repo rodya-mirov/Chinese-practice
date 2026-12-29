@@ -654,6 +654,19 @@ async fn practice_without_cards_can_be_finished_but_doesnt_start() {
 }
 
 #[tokio::test]
+async fn the_ids_of_a_chat_are_those_that_lookups_are_logged_with() {
+    let setup = setup();
+    let chat = setup.session.get_story(StoryOptions::default()).await;
+    let chat = chat.unwrap().id;
+    let sent = setup.session.send_message(chat, "你好".into()).await;
+    sent.unwrap();
+    let ids = [None, Some(0), Some(1)].map(|place| setup.session.message_id(chat, place).unwrap());
+    assert_eq!(setup.session.message_ids(chat).unwrap(), ids);
+    let unknown = setup.session.message_ids(Uuid::new_v4());
+    assert!(matches!(unknown, Err(SessionError::UnknownChat)));
+}
+
+#[tokio::test]
 async fn the_texts_of_a_chat_include_its_title_and_every_message() {
     let setup = setup();
     let chat = setup.session.get_story(StoryOptions::default()).await;

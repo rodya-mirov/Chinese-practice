@@ -226,10 +226,11 @@ async fn start_practice(
 ) -> Result<Practice, String> {
     let texts = session.texts(chat).map_err(|e| e.to_string())?;
     let asked = session.words(chat).map_err(|e| e.to_string())?;
+    let messages = session.message_ids(chat).map_err(|e| e.to_string())?;
     let started = session.practice(chat).map_err(|e| e.to_string())?;
     let now = Local::now();
-    let practice = study.practice(&texts, &asked, started.as_ref(), now).await;
-    let practice = practice.map_err(|e| e.to_string())?;
+    let practice = study.practice(&texts, &asked, &messages, started.as_ref(), now);
+    let practice = practice.await.map_err(|e| e.to_string())?;
     if started.is_none() {
         let cards = practice.words();
         let saved = session.start_practice(chat, now.to_utc(), cards);

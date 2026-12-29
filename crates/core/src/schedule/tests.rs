@@ -57,6 +57,26 @@ fn again_leaves_a_word_up_for_review_and_any_other_grade_is_good_for_a_day() {
     }
 }
 
+/// Such as one that was looked up in a story.
+#[test]
+fn a_word_can_be_reviewed_before_it_is_due() {
+    let before = schedule(&[(NOON, Easy)]);
+    assert_eq!(before.due, Some(time("2027-01-09T04:00")));
+    for early in ["2027-01-01T18:00", "2027-01-04T12:00"] {
+        let after = |grade| schedule(&[(NOON, Easy), (early, grade)]);
+        let forgotten = after(Again);
+        assert_eq!(forgotten.state, State::Relearning);
+        assert_eq!(forgotten.due, Some(time(early)));
+        assert!(forgotten.stability < before.stability);
+        // Remembering it never brings it forward.
+        for grade in [Good, Easy] {
+            assert_eq!(after(grade).state, State::Review);
+            assert!(after(grade).due >= before.due, "{early} {grade:?}");
+        }
+        assert!(after(Hard).due > Some(time(early)));
+    }
+}
+
 #[test]
 fn easy_waits_longest() {
     let (state, easy) = after(&[(NOON, Easy)]);

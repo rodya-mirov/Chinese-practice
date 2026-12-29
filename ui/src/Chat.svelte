@@ -173,7 +173,7 @@
       disabled={chat.practice === "finished"}
       title={chat.practice === "finished"
         ? undefined
-        : "Practise the words of this chat that are up for review"}
+        : "Practise the words of this chat that you looked up or that are up for review"}
       onclick={() => (stories.practising = chat.id)}>{practiceLabels[chat.practice]}</button>
     <!-- The dropdown would otherwise keep the focus, and typing there picks another model. -->
     <ModelPicker focusText={() => composer.focus()} />
