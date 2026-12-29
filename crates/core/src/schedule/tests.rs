@@ -68,7 +68,7 @@ fn a_word_can_be_reviewed_before_it_is_due() {
         assert_eq!(forgotten.state, State::Relearning);
         assert_eq!(forgotten.due, Some(time(early)));
         assert!(forgotten.stability < before.stability);
-        // Remembering it never brings it forward.
+        // Remembering it well doesn't bring it forward.
         for grade in [Good, Easy] {
             assert_eq!(after(grade).state, State::Review);
             assert!(after(grade).due >= before.due, "{early} {grade:?}");
