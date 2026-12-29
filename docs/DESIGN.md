@@ -231,7 +231,7 @@ Its one table, `expenses`, has a row per OpenRouter request: time (UTC), cost in
 - **Tests count too**, as `test usage`, so that the page shows everything the key has spent. The examples always record it, and the app does when it is started with `CHINESE_PRACTICE_CONTEXT=test`.
 - **Failing to save a record never loses the answer.** It is only logged.
 
-Before an update changes how the record is stored, it is copied to `spending-backups` beside it, as the vocabulary is. There is nothing about that in the settings, and no way to restore it there. The copy is an ordinary database file.
+Before an update changes how the record is stored, it is copied to `spending-backups` beside it, as the vocabulary is. There is nothing about that in the settings, and no way to restore it there. The copy is an ordinary database file. If it can't be made, the record isn't updated, and new costs are only logged until that is solved. Decided on 2026-12-29.
 
 The mock backend records nothing. `CHINESE_PRACTICE_SPENDING` names a different file to use, for trying out changes to the record itself.
 
