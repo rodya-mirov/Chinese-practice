@@ -158,7 +158,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
-- **The format has a version number**, in each file. The options made it 2, the review words that the story was asked for made it 3, and the practising of its words made it 4. Premises and summaries can be added when they are needed.
+- **The format has a version number**, in each file. The options made it 2, the review words that the story was asked for made it 3, and the practising of its words made it 4. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. Premises and summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 

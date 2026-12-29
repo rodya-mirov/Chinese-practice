@@ -278,4 +278,12 @@ mod tests {
         let read = |path| database::samples::table(path, "expenses");
         assert_eq!(read(&written), read(&sample));
     }
+
+    #[test]
+    fn every_context_is_in_the_sample() {
+        for context in Context::ALL {
+            let sampled = |expense: &Expense| expense.context == context.name();
+            assert!(sample_expenses().iter().any(sampled), "{context:?}");
+        }
+    }
 }

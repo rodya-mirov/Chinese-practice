@@ -18,7 +18,7 @@ use crate::{Dialect, Message, Model, Sender, Story, StoryOptions, StoryRequest, 
 ///
 /// 2 added the story options. Chats without them are in standard Mandarin.
 /// 3 added the words to practise.
-/// 4 added the practising of a chat.
+/// 4 added the practising of a chat. At first that was only `practised`, for less than an hour.
 ///
 /// Fields are never renamed or given another meaning or shape, because people have files with the
 /// old ones. See `saved/README.md` for how to change the format.
@@ -41,6 +41,10 @@ pub(crate) struct Chat {
     /// The one time that its words are practised. None until that starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub practice: Option<SavedPractice>,
+    /// What the first version of format 4 had instead: when the practising started, which marked
+    /// the chat as done. Only read, and turned into `practice` by [`Self::convert`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    practised: Option<DateTime<Utc>>,
     pub story: SavedStory,
     pub messages: Vec<SavedMessage>,
     #[serde(flatten)]
@@ -119,6 +123,7 @@ impl Chat {
             options: request.options.into(),
             words: request.words,
             practice: None,
+            practised: None,
             story: SavedStory {
                 id: Uuid::new_v4(),
                 at: Utc::now(),
@@ -129,6 +134,20 @@ impl Chat {
             },
             messages: Vec::new(),
             unknown: Unknown::new(),
+        }
+    }
+
+    /// Turns what older versions saved into what this one uses.
+    fn convert(&mut self) {
+        // If it was practised again since, that counts, and the old mark just stays in the file.
+        if self.practice.is_none()
+            && let Some(at) = self.practised.take()
+        {
+            self.practice = Some(SavedPractice {
+                started: at,
+                finished: Some(at),
+                ..SavedPractice::default()
+            });
         }
     }
 
@@ -269,7 +288,7 @@ impl History {
     }
 
     fn read(&self, path: &Path) -> io::Result<Chat> {
-        let chat: Chat = serde_json::from_str(&std::fs::read_to_string(path)?)?;
+        let mut chat: Chat = serde_json::from_str(&std::fs::read_to_string(path)?)?;
         // Saving it again would lose whatever the newer version added.
         if chat.format > FORMAT {
             return Err(io::Error::other(
@@ -280,6 +299,7 @@ impl History {
         if self.path(&chat) != path {
             return Err(io::Error::other("its name doesn’t match what is in it"));
         }
+        chat.convert();
         let unknown = chat.unknown_fields();
         if !unknown.is_empty() {
             let (path, names) = (path.display(), unknown.join(", "));

@@ -34,6 +34,7 @@ fn names_say_when_the_chat_started() {
 const FIRST: &str = include_str!("../../saved/chat/format-1.json");
 const SECOND: &str = include_str!("../../saved/chat/format-2.json");
 const THIRD: &str = include_str!("../../saved/chat/format-3.json");
+const FOURTH_AT_FIRST: &str = include_str!("../../saved/chat/format-4-first.json");
 const FINISHED: &str = include_str!("../../saved/chat/format-4-finished.json");
 const INTERRUPTED: &str = include_str!("../../saved/chat/format-4-interrupted.json");
 
@@ -94,6 +95,7 @@ fn reads_the_first_format() {
         options: options(Dialect::Standard, 0),
         words: Vec::new(),
         practice: None,
+        practised: None,
         story: sample_story(),
         messages: sample_messages(),
         unknown: Unknown::new(),
@@ -110,6 +112,7 @@ fn reads_the_second_format() {
         options: options(Dialect::Dongbei, 0),
         words: Vec::new(),
         practice: None,
+        practised: None,
         story: sample_story(),
         messages: Vec::new(),
         unknown: Unknown::new(),
@@ -126,11 +129,50 @@ fn reads_the_third_format() {
         options: options(Dialect::Standard, 5),
         words: vec!["猫".into()],
         practice: None,
+        practised: None,
         story: sample_story(),
         messages: Vec::new(),
         unknown: Unknown::new(),
     };
     assert_eq!(read(THIRD), expected);
+}
+
+/// It was only used for a short time, and said when a chat was practised but not with which words.
+#[test]
+fn reads_the_first_version_of_the_fourth_format() {
+    let load = |json: &str| {
+        let folder = tempfile::tempdir().unwrap();
+        let history = History::new(folder.path());
+        let path = history.path(&read(json));
+        files::save(&path, json).unwrap();
+        let chat = history.load(id(1)).unwrap().unwrap();
+        history.save(&chat).unwrap();
+        // The same after it was saved again.
+        assert_eq!(history.load(id(1)).unwrap().unwrap(), chat);
+        chat
+    };
+    let at = "2026-12-26T15:00:00Z".parse().unwrap();
+    let [(_, finished), _] = newest();
+    let expected = Chat {
+        practice: Some(SavedPractice {
+            started: at,
+            finished: Some(at),
+            ..SavedPractice::default()
+        }),
+        ..finished.clone()
+    };
+    let chat = load(FOURTH_AT_FIRST);
+    assert!(chat.practised());
+    assert_eq!(chat, expected);
+
+    // It looked unpractised for a while, so it can have been practised again.
+    let mut both: Value = serde_json::from_str(FINISHED).unwrap();
+    both["practised"] = "2026-12-26T15:00:00Z".into();
+    let chat = load(&both.to_string());
+    assert_eq!(
+        (chat.practice, chat.practised),
+        (finished.practice, Some(at))
+    );
 }
 
 /// The chats in the samples of the newest format.
@@ -147,6 +189,7 @@ fn newest() -> [(&'static str, Chat); 2] {
         options: options(Dialect::Standard, 0),
         words: Vec::new(),
         practice: Some(practice.clone()),
+        practised: None,
         story: sample_story(),
         messages: Vec::new(),
         unknown: Unknown::new(),
@@ -177,17 +220,17 @@ fn reads_and_writes_the_newest_format() {
     }
 }
 
-/// Such as one that was renamed by mistake.
+/// Such as those of a field that was renamed by mistake.
 #[test]
 fn keeps_fields_it_does_not_know() {
     let mut json: Value = serde_json::from_str(FINISHED).unwrap();
-    json["practised"] = "2026-12-26".into();
+    json["mood"] = "calm".into();
     for part in ["options", "practice", "story"] {
         json[part]["mood"] = part.into();
     }
     json["messages"][0]["mood"] = serde_json::json!({ "level": [1, 2] });
     let mut chat = read(&json.to_string());
-    let names = ["practised", "mood", "mood", "mood", "mood"];
+    let names = ["mood"; 5];
     assert_eq!(chat.unknown_fields(), names);
 
     let folder = tempfile::tempdir().unwrap();
@@ -201,4 +244,12 @@ fn keeps_fields_it_does_not_know() {
         "再见"
     );
     assert_eq!(saved, json);
+}
+
+#[test]
+fn every_dialect_is_in_a_sample() {
+    for dialect in Dialect::ALL {
+        let sampled = |(_, chat): &(&str, Chat)| chat.options.story.dialect == *dialect;
+        assert!(newest().iter().any(sampled), "{dialect:?}");
+    }
 }

@@ -676,3 +676,17 @@ fn writes_the_newest_format() {
         assert_eq!(read(&written), read(&sample));
     }
 }
+
+#[test]
+fn every_stored_name_is_in_the_sample() {
+    let (reviews, events) = (sample_reviews(), sample_events());
+    for &grade in Grade::ALL {
+        assert!(reviews.iter().any(|r| r.grade == Some(grade)), "{grade:?}");
+    }
+    for &kind in ReviewKind::ALL {
+        assert!(reviews.iter().any(|r| r.kind == kind), "{kind:?}");
+    }
+    for &kind in EventKind::ALL {
+        assert!(events.iter().any(|e| e.kind == kind), "{kind:?}");
+    }
+}
