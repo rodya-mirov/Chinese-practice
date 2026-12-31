@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { Origin } from "./api";
 import App from "./App.svelte";
-import { chat, fakeBackend, settle } from "./testing/backend";
+import { chat, fakeBackend, setNarrow, settle } from "./testing/backend";
 
 const origin: Origin = {
   at: "2026-12-31T12:00:00Z",
@@ -109,4 +109,18 @@ test("the menu closes without doing anything", async () => {
   await user.click(screen.getByRole("heading", { level: 1 }));
   expect(screen.queryByRole("menu")).toBeNull();
   expect(calls("open_chat")).toEqual([]);
+});
+
+test("in a narrow window, the focus goes to the page each time", async () => {
+  setNarrow(true);
+  fakeBackend(saved);
+  const user = await openApp();
+  // The second time, the chat has been read already.
+  for (let i = 0; i < 2; i++) {
+    await user.click(button("Show sidebar"));
+    await user.click(await rightClick("新的"));
+    await settle();
+    expect(document.activeElement).toBe(button("← Back to the story"));
+    await user.click(button("← Back to the story"));
+  }
 });

@@ -65,9 +65,10 @@
     node.querySelector("button")?.focus();
   }
 
-  function showOrigin(id: string) {
+  async function showOrigin(id: string) {
     menu = undefined;
-    uncover();
+    // First, because the page takes the focus when it opens.
+    await uncover();
     stories.showOrigin(id);
   }
 
