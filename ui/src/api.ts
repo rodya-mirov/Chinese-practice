@@ -110,8 +110,10 @@ export interface GivenIdeas {
 export const getIdeas = () => invoke<Ideas>("get_ideas");
 /** Replaces all of them. Gives them as they were saved. */
 export const saveIdeas = (ideas: Ideas) => invoke<Ideas>("save_ideas", { ideas });
-/** Adds those that came with the app and are missing. If they can't be read, starts over. */
-export const restoreIdeas = () => invoke<Ideas>("restore_ideas");
+/** Adds those that came with the app and are missing. */
+export const addOriginalIdeas = () => invoke<Ideas>("add_original_ideas");
+/** Puts a file that can't be read aside, and gives the ideas that came with the app. */
+export const startIdeasOver = () => invoke<Ideas>("start_ideas_over");
 /** What a model could be told to write about. The ideas that aren't given are drawn. */
 export const getIdeaExample = (given: GivenIdeas) =>
   invoke<string>("get_idea_example", { given });

@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import {
+    addOriginalIdeas,
     getIdeaExample,
     getIdeas,
-    restoreIdeas,
     saveIdeas,
+    startIdeasOver,
     type GivenIdeas,
     type Ideas,
   } from "./api";
@@ -19,16 +20,23 @@
     { list: "situations", part: "situation", name: "What happens", hint: "someone burns the bread" },
   ];
 
-  let ideas = $state.raw<Ideas>();
+  /** An idea in a list. It keeps its id when its text changes, so that it stays the same row. */
+  interface Row {
+    id: number;
+    text: string;
+  }
+  type Rows = Record<List, Row[]>;
+
+  let rows = $state.raw<Rows>();
+  let nextId = 0;
   let loadError = $state("");
   let error = $state("");
   let example = $state("");
-  /** What was done last, and the ideas before it if it can be undone. */
-  let done = $state.raw<{ message: string; before?: Ideas }>();
+  /** What was done last, and the rows before it if it can be undone. */
+  let done = $state.raw<{ message: string; before?: Rows }>();
   let added = $state<Record<List, string>>({ people: "", places: "", situations: "" });
   let addErrors = $state<Record<List, string>>({ people: "", places: "", situations: "" });
 
-  let root: HTMLElement;
   let undoButton = $state<HTMLElement>();
   let latestExample = 0;
 
@@ -47,9 +55,23 @@
     if (request === latestExample) example = text;
   }
 
+  const perList = <T,>(get: (list: List) => T) =>
+    Object.fromEntries(lists.map(({ list }) => [list, get(list)])) as Record<List, T>;
+
+  /** Rows for ideas from the backend. Those that are there already stay the same. */
+  const rowsFor = (ideas: Ideas, now?: Rows): Rows =>
+    perList((list) =>
+      ideas[list].map((text) => now?.[list].find((row) => row.text === text) ?? { id: nextId++, text }),
+    );
+
+  async function store(next: Rows) {
+    const saved = await saveIdeas(perList((list) => next[list].map(({ text }) => text)));
+    rows = perList((list) => next[list].map(({ id }, place) => ({ id, text: saved[list][place] })));
+  }
+
   async function load() {
     try {
-      ideas = await getIdeas();
+      rows = rowsFor(await getIdeas());
       loadError = "";
       await showExample();
     } catch (e) {
@@ -59,36 +81,32 @@
 
   const add = (list: List, part: keyof GivenIdeas) =>
     inTurn(async () => {
-      const idea = added[list];
-      addErrors[list] = "";
+      const text = added[list];
+      addErrors[list] = error = "";
       try {
-        ideas = await saveIdeas({ ...ideas!, [list]: [...ideas![list], idea] });
+        await store({ ...rows!, [list]: [...rows![list], { id: nextId++, text }] });
       } catch (e) {
         addErrors[list] = String(e);
         return;
       }
       added[list] = "";
       done = undefined;
-      showExample({ [part]: idea });
+      showExample({ [part]: text });
     });
 
-  const edit = (list: List, part: keyof GivenIdeas, old: string, idea: string, stay: boolean) =>
+  const edit = (list: List, part: keyof GivenIdeas, id: number, text: string) =>
     inTurn(async () => {
-      const place = ideas![list].indexOf(old);
-      if (place < 0) return;
-      const changed = ideas![list].map((other) => (other === old ? idea : other));
-      ideas = await saveIdeas({ ...ideas!, [list]: changed });
+      const row = rows![list].find((row) => row.id === id);
+      // Enter and then leaving the idea both save it, and it can be deleted by then.
+      if (!row || row.text === text) return;
+      error = "";
+      await store({ ...rows!, [list]: rows![list].map((row) => (row.id === id ? { id, text } : row)) });
       done = undefined;
-      showExample({ [part]: idea });
-      if (!stay) return;
-      // Its row was replaced by one for the new text.
-      await tick();
-      const rows = root.querySelectorAll<HTMLElement>(`[data-list=${list}] li textarea`);
-      rows[place]?.focus();
+      showExample({ [part]: text });
     });
 
-  /** Runs something that can be undone, or that can only fail for the page as a whole. */
-  const change = (action: () => Promise<{ message: string; before?: Ideas }>) =>
+  /** Runs something that can only fail for the page as a whole. */
+  const change = (action: () => Promise<typeof done>) =>
     inTurn(async () => {
       error = "";
       try {
@@ -103,30 +121,38 @@
       if (document.activeElement === document.body) undoButton?.focus();
     });
 
-  const remove = (list: List, idea: string) =>
+  const remove = (list: List, id: number) =>
     change(async () => {
-      const before = ideas!;
-      ideas = await saveIdeas({ ...before, [list]: before[list].filter((other) => other !== idea) });
-      return { message: `Deleted “${idea}”.`, before };
+      const before = rows!;
+      const row = before[list].find((row) => row.id === id);
+      if (!row) return done;
+      await store({ ...before, [list]: before[list].filter((row) => row.id !== id) });
+      return { message: `Deleted “${row.text}”.`, before };
     });
 
-  const undo = (before: Ideas) =>
+  const undo = (before: Rows) =>
     change(async () => {
-      ideas = await saveIdeas(before);
+      // An edit was still being saved when this was clicked, and would be lost.
+      if (done?.before !== before) return done;
+      await store(before);
       return { message: "Undone." };
     });
 
-  const count = (ideas: Ideas) => lists.reduce((sum, { list }) => sum + ideas[list].length, 0);
-
-  const restore = () =>
+  const addOriginals = () =>
     change(async () => {
-      const before = ideas;
-      ideas = await restoreIdeas();
-      loadError = "";
-      if (!before) return { message: "These are the originals." };
-      const more = count(ideas) - count(before);
+      const before = rows!;
+      rows = rowsFor(await addOriginalIdeas(), before);
+      const count = (rows: Rows) => lists.reduce((sum, { list }) => sum + rows[list].length, 0);
+      const more = count(rows) - count(before);
       if (more === 0) return { message: "None of the originals were missing." };
       return { message: `Added ${more} ${more === 1 ? "idea" : "ideas"} back.`, before };
+    });
+
+  const startOver = () =>
+    change(async () => {
+      rows = rowsFor(await startIdeasOver());
+      loadError = "";
+      return undefined;
     });
 
   onMount(() => {
@@ -134,7 +160,7 @@
   });
 </script>
 
-<main bind:this={root}>
+<main>
   <header>
     <button onclick={onback}>← Back</button>
     <p class="done" role="status">{done?.message ?? ""}</p>
@@ -160,9 +186,9 @@
           <p>Until this is solved, stories use the ideas that came with the app.</p>
         </div>
         <button onclick={load}>Try again</button>
-        <button onclick={restore}>Start over with the originals</button>
+        <button onclick={startOver}>Start over with the originals</button>
         <p class="muted">Starting over keeps the old file under another name.</p>
-      {:else if ideas}
+      {:else if rows}
         <section class="example" aria-label="Example">
           <p>{example}</p>
           <button onclick={() => showExample()}>Another example</button>
@@ -170,14 +196,14 @@
 
         <div class="lists">
           {#each lists as { list, part, name, hint } (list)}
-            <section aria-label={name} data-list={list}>
+            <section aria-label={name}>
               <h2>{name}</h2>
               <ul>
-                {#each ideas[list] as idea (idea)}
+                {#each rows[list] as { id, text } (id)}
                   <IdeaRow
-                    {idea}
-                    onsave={(text, stay) => edit(list, part, idea, text, stay)}
-                    ondelete={() => remove(list, idea)}
+                    idea={text}
+                    onsave={(text) => edit(list, part, id, text)}
+                    ondelete={() => remove(list, id)}
                   />
                 {/each}
               </ul>
@@ -203,7 +229,7 @@
           {/each}
         </div>
 
-        <button onclick={restore}>Add back the originals</button>
+        <button onclick={addOriginals}>Add back the originals</button>
       {/if}
     </div>
   </div>

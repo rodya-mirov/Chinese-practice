@@ -115,8 +115,14 @@ fn save_ideas(saved: State<'_, SavedIdeas>, ideas: Ideas) -> Result<Ideas, Strin
 
 /// Adds the ideas that came with the app and are missing.
 #[tauri::command]
-fn restore_ideas(saved: State<'_, SavedIdeas>) -> Result<Ideas, String> {
-    saved.restore_originals().map_err(|e| e.to_string())
+fn add_original_ideas(saved: State<'_, SavedIdeas>) -> Result<Ideas, String> {
+    saved.add_originals().map_err(|e| e.to_string())
+}
+
+/// Puts a file of ideas that can't be read aside.
+#[tauri::command]
+fn start_ideas_over(saved: State<'_, SavedIdeas>) -> Result<Ideas, String> {
+    saved.start_over().map_err(|e| e.to_string())
 }
 
 /// What the model could be told to write about, with the ideas that are given.
@@ -634,7 +640,8 @@ pub fn run() {
             save_story_options,
             get_ideas,
             save_ideas,
-            restore_ideas,
+            add_original_ideas,
+            start_ideas_over,
             get_idea_example,
             list_chats,
             open_chat,

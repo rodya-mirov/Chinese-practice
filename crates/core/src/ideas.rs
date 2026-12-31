@@ -184,18 +184,21 @@ impl SavedIdeas {
         self.write(ideas)
     }
 
-    /// Adds the originals that are missing. A file that can't be read is put aside under another
-    /// name, and the ideas are the originals again.
-    pub fn restore_originals(&self) -> Result<Ideas, IdeasError> {
-        match self.load() {
-            Ok(ideas) => self.write(ideas.with_originals()),
-            Err(_) => {
-                let time = Utc::now().format("%Y-%m-%dT%H-%M-%S-%3fZ");
-                let aside = self.path.with_extension(format!("unreadable-{time}.json"));
-                std::fs::rename(&self.path, aside).map_err(IdeasError::Unsaved)?;
-                self.write(Ideas::original())
-            }
+    /// Adds the originals that are missing.
+    pub fn add_originals(&self) -> Result<Ideas, IdeasError> {
+        self.write(self.load()?.with_originals())
+    }
+
+    /// Puts a file that can't be read aside under another name, so that the ideas are the originals
+    /// again. If it can be read after all, nothing changes.
+    pub fn start_over(&self) -> Result<Ideas, IdeasError> {
+        if let Ok(ideas) = self.load() {
+            return Ok(ideas);
         }
+        let time = Utc::now().format("%Y-%m-%dT%H-%M-%S-%3fZ");
+        let aside = self.path.with_extension(format!("unreadable-{time}.json"));
+        std::fs::rename(&self.path, aside).map_err(IdeasError::Unsaved)?;
+        self.write(Ideas::original())
     }
 
     fn write(&self, ideas: Ideas) -> Result<Ideas, IdeasError> {
@@ -307,14 +310,16 @@ mod tests {
     fn missing_originals_are_added_back_once() {
         let (_folder, saved) = saved();
         saved.save(few()).unwrap();
-        let all = saved.restore_originals().unwrap();
+        let all = saved.add_originals().unwrap();
         assert_eq!(all.people[..2], few().people);
         assert_eq!(all.people.len(), Ideas::original().people.len() + 1);
         for idea in Ideas::original().situations {
             assert!(all.situations.contains(&idea));
         }
         assert_eq!(saved.load().unwrap(), all);
-        assert_eq!(saved.restore_originals().unwrap(), all);
+        assert_eq!(saved.add_originals().unwrap(), all);
+        // There is no reason to start over.
+        assert_eq!(saved.start_over().unwrap(), all);
     }
 
     #[test]
@@ -329,11 +334,13 @@ mod tests {
             files::save(&saved.path, json).unwrap();
             assert!(matches!(saved.load(), Err(IdeasError::Unreadable(_))));
             assert!(matches!(saved.save(few()), Err(IdeasError::Unreadable(_))));
+            let added = saved.add_originals();
+            assert!(matches!(added, Err(IdeasError::Unreadable(_))));
             assert_eq!(std::fs::read_to_string(&saved.path).unwrap(), json);
             assert_eq!(saved.load_or_original(), Ideas::original());
 
             // Starting over keeps it under another name.
-            assert_eq!(saved.restore_originals().unwrap(), Ideas::original());
+            assert_eq!(saved.start_over().unwrap(), Ideas::original());
             assert_eq!(saved.load().unwrap(), Ideas::original());
             let files = std::fs::read_dir(saved.path.parent().unwrap()).unwrap();
             let texts = files.map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap());

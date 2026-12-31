@@ -1,31 +1,33 @@
 <script lang="ts">
+  import { tick } from "svelte";
+
   interface Props {
     idea: string;
-    /** Rejects with the reason if it can't be saved. `stay` keeps the focus on the idea. */
-    onsave: (text: string, stay: boolean) => Promise<void>;
+    /** Rejects with the reason if it can't be saved. */
+    onsave: (text: string) => Promise<void>;
     ondelete: () => void;
   }
 
   let { idea, onsave, ondelete }: Props = $props();
 
-  // Each idea has a row of its own, so it never changes under what is being typed.
+  // What is typed stays until it is saved or taken back.
   // svelte-ignore state_referenced_locally
   let draft = $state(idea);
   let error = $state("");
-  let saving = false;
 
-  async function save(stay: boolean) {
-    if (saving) return;
-    if (draft.trim() === idea) return revert();
-    saving = true;
+  async function save() {
+    const text = draft;
+    if (text.trim() === idea) return revert();
     error = "";
     try {
-      await onsave(draft, stay);
+      await onsave(text);
     } catch (e) {
       error = String(e);
-    } finally {
-      saving = false;
+      return;
     }
+    await tick();
+    // As it was saved, unless more was typed meanwhile.
+    if (draft === text) draft = idea;
   }
 
   function revert() {
@@ -38,7 +40,7 @@
     if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      save(true);
+      save();
     }
     if (event.key === "Escape") revert();
   }
@@ -53,7 +55,7 @@
         aria-invalid={error ? "true" : undefined}
         bind:value={draft}
         {onkeydown}
-        onblur={() => save(false)}></textarea>
+        onblur={save}></textarea>
     </div>
     <button aria-label="Delete “{idea}”" title="Delete" onclick={ondelete}>×</button>
   </div>

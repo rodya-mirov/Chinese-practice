@@ -24,7 +24,8 @@ function ideasBackend(first: Ideas = few) {
       }
       return (saved = ideas);
     },
-    restore_ideas: () => (saved = { ...saved, people: [...saved.people, "a waiter"] }),
+    add_original_ideas: () => (saved = { ...saved, people: [...saved.people, "a waiter"] }),
+    start_ideas_over: () => (saved = { ...saved, people: ["a waiter"] }),
     get_idea_example: ({ given }: { given: GivenIdeas }) => `About ${JSON.stringify(given)}`,
   };
 }
@@ -152,6 +153,62 @@ test("undo is gone after another change, which it would take back too", async ()
   expect(shown("Who")).toEqual(["a cat", "a dog"]);
 });
 
+/** Saves only when the test says so, like a slow disk. */
+function slowBackend() {
+  const backend = ideasBackend();
+  const waiting: (() => void)[] = [];
+  fakeBackend({
+    ...backend,
+    save_ideas: async (args) => {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      return backend.save_ideas(args);
+    },
+  });
+  return async () => {
+    for (let i = 0; i < 5; i++) {
+      waiting.splice(0).forEach((resolve) => resolve());
+      await settle();
+    }
+  };
+}
+
+test("an idea with an unsaved edit can be deleted", async () => {
+  const finish = slowBackend();
+  const user = await openIdeas();
+  await user.type(field("Edit “a doctor”"), " x");
+  await user.click(button("Delete “a doctor”"));
+  await finish();
+  expect(shown("Who")).toEqual(["a cat"]);
+  screen.getByText("Deleted “a doctor x”.");
+
+  await user.click(button("Undo"));
+  await finish();
+  expect(shown("Who")).toEqual(["a doctor x", "a cat"]);
+});
+
+test("a row stays in place when its edit is saved, so that a click on it isn't lost", async () => {
+  fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  const remove = button("Delete “a doctor”");
+  await user.type(field("Edit “a doctor”"), " x");
+  await user.tab();
+  await settle();
+  expect(remove.isConnected).toBe(true);
+  expect(document.activeElement).toBe(remove);
+});
+
+test("undo doesn't take back an edit that is still being saved", async () => {
+  const finish = slowBackend();
+  const user = await openIdeas();
+  await user.click(button("Delete “a cat”"));
+  await finish();
+  await user.type(field("Edit “a doctor”"), " x");
+  await user.click(button("Undo"));
+  await finish();
+  expect(shown("Who")).toEqual(["a doctor x"]);
+  expect(screen.queryByText("Undone.")).toBeNull();
+});
+
 test("the last idea of a list stays", async () => {
   fakeBackend(ideasBackend());
   const user = await openIdeas();
@@ -159,6 +216,11 @@ test("the last idea of a list stays", async () => {
   await settle();
   expect(screen.getByRole("alert").textContent).toContain("at least one idea");
   expect(shown("Where")).toEqual(few.places);
+
+  // The reason goes away once it no longer holds.
+  await user.type(field("New idea for “Where”"), "on the moon{Enter}");
+  await settle();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("the originals can be added back", async () => {
@@ -184,7 +246,7 @@ test("ideas that can't be read are only replaced when asked", async () => {
   const user = await openIdeas();
   expect(screen.getByRole("alert").textContent).toContain("it is damaged");
   expect(screen.queryByRole("list")).toBeNull();
-  expect(calls("restore_ideas")).toEqual([]);
+  expect(calls("start_ideas_over")).toEqual([]);
 
   await user.click(button("Start over with the originals"));
   await settle();
