@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::{
     Dialect, GrammarLevel, Message, Model, Sender, Story, StoryOptions, StoryRequest, WordLevel,
     files,
+    prompts::{self, Premise},
 };
 
 /// The version of the file format that this app writes, and the newest it can read.
@@ -23,10 +24,11 @@ use crate::{
 /// 3 added the words to practise.
 /// 4 added the practising of a chat. At first that was only `practised`, for less than an hour.
 /// 5 added the levels of the story's words and grammar to its options.
+/// 6 added the premise of the story, and the prompt that asked for it.
 ///
 /// Fields are never renamed or given another meaning or shape, because people have files with the
 /// old ones. See `saved/README.md` for how to change the format.
-const FORMAT: u32 = 5;
+const FORMAT: u32 = 6;
 
 /// Fields that this version doesn't know. They are kept when the file is saved again.
 pub type Unknown = Map<String, Value>;
@@ -42,6 +44,12 @@ pub(crate) struct Chat {
     /// The words to practise that the story was asked to use.
     #[serde(default)]
     pub words: Vec<String>,
+    /// What the story was asked to be about. None in chats from before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub premise: Option<SavedPremise>,
+    /// How the story was asked for. None in chats from before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<SavedPrompt>,
     /// The one time that its words are practised. None until that starts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub practice: Option<SavedPractice>,
@@ -81,6 +89,64 @@ fn first_options() -> ChatOptions {
         grammar: GrammarLevel::Beginner,
     };
     options.into()
+}
+
+/// What was drawn at random for a story to be about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SavedPremise {
+    pub person: String,
+    pub place: String,
+    pub situation: String,
+    #[serde(flatten)]
+    unknown: Unknown,
+}
+
+impl From<Premise> for SavedPremise {
+    fn from(premise: Premise) -> Self {
+        Self {
+            person: premise.person,
+            place: premise.place,
+            situation: premise.situation,
+            unknown: Unknown::new(),
+        }
+    }
+}
+
+/// Everything the model was told when it was asked for a story, word for word. It is only kept to
+/// look at. Replies are asked for with the prompts of the day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SavedPrompt {
+    pub messages: Vec<SavedPromptMessage>,
+    /// What the answer's title and text should hold.
+    pub title_description: String,
+    pub text_description: String,
+    #[serde(flatten)]
+    unknown: Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SavedPromptMessage {
+    pub role: String,
+    pub content: String,
+    #[serde(flatten)]
+    unknown: Unknown,
+}
+
+impl SavedPrompt {
+    pub fn new(request: &StoryRequest) -> Self {
+        let messages = prompts::for_story(request).into_iter();
+        let messages = messages.map(|message| SavedPromptMessage {
+            role: message.role.into(),
+            content: message.content,
+            unknown: Unknown::new(),
+        });
+        Self {
+            messages: messages.collect(),
+            title_description: prompts::title_description(),
+            text_description: prompts::text_description(),
+            unknown: Unknown::new(),
+        }
+    }
 }
 
 /// The practising of a chat, which can be interrupted.
@@ -123,11 +189,14 @@ pub(crate) struct SavedMessage {
 
 impl Chat {
     pub fn new(story: Story, request: StoryRequest, model: Model) -> Self {
+        let prompt = SavedPrompt::new(&request);
         Self {
             format: FORMAT,
             id: Uuid::new_v4(),
             options: request.options.into(),
             words: request.words,
+            premise: Some(request.premise.into()),
+            prompt: Some(prompt),
             practice: None,
             practised: None,
             story: SavedStory {
@@ -196,10 +265,17 @@ impl Chat {
 
     /// The names of the fields that this version doesn't know.
     fn unknown_fields(&self) -> Vec<&str> {
+        let premise = self.premise.iter().map(|premise| &premise.unknown);
+        let prompt = self.prompt.iter().flat_map(|prompt| {
+            let messages = prompt.messages.iter().map(|message| &message.unknown);
+            std::iter::once(&prompt.unknown).chain(messages)
+        });
         let practice = self.practice.iter().map(|practice| &practice.unknown);
         let messages = self.messages.iter().map(|message| &message.unknown);
         [&self.unknown, &self.options.unknown, &self.story.unknown]
             .into_iter()
+            .chain(premise)
+            .chain(prompt)
             .chain(practice)
             .chain(messages)
             .flat_map(|unknown| unknown.keys().map(String::as_str))

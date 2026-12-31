@@ -2,6 +2,7 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 use super::*;
+use crate::history::SavedPrompt;
 use crate::{MemoryKeyStore, Sender};
 
 fn standard() -> StoryOptions {
@@ -97,6 +98,12 @@ async fn story_asks_for_and_reads_structured_output() {
     assert_eq!(format["title"]["description"], prompts::title_description());
     assert_eq!(format["text"]["description"], prompts::text_description());
     assert_eq!(body["messages"], json!(prompts::for_story(&request)));
+
+    // What is kept with the chat is what was sent.
+    let kept = json!(SavedPrompt::new(&request));
+    assert_eq!(kept["messages"], body["messages"]);
+    assert_eq!(kept["title_description"], format["title"]["description"]);
+    assert_eq!(kept["text_description"], format["text"]["description"]);
 }
 
 #[tokio::test]

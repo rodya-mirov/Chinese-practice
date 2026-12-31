@@ -115,6 +115,8 @@ export class Stories {
   openError = $state("");
   /** The id of the chat whose words are being practised in place of its text. */
   practising = $state<string>();
+  /** The id of the chat that shows how its story was made in place of its text. */
+  origin = $state<string>();
   /** Whether a story is being written. There is only ever one at a time. */
   writing = $state(false);
   storyError = $state("");
@@ -155,6 +157,7 @@ export class Stories {
   async open(id: string) {
     this.showing = id;
     this.practising = undefined;
+    this.origin = undefined;
     this.openError = "";
     if (this.#chats.has(id)) return;
     try {
@@ -164,6 +167,12 @@ export class Stories {
     } catch (error) {
       if (this.showing === id) this.openError = String(error);
     }
+  }
+
+  /** Opens a chat at how its story was made. */
+  showOrigin(id: string) {
+    this.open(id);
+    this.origin = id;
   }
 
   /** Settles the cards of a chat, or finds those that are left. */

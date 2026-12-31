@@ -9,6 +9,7 @@
     warning: "M12 4 3 19h18zM12 10v4M12 16.5v.5",
     check: "m5 12.5 4.5 4.5L19 7.5",
     down: "m7 10 5 5 5-5",
+    info: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 11v5.5M12 7.5v.5",
   };
   export type IconName = keyof typeof icons;
 </script>

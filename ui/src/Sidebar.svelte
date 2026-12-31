@@ -49,6 +49,28 @@
     else stories.open(id);
   }
 
+  /** The menu of a chat in the list, where it was right-clicked. */
+  let menu = $state.raw<{ id: string; x: number; y: number; from: HTMLElement }>();
+
+  function openMenu(event: MouseEvent & { currentTarget: HTMLElement }, id: string) {
+    event.preventDefault();
+    menu = { id, x: event.clientX, y: event.clientY, from: event.currentTarget };
+  }
+
+  /** Moves the menu back inside the window, and the focus into the menu. */
+  function place(node: HTMLElement) {
+    const { width, height } = node.getBoundingClientRect();
+    node.style.left = `${Math.max(0, Math.min(menu!.x, innerWidth - width))}px`;
+    node.style.top = `${Math.max(0, Math.min(menu!.y, innerHeight - height))}px`;
+    node.querySelector("button")?.focus();
+  }
+
+  function showOrigin(id: string) {
+    menu = undefined;
+    uncover();
+    stories.showOrigin(id);
+  }
+
   function toggleDay(date: string) {
     if (!stories.collapsed.delete(date)) stories.collapsed.add(date);
   }
@@ -72,8 +94,18 @@
 
 <svelte:window
   onfocus={() => (today = new Date())}
+  onblur={() => (menu = undefined)}
+  onresize={() => (menu = undefined)}
+  onpointerdown={(event) => {
+    if (!(event.target as Element).closest("[role=menu]")) menu = undefined;
+  }}
   onkeydown={(event) => {
-    if (event.key === "Escape" && covering) toggle();
+    if (event.key === "Tab") menu = undefined;
+    if (event.key !== "Escape") return;
+    if (menu) {
+      menu.from.focus();
+      menu = undefined;
+    } else if (covering) toggle();
   }}
 />
 
@@ -120,7 +152,7 @@
           onclick={toggle}><Icon name="sidebar" /></button>
       </div>
 
-      <div class="list">
+      <div class="list" onscroll={() => (menu = undefined)}>
         {#if stories.writing || stories.storyError}
           <button
             class="row status"
@@ -153,7 +185,8 @@
                       class={["row", "chat", { practised }]}
                       {title}
                       aria-current={stories.showing === id ? "true" : undefined}
-                      onclick={() => show(id)}>
+                      onclick={() => show(id)}
+                      oncontextmenu={(event) => openMenu(event, id)}>
                       <span class="title" lang="zh-Hans">{title}</span>
                       {#if practised}
                         <span class="done"><Icon name="check" /><span class="hidden">practised</span></span>
@@ -173,6 +206,14 @@
         <button class="row" onclick={() => quit()}><Icon name="quit" />Quit</button>
       </div>
     </nav>
+  {/if}
+
+  {#if menu}
+    {#key menu}
+      <div class="menu" role="menu" {@attach place}>
+        <button class="row" role="menuitem" onclick={() => menu && showOrigin(menu.id)}>How this was made</button>
+      </div>
+    {/key}
   {/if}
 </div>
 
@@ -217,6 +258,16 @@
     inset: 0;
     z-index: 1;
     background: rgb(0 0 0 / 0.25);
+  }
+
+  .menu {
+    position: fixed;
+    z-index: 3;
+    padding: 0.25rem;
+    border: 1px solid var(--control-line);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 0.2);
   }
 
   .top {

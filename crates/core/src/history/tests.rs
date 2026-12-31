@@ -37,11 +37,16 @@ const THIRD: &str = include_str!("../../saved/chat/format-3.json");
 const FOURTH_AT_FIRST: &str = include_str!("../../saved/chat/format-4-first.json");
 const FOURTH_FINISHED: &str = include_str!("../../saved/chat/format-4-finished.json");
 const FOURTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-4-interrupted.json");
-const FINISHED: &str = include_str!("../../saved/chat/format-5-finished.json");
-const INTERRUPTED: &str = include_str!("../../saved/chat/format-5-interrupted.json");
-const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-5-extremely-basic.json");
-const HSK_2: &str = include_str!("../../saved/chat/format-5-hsk-2.json");
-const UNRESTRICTED: &str = include_str!("../../saved/chat/format-5-unrestricted.json");
+const FIFTH_FINISHED: &str = include_str!("../../saved/chat/format-5-finished.json");
+const FIFTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-5-interrupted.json");
+const FIFTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-5-extremely-basic.json");
+const FIFTH_HSK_2: &str = include_str!("../../saved/chat/format-5-hsk-2.json");
+const FIFTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-5-unrestricted.json");
+const FINISHED: &str = include_str!("../../saved/chat/format-6-finished.json");
+const INTERRUPTED: &str = include_str!("../../saved/chat/format-6-interrupted.json");
+const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-6-extremely-basic.json");
+const HSK_2: &str = include_str!("../../saved/chat/format-6-hsk-2.json");
+const UNRESTRICTED: &str = include_str!("../../saved/chat/format-6-unrestricted.json");
 
 fn read(json: &str) -> Chat {
     serde_json::from_str(json).unwrap()
@@ -134,6 +139,8 @@ fn reads_the_first_format() {
         id: id(1),
         options: options(Dialect::Standard, 0),
         words: Vec::new(),
+        premise: None,
+        prompt: None,
         practice: None,
         practised: None,
         story: sample_story(),
@@ -151,6 +158,8 @@ fn reads_the_second_format() {
         id: id(1),
         options: options(Dialect::Dongbei, 0),
         words: Vec::new(),
+        premise: None,
+        prompt: None,
         practice: None,
         practised: None,
         story: sample_story(),
@@ -168,6 +177,8 @@ fn reads_the_third_format() {
         id: id(1),
         options: options(Dialect::Standard, 5),
         words: vec!["猫".into()],
+        premise: None,
+        prompt: None,
         practice: None,
         practised: None,
         story: sample_story(),
@@ -185,6 +196,8 @@ fn reads_the_fourth_format() {
         id: id(1),
         options: options(Dialect::Standard, 0),
         words: Vec::new(),
+        premise: None,
+        prompt: None,
         practice: Some(practice()),
         practised: None,
         story: sample_story(),
@@ -200,6 +213,56 @@ fn reads_the_fourth_format() {
         ..interrupted
     };
     assert_eq!(read(FOURTH_FINISHED), finished);
+}
+
+/// It has the levels, but not what the story was made from.
+#[test]
+fn reads_the_fifth_format() {
+    let samples = [
+        FIFTH_FINISHED,
+        FIFTH_INTERRUPTED,
+        FIFTH_EXTREMELY_BASIC,
+        FIFTH_HSK_2,
+        FIFTH_UNRESTRICTED,
+    ];
+    for (sample, (_, chat)) in samples.into_iter().zip(newest()) {
+        let expected = Chat {
+            format: 5,
+            premise: None,
+            prompt: None,
+            ..chat
+        };
+        assert_eq!(read(sample), expected);
+    }
+}
+
+fn premise() -> SavedPremise {
+    SavedPremise {
+        person: "a taxi driver".into(),
+        place: "at a hospital".into(),
+        situation: "someone finds a note".into(),
+        unknown: Unknown::new(),
+    }
+}
+
+fn prompt() -> SavedPrompt {
+    let message = |role: &str, content: &str| SavedPromptMessage {
+        role: role.into(),
+        content: content.into(),
+        unknown: Unknown::new(),
+    };
+    SavedPrompt {
+        messages: vec![
+            message("system", "You talk about stories."),
+            message(
+                "user",
+                "Please write a story.\n\nThis time, write about a taxi driver.",
+            ),
+        ],
+        title_description: "A short title".into(),
+        text_description: "The story".into(),
+        unknown: Unknown::new(),
+    }
 }
 
 /// It was only used for a short time, and said when a chat was practised but not with which words.
@@ -272,6 +335,11 @@ fn an_older_chat_is_saved_in_the_newest_format() {
         FOURTH_AT_FIRST,
         FOURTH_FINISHED,
         FOURTH_INTERRUPTED,
+        FIFTH_FINISHED,
+        FIFTH_INTERRUPTED,
+        FIFTH_EXTREMELY_BASIC,
+        FIFTH_HSK_2,
+        FIFTH_UNRESTRICTED,
     ] {
         let (chat, saved) = load_and_save(sample);
         assert_eq!(chat.format, FORMAT);
@@ -304,10 +372,12 @@ fn reads_newer_fields_under_an_older_number() {
 /// The chats in the samples of the newest format.
 fn newest() -> [(&'static str, Chat); 5] {
     let plain = |vocabulary, grammar| Chat {
-        format: 5,
+        format: 6,
         id: id(1),
         options: with_levels(Dialect::Standard, 0, vocabulary, grammar),
         words: Vec::new(),
+        premise: None,
+        prompt: None,
         practice: None,
         practised: None,
         story: sample_story(),
@@ -322,6 +392,8 @@ fn newest() -> [(&'static str, Chat); 5] {
             GrammarLevel::Unrestricted,
         ),
         words: vec!["猫".into(), "狗".into()],
+        premise: Some(premise()),
+        prompt: Some(prompt()),
         practice: Some(finished_practice()),
         messages: sample_messages(),
         ..plain(WordLevel::Hsk3, GrammarLevel::Unrestricted)
@@ -363,12 +435,13 @@ fn reads_and_writes_the_newest_format() {
 fn keeps_fields_it_does_not_know() {
     let mut json: Value = serde_json::from_str(FINISHED).unwrap();
     json["mood"] = "calm".into();
-    for part in ["options", "practice", "story"] {
+    for part in ["options", "premise", "prompt", "practice", "story"] {
         json[part]["mood"] = part.into();
     }
+    json["prompt"]["messages"][1]["mood"] = "polite".into();
     json["messages"][0]["mood"] = serde_json::json!({ "level": [1, 2] });
     let mut chat = read(&json.to_string());
-    let names = ["mood"; 5];
+    let names = ["mood"; 8];
     assert_eq!(chat.unknown_fields(), names);
 
     let folder = tempfile::tempdir().unwrap();
