@@ -9,11 +9,12 @@
 
   interface Props {
     stories: Stories;
+    onideas: () => void;
     onwords: () => void;
     onsettings: () => void;
   }
 
-  let { stories, onwords, onsettings }: Props = $props();
+  let { stories, onideas, onwords, onsettings }: Props = $props();
 
   // Too narrow for the sidebar to fit beside the text, so it opens over it.
   const narrow = new MediaQuery("max-width: 48rem");
@@ -45,7 +46,7 @@
         {/if}
       {/key}
     {:else if stories.showing === "new"}
-      <NewStory {stories} />
+      <NewStory {stories} {onideas} />
     {:else}
       <main>
         {#if stories.openError}

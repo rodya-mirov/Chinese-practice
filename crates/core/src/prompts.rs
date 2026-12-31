@@ -1,7 +1,8 @@
 //! Everything the model is told, in one place.
 //!
 //! The wording is in the text files in `prompts/`, which are built into the app. The end of a
-//! file is trimmed. In the lists, such as `people.txt`, each line is one choice.
+//! file is trimmed. In the lists, such as `people.txt`, each line is one choice. Those are only where
+//! the user's own lists start, which `ideas.rs` keeps.
 //!
 //! To see all of it put together: `cargo run -p chinese-practice-core --example prompts`
 //!
@@ -15,11 +16,6 @@ const SYSTEM: &str = include_str!("prompts/system.txt");
 const PREMISE: &str = include_str!("prompts/premise.txt");
 const TITLE_DESCRIPTION: &str = include_str!("prompts/story-title.txt");
 const TEXT_DESCRIPTION: &str = include_str!("prompts/story-text.txt");
-
-// All of these can be told in very simple words.
-const PEOPLE: &str = include_str!("prompts/people.txt");
-const PLACES: &str = include_str!("prompts/places.txt");
-const SITUATIONS: &str = include_str!("prompts/situations.txt");
 
 /// The parts of the prompts that depend on the options.
 struct Wording {
@@ -104,16 +100,6 @@ pub struct Premise {
     pub situation: String,
 }
 
-impl Premise {
-    pub fn random() -> Self {
-        Self {
-            person: pick(PEOPLE),
-            place: pick(PLACES),
-            situation: pick(SITUATIONS),
-        }
-    }
-}
-
 /// Asks for a new story.
 pub fn for_story(request: &StoryRequest) -> Vec<Message> {
     let mut messages = opening(&request.options);
@@ -124,19 +110,19 @@ pub fn for_story(request: &StoryRequest) -> Vec<Message> {
         text.push_str("\n\n");
         text.push_str(&fill(template, &[("words", &words)]));
     }
-    let Premise {
-        person,
-        place,
-        situation,
-    } = &request.premise;
-    let values = [
-        ("person", person.as_str()),
-        ("place", place.as_str()),
-        ("situation", situation.as_str()),
-    ];
     text.push_str("\n\n");
-    text.push_str(&fill(PREMISE, &values));
+    text.push_str(&premise(&request.premise));
     messages
+}
+
+/// Says what a story should be about, at the end of the request.
+pub fn premise(premise: &Premise) -> String {
+    let values = [
+        ("person", premise.person.as_str()),
+        ("place", premise.place.as_str()),
+        ("situation", premise.situation.as_str()),
+    ];
+    fill(PREMISE, &values)
 }
 
 /// Asks for the next reply. `history` starts with the story and ends with the user's newest
@@ -175,11 +161,6 @@ fn opening(options: &StoryOptions) -> Vec<Message> {
         Message::new("system", fill(SYSTEM, &[("chinese", chinese)])),
         Message::new("user", fill(wording.story_request, &levels)),
     ]
-}
-
-fn pick(list: &str) -> String {
-    let options: Vec<_> = list.lines().collect();
-    options[fastrand::usize(..options.len())].into()
 }
 
 /// Replaces each `{{name}}` in a template with its value.

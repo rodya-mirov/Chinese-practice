@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use chinese_practice_core::{
     ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, EDITIONS,
-    Edition, Explanation, Grade, GrammarLevel, Group, History, KeyStore, LanguageData, ListPreview,
-    MockProvider, Model, OpenChat, OpenRouterProvider, Origin, OtherWord, Outlook, Part, Period,
-    Practice, Provider, ReviewOrder, SavedOptions, SavedPractice, ScheduledWord, Session,
-    SpendingLog, Split, StoryOptions, StoryRequest, Study, Summary, UpForReview, Vocabulary,
-    WordLevel, WordList, credits, made_up_expenses, summarize,
+    Edition, Explanation, Given, Grade, GrammarLevel, Group, History, Ideas, KeyStore,
+    LanguageData, ListPreview, MockProvider, Model, OpenChat, OpenRouterProvider, Origin,
+    OtherWord, Outlook, Part, Period, Practice, Provider, ReviewOrder, SavedIdeas, SavedOptions,
+    SavedPractice, ScheduledWord, Session, SpendingLog, Split, StoryOptions, StoryRequest, Study,
+    Summary, UpForReview, Vocabulary, WordLevel, WordList, credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -23,6 +23,7 @@ async fn get_story(
     app: AppHandle,
     session: State<'_, Session>,
     vocabulary: State<'_, Arc<Vocabulary>>,
+    ideas: State<'_, SavedIdeas>,
     options: StoryOptions,
 ) -> Result<OpenChat, String> {
     let vocabulary = vocabulary.inner().clone();
@@ -30,7 +31,7 @@ async fn get_story(
     let words =
         tauri::async_runtime::spawn_blocking(move || vocabulary.for_story(count, &Local::now()));
     let words = words.await.unwrap_or_default();
-    let request = StoryRequest::new(options, words.clone());
+    let request = StoryRequest::new(options, words.clone(), &ideas.load_or_original());
     let chat = session
         .get_story(request)
         .await
@@ -97,6 +98,31 @@ fn get_story_options(saved: State<'_, SavedOptions>) -> StoryChoices {
 #[tauri::command]
 fn save_story_options(saved: State<'_, SavedOptions>, options: StoryOptions) -> Result<(), String> {
     saved.save(&options).map_err(|e| e.to_string())
+}
+
+// These aren't async either, for the same reason.
+
+#[tauri::command]
+fn get_ideas(saved: State<'_, SavedIdeas>) -> Result<Ideas, String> {
+    saved.load().map_err(|e| e.to_string())
+}
+
+/// Replaces all of them. Returns them as they were saved.
+#[tauri::command]
+fn save_ideas(saved: State<'_, SavedIdeas>, ideas: Ideas) -> Result<Ideas, String> {
+    saved.save(ideas).map_err(|e| e.to_string())
+}
+
+/// Adds the ideas that came with the app and are missing.
+#[tauri::command]
+fn restore_ideas(saved: State<'_, SavedIdeas>) -> Result<Ideas, String> {
+    saved.restore_originals().map_err(|e| e.to_string())
+}
+
+/// What the model could be told to write about, with the ideas that are given.
+#[tauri::command]
+fn get_idea_example(saved: State<'_, SavedIdeas>, given: Given) -> String {
+    saved.load_or_original().example(given)
 }
 
 #[tauri::command(async)]
@@ -527,6 +553,7 @@ fn backend(keys: Keys, spending: Arc<SpendingLog>) -> (Box<dyn Provider>, Spendi
 struct FileNames {
     history: &'static str,
     options: &'static str,
+    ideas: &'static str,
     vocabulary: &'static str,
 }
 
@@ -536,11 +563,13 @@ fn file_names(spending: &Spending) -> FileNames {
         (Spending::Recorded(_), Context::ActualUsage) => FileNames {
             history: "history",
             options: "story-options.json",
+            ideas: "story-ideas.json",
             vocabulary: "vocabulary.sqlite",
         },
         _ => FileNames {
             history: "history-test",
             options: "story-options-test.json",
+            ideas: "story-ideas-test.json",
             vocabulary: "vocabulary-test.sqlite",
         },
     }
@@ -573,6 +602,7 @@ pub fn run() {
             let (provider, spending) = backend(keys.clone(), spending);
             let names = file_names(&spending);
             app.manage(SavedOptions::new(folder.join(names.options)));
+            app.manage(SavedIdeas::new(folder.join(names.ideas)));
             let history = path_from_env("CHINESE_PRACTICE_HISTORY")
                 .unwrap_or_else(|| folder.join(names.history));
             app.manage(Session::new(provider, History::new(history)));
@@ -602,6 +632,10 @@ pub fn run() {
             get_story,
             get_story_options,
             save_story_options,
+            get_ideas,
+            save_ideas,
+            restore_ideas,
+            get_idea_example,
             list_chats,
             open_chat,
             get_origin,

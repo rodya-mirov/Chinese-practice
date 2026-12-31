@@ -93,6 +93,29 @@ export const getStoryOptions = () => invoke<StoryChoices>("get_story_options");
 /** Remembers them, also after the app is quit. */
 export const saveStoryOptions = (options: StoryOptions) =>
   invoke("save_story_options", { options });
+
+/** What stories can be about. Each one draws an idea from each list. */
+export interface Ideas {
+  people: string[];
+  places: string[];
+  situations: string[];
+}
+
+export interface GivenIdeas {
+  person?: string;
+  place?: string;
+  situation?: string;
+}
+
+export const getIdeas = () => invoke<Ideas>("get_ideas");
+/** Replaces all of them. Gives them as they were saved. */
+export const saveIdeas = (ideas: Ideas) => invoke<Ideas>("save_ideas", { ideas });
+/** Adds those that came with the app and are missing. If they can't be read, starts over. */
+export const restoreIdeas = () => invoke<Ideas>("restore_ideas");
+/** What a model could be told to write about. The ideas that aren't given are drawn. */
+export const getIdeaExample = (given: GivenIdeas) =>
+  invoke<string>("get_idea_example", { given });
+
 /** Gives the reply. The message is kept even if there is none. */
 export const sendMessage = (chat: string, text: string) =>
   invoke<string>("send_message", { chat, text });

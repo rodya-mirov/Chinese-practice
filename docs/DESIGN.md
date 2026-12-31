@@ -29,7 +29,7 @@ The third job exists because models don't reliably do what they are asked. It sh
 This is the target for milestone 4. How words are chosen and practised is under [Practising words](#practising-words).
 
 1. **Pick review words.** Choose a few words from the database that are [up for review](#practising-words).
-2. **Pick a premise.** Rust draws a genre, setting and situation at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
+2. **Pick a premise.** Rust draws one of each of the user's [story ideas](#story-ideas) at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
 3. **Generate.** The prompt stays simple: write at roughly this [level](#difficulty), with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
 4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Every word that is up for review or was looked up can be practised afterwards, not only the chosen ones.
 
@@ -308,7 +308,7 @@ How it works:
 
 The app opens to a sidebar of past chats beside the new-story screen. Starting the app never asks for a story, because that takes time and money. Only "Write story" does.
 
-**The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
+**The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). A button leads to the [story ideas](#story-ideas). "New story" in the sidebar leads here and asks for nothing by itself.
 
 - **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
 - **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with HSK 1 vocabulary, Beginner grammar and 5 review words.
@@ -336,6 +336,20 @@ Decided on 2026-12-31. A page shows what a story was made from: who, where and w
 - **It isn't prominent**, because the situation can give the plot away. It opens by right-clicking a story in the sidebar, or with a small button on the open story, which is easier to find and works with the keyboard.
 - **It takes the place of the story's text**, and going back returns to the story as it was left.
 - **Older stories say that it wasn't kept**, and still show their words and options.
+
+### Story ideas
+
+Decided on 2026-12-31. A story's premise is drawn from three lists that the user can change: who, where and what happens. The page for this opens from the new-story screen.
+
+- **Ideas can be added, edited in place and deleted.** Each change is saved at once and counts from the next story. A deletion can be undone until the next change.
+- **An example shows how the ideas read in the prompt**, because a place needs its "in a" or "at the". After an idea is written, the example has it. No model is called.
+- **Blank ideas and exact duplicates are refused**, and each list keeps at least one.
+- **They are kept in `story-ideas.json`** in the app's data directory, with a format number. Tests use `story-ideas-test.json`, as for the options.
+- **The ideas that come with the app are only where the lists start.** An update never changes the user's lists. "Add back the originals" adds those that are missing.
+- **A problem with that file never stops a story**, which then gets one of the originals. The page says what is wrong, and doesn't overwrite the file. Starting over keeps it under another name.
+- **Only the premise can be edited, not the rest of the prompts.** Those are replayed with every reply, so a change would also reach old chats.
+
+Themed packs of ideas, and stories from a prompt written entirely by the user, may come later. There is no way to switch an idea off without deleting it, and a story can repeat an idea of the last one. The review words add variety too.
 
 ## The words page
 
@@ -453,7 +467,7 @@ The first message is a story at the chosen [level](#difficulty), which was alway
 
 **The prompts are plain text files** in `crates/core/src/prompts/`, one for each piece, and they are built into the app. `prompts.rs` beside that folder puts the pieces together, and the code that calls the model only sends the result. A piece can have named placeholders, such as `{{place}}`, and the tests fail if one is misspelled, missing or left unfilled. To read everything a model is told, run `cargo run -p chinese-practice-core --example prompts`. It needs no key and costs nothing.
 
-Rust adds a random premise (who, where and what happens) to each story request. The request is otherwise the same every time, and without a premise nearly every story was about a grandparent or a pet, even when the prompt asked for variety. This is a small early piece of step 3 in [How a story gets made](#how-a-story-gets-made). It doesn't remember earlier stories.
+Rust adds a random premise (who, where and what happens) to each story request, drawn from the [story ideas](#story-ideas). The request is otherwise the same every time, and without a premise nearly every story was about a grandparent or a pet, even when the prompt asked for variety. This is a small early piece of step 3 in [How a story gets made](#how-a-story-gets-made). It doesn't remember earlier stories.
 
 **The review words** are a paragraph of their own between the request and the premise, in the language of the request. It asks for each word at least twice, and says that they are allowed however hard they are, and don't count towards the limit on harder words. The conversation isn't told about them. The app's log says how often the story used each one. No fluent speaker has read the 东北话 version of the paragraph yet.
 

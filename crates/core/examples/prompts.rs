@@ -1,5 +1,5 @@
 //! Prints everything a model is told, for a new story and for a reply. Needs no API key, sends
-//! nothing and costs nothing. The premise is picked at random, as it is in the app.
+//! nothing and costs nothing. The premise is drawn from the ideas that come with the app.
 //!
 //! `cargo run -p chinese-practice-core --example prompts`
 //!
@@ -7,7 +7,7 @@
 //! grammar=unrestricted`.
 
 use chinese_practice_core::{
-    Dialect, GrammarLevel, Message, Sender, StoryOptions, StoryRequest, WordLevel, prompts,
+    Dialect, GrammarLevel, Ideas, Message, Sender, StoryOptions, StoryRequest, WordLevel, prompts,
 };
 
 fn main() {
@@ -22,7 +22,7 @@ fn main() {
         }
     }
     let words = ["(a word to practise)", "(another)"].map(String::from);
-    let request = StoryRequest::new(options.clone(), words.into());
+    let request = StoryRequest::new(options.clone(), words.into(), &Ideas::original());
 
     println!("# A new story");
     print(&prompts::for_story(&request));
