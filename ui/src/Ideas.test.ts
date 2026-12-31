@@ -15,6 +15,7 @@ const few: Ideas = {
 function ideasBackend(first: Ideas = few) {
   let saved = first;
   return {
+    get_language_data: () => ({ state: "ready" }),
     get_ideas: () => saved,
     save_ideas: ({ ideas }: { ideas: Ideas }) => {
       for (const list of Object.values(ideas) as string[][]) {
@@ -39,12 +40,13 @@ async function openIdeas() {
   const user = userEvent.setup();
   render(App);
   await settle();
-  await user.click(button("Edit story ideas"));
+  await user.click(button("Settings"));
+  await user.click(button("Story ideas"));
   await settle();
   return user;
 }
 
-test("the page opens from the new-story screen, and goes back there", async () => {
+test("the page opens from the settings, and goes back there", async () => {
   fakeBackend(ideasBackend());
   const user = await openIdeas();
   expect(shown("Who")).toEqual(few.people);
@@ -53,7 +55,7 @@ test("the page opens from the new-story screen, and goes back there", async () =
   screen.getByText("About {}");
 
   await user.click(button("← Back"));
-  button("Write story");
+  button("API key");
 });
 
 test("an idea is added at the end, and shown in an example", async () => {

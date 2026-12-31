@@ -308,7 +308,7 @@ How it works:
 
 The app opens to a sidebar of past chats beside the new-story screen. Starting the app never asks for a story, because that takes time and money. Only "Write story" does.
 
-**The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). A button leads to the [story ideas](#story-ideas). "New story" in the sidebar leads here and asks for nothing by itself.
+**The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
 
 - **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
 - **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with HSK 1 vocabulary, Beginner grammar and 5 review words.
@@ -339,7 +339,7 @@ Decided on 2026-12-31. A page shows what a story was made from: who, where and w
 
 ### Story ideas
 
-Decided on 2026-12-31. A story's premise is drawn from three lists that the user can change: who, where and what happens. The page for this opens from the new-story screen.
+Decided on 2026-12-31. A story's premise is drawn from three lists that the user can change: who, where and what happens. The page for this opens from the settings, so that it stays out of the way.
 
 - **Ideas can be added, edited in place and deleted.** Each change is saved at once and counts from the next story. A deletion can be undone until the next change.
 - **An example shows how the ideas read in the prompt**, because a place needs its "in a" or "at the". After an idea is written, the example has it. No model is called.

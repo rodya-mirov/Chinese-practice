@@ -25,12 +25,11 @@
 {#if screen === "stories"}
   <StoriesScreen
     {stories}
-    onideas={() => (screen = "ideas")}
     onwords={() => (screen = "words")}
     onsettings={() => (screen = "settings")}
   />
 {:else if screen === "ideas"}
-  <Ideas onback={() => (screen = "stories")} />
+  <Ideas onback={() => (screen = "settings")} />
 {:else if screen === "words"}
   <Words onback={() => (screen = "stories")} onlists={() => (screen = "lists")} />
 {:else if screen === "lists"}
@@ -38,6 +37,7 @@
 {:else if screen === "settings"}
   <Settings
     onback={() => (screen = "stories")}
+    onideas={() => (screen = "ideas")}
     onkey={() => (screen = "key")}
     onspending={() => (screen = "spending")}
     onbackups={() => (screen = "backups")}

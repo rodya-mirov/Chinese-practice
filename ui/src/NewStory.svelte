@@ -4,7 +4,7 @@
   import ModelPicker from "./ModelPicker.svelte";
   import type { Stories } from "./stories.svelte";
 
-  let { stories, onideas }: { stories: Stories; onideas: () => void } = $props();
+  let { stories }: { stories: Stories } = $props();
 
   let up = $state.raw<{ due: number; new: number }>();
   let upError = $state("");
@@ -109,10 +109,6 @@
             </select>
           </label>
         {/if}
-        <div class="ideas">
-          Who, where and what happens are drawn at random.
-          <button type="button" onclick={onideas}>Edit story ideas</button>
-        </div>
         {#if stories.optionsError}
           <p class="error" role="alert">
             This choice won’t be remembered: {stories.optionsError}
@@ -189,19 +185,12 @@
     font-size: 0.9375rem;
   }
 
-  .number,
-  .ideas {
+  .number {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 1rem;
     color: var(--muted);
     font-size: 0.9375rem;
-  }
-
-  .ideas button {
-    flex: none;
-    padding: 0.25rem 0.75rem;
   }
 
   select {
