@@ -215,7 +215,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
 - **What the story was made from is saved** since 2026-12-31: the premise, and the exact text that the model was sent. That text is only a record. Replies are asked for with the prompts that the app has by then.
-- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. What the story was [made from](#how-a-story-was-made) made it 6, and the pack that its ideas came from made it 7. Summaries can be added when they are needed.
+- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. What the story was [made from](#how-a-story-was-made) made it 6, and the pack that its ideas came from made it 7. A premise in the user's own words made it 8. Summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -308,7 +308,7 @@ How it works:
 
 The app opens to a sidebar of past chats beside the new-story screen. Starting the app never asks for a story, because that takes time and money. Only "Write story" does.
 
-**The new-story screen** has the options for the next story and the "Write story" button. The options are the [pack of story ideas](#story-ideas), the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
+**The new-story screen** has the options for the next story and the "Write story" button. The options are the [pack of story ideas](#story-ideas) or a [custom prompt](#story-ideas), the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
 
 - **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
 - **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with HSK 1 vocabulary, Beginner grammar and 5 review words.
@@ -331,7 +331,7 @@ Times aren't shown in the list. Deleting, renaming and searching chats aren't bu
 
 ### How a story was made
 
-Decided on 2026-12-31. A page shows what a story was made from: who, where and what happens, the pack they were drawn from, its review words and options, the model, and everything the model was told, word for word. It is there to find out which idea led to a good or a dull story.
+Decided on 2026-12-31. A page shows what a story was made from: who, where and what happens, the pack they were drawn from or the user's custom prompt, its review words and options, the model, and everything the model was told, word for word. It is there to find out which idea led to a good or a dull story.
 
 - **It isn't prominent**, because the situation can give the plot away. It opens by right-clicking a story in the sidebar, or with a small button on the open story, which is easier to find and works with the keyboard.
 - **It takes the place of the story's text**, and going back returns to the story as it was left.
@@ -355,7 +355,12 @@ Decided on 2026-12-31. A story's premise is drawn from three lists that the user
 - **A problem with that file never stops a story**, which then gets one of the originals. The page says what is wrong, and doesn't overwrite the file. Starting over keeps it under another name.
 - **Only the premise can be edited, not the rest of the prompts.** Those are replayed with every reply, so a change would also reach old chats.
 
-Stories from the user's own words come next ([#126](https://github.com/rodya-mirov/Chinese-practice/issues/126)). There is no way to switch an idea off without deleting it, and a story can repeat an idea of the last one. The review words add variety too.
+**A custom prompt** is the last choice after the packs, and shows a text box for what the story should be about.
+
+- **It replaces only who, where and what happens.** The level, length, dialect and review words are asked for as always.
+- **It belongs to one story.** It is saved with the chat, but not among the options. Afterwards the box is empty and the last pack is chosen again. If the story fails, the text stays.
+
+There is no way to switch an idea off without deleting it, and a story can repeat an idea of the last one. The review words add variety too.
 
 ## The words page
 
@@ -473,7 +478,7 @@ The first message is a story at the chosen [level](#difficulty), which was alway
 
 **The prompts are plain text files** in `crates/core/src/prompts/`, one for each piece, and they are built into the app. `prompts.rs` beside that folder puts the pieces together, and the code that calls the model only sends the result. A piece can have named placeholders, such as `{{place}}`, and the tests fail if one is misspelled, missing or left unfilled. To read everything a model is told, run `cargo run -p chinese-practice-core --example prompts`. It needs no key and costs nothing.
 
-Rust adds a random premise (who, where and what happens) to each story request, drawn from the [story ideas](#story-ideas). The request is otherwise the same every time, and without a premise nearly every story was about a grandparent or a pet, even when the prompt asked for variety. This is a small early piece of step 3 in [How a story gets made](#how-a-story-gets-made). It doesn't remember earlier stories.
+Rust adds a random premise (who, where and what happens) to each story request, drawn from the [story ideas](#story-ideas), unless the user wrote a custom prompt instead. The request is otherwise the same every time, and without a premise nearly every story was about a grandparent or a pet, even when the prompt asked for variety. This is a small early piece of step 3 in [How a story gets made](#how-a-story-gets-made). It doesn't remember earlier stories.
 
 **The review words** are a paragraph of their own between the request and the premise, in the language of the request. It asks for each word at least twice, and says that they are allowed however hard they are, and don't count towards the limit on harder words. The conversation isn't told about them. The app's log says how often the story used each one. No fluent speaker has read the 东北话 version of the paragraph yet.
 

@@ -4,25 +4,29 @@
 //! `cargo run -p chinese-practice-core --example prompts`
 //!
 //! For a story in dialect, name it: `-- dongbei`. For other levels, `-- words=hsk-3
-//! grammar=unrestricted`.
+//! grammar=unrestricted`. For a custom prompt in place of the premise, `-- custom`.
 
 use chinese_practice_core::{
-    Dialect, GrammarLevel, Message, Sender, StoryOptions, StoryRequest, WordLevel, prompts,
+    Dialect, GrammarLevel, Message, Sender, StoryOptions, StoryRequest, WordLevel,
+    prompts::{self, About},
 };
 
 fn main() {
     let mut options = StoryOptions::default();
+    let mut about = About::Drawn(prompts::Premise::original());
     for arg in std::env::args().skip(1) {
         if let Some(id) = arg.strip_prefix("words=") {
             options.vocabulary = WordLevel::find(id).expect("there is such a word level");
         } else if let Some(id) = arg.strip_prefix("grammar=") {
             options.grammar = GrammarLevel::find(id).expect("there is such a grammar level");
+        } else if arg == "custom" {
+            about = About::Custom("(what the user wrote)".into());
         } else {
             options.dialect = Dialect::find(&arg).expect("the argument is a dialect or a level");
         }
     }
     let words = ["(a word to practise)", "(another)"].map(String::from);
-    let request = StoryRequest::new(options.clone(), words.into(), prompts::Premise::original());
+    let request = StoryRequest::new(options.clone(), words.into(), about);
 
     println!("# A new story");
     print(&prompts::for_story(&request));

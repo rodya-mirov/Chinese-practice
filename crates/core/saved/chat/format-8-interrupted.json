@@ -1,0 +1,27 @@
+{
+  "format": 8,
+  "id": "00000000-0000-4000-8000-000000000001",
+  "options": {
+    "dialect": "standard",
+    "review_words": 0,
+    "vocabulary": "hsk-1",
+    "grammar": "beginner"
+  },
+  "words": [],
+  "custom_premise": "Two sisters open a bakery.\n她们都不会做面包。",
+  "practice": {
+    "started": "2026-12-26T15:00:00Z",
+    "cards": [
+      "猫",
+      "有"
+    ]
+  },
+  "story": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "at": "2026-12-26T14:40:17.250Z",
+    "model": "maker/model",
+    "title": "小猫",
+    "text": "我有一只小猫。"
+  },
+  "messages": []
+}

@@ -14,6 +14,7 @@ use crate::{Dialect, GrammarLevel, Sender, StoryOptions, StoryRequest, WordLevel
 
 const SYSTEM: &str = include_str!("prompts/system.txt");
 const PREMISE: &str = include_str!("prompts/premise.txt");
+const CUSTOM_PREMISE: &str = include_str!("prompts/custom-premise.txt");
 const TITLE_DESCRIPTION: &str = include_str!("prompts/story-title.txt");
 const TEXT_DESCRIPTION: &str = include_str!("prompts/story-text.txt");
 
@@ -92,7 +93,21 @@ impl Message {
     }
 }
 
-/// What a story is about. Without one, nearly every story is about a grandparent or a pet.
+/// What a story should be about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum About {
+    Drawn(Premise),
+    /// In the user's own words.
+    Custom(String),
+}
+
+impl From<Premise> for About {
+    fn from(premise: Premise) -> Self {
+        Self::Drawn(premise)
+    }
+}
+
+/// One of each of the ideas. Without them, nearly every story is about a grandparent or a pet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Premise {
     pub person: String,
@@ -113,11 +128,14 @@ pub fn for_story(request: &StoryRequest) -> Vec<Message> {
         text.push_str(&fill(template, &[("words", &words)]));
     }
     text.push_str("\n\n");
-    text.push_str(&premise(&request.premise));
+    text.push_str(&match &request.about {
+        About::Drawn(drawn) => premise(drawn),
+        About::Custom(custom) => fill(CUSTOM_PREMISE, &[("custom", custom)]),
+    });
     messages
 }
 
-/// Says what a story should be about, at the end of the request.
+/// Says what a story should be about, at the end of the request, if it was drawn.
 pub fn premise(premise: &Premise) -> String {
     let values = [
         ("person", premise.person.as_str()),

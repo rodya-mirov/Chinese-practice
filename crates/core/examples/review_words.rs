@@ -108,7 +108,7 @@ async fn main() {
                         ..StoryOptions::default()
                     },
                     words: words[..count].iter().map(ToString::to_string).collect(),
-                    premise: premise.clone(),
+                    about: premise.clone().into(),
                 };
                 requests.spawn(async move {
                     let start = Instant::now();

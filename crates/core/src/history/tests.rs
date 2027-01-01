@@ -43,15 +43,21 @@ const FIFTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-5-extr
 const FIFTH_HSK_2: &str = include_str!("../../saved/chat/format-5-hsk-2.json");
 const FIFTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-5-unrestricted.json");
 const SIXTH_FINISHED: &str = include_str!("../../saved/chat/format-6-finished.json");
-const FINISHED: &str = include_str!("../../saved/chat/format-7-finished.json");
+const SEVENTH_FINISHED: &str = include_str!("../../saved/chat/format-7-finished.json");
+const FINISHED: &str = include_str!("../../saved/chat/format-8-finished.json");
 const SIXTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-6-interrupted.json");
-const INTERRUPTED: &str = include_str!("../../saved/chat/format-7-interrupted.json");
+const SEVENTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-7-interrupted.json");
+const INTERRUPTED: &str = include_str!("../../saved/chat/format-8-interrupted.json");
 const SIXTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-6-extremely-basic.json");
-const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-7-extremely-basic.json");
+const SEVENTH_EXTREMELY_BASIC: &str =
+    include_str!("../../saved/chat/format-7-extremely-basic.json");
+const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-8-extremely-basic.json");
 const SIXTH_HSK_2: &str = include_str!("../../saved/chat/format-6-hsk-2.json");
-const HSK_2: &str = include_str!("../../saved/chat/format-7-hsk-2.json");
+const SEVENTH_HSK_2: &str = include_str!("../../saved/chat/format-7-hsk-2.json");
+const HSK_2: &str = include_str!("../../saved/chat/format-8-hsk-2.json");
 const SIXTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-6-unrestricted.json");
-const UNRESTRICTED: &str = include_str!("../../saved/chat/format-7-unrestricted.json");
+const SEVENTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-7-unrestricted.json");
+const UNRESTRICTED: &str = include_str!("../../saved/chat/format-8-unrestricted.json");
 
 fn read(json: &str) -> Chat {
     serde_json::from_str(json).unwrap()
@@ -145,6 +151,7 @@ fn reads_the_first_format() {
         options: options(Dialect::Standard, 0),
         words: Vec::new(),
         premise: None,
+        custom_premise: None,
         prompt: None,
         practice: None,
         practised: None,
@@ -164,6 +171,7 @@ fn reads_the_second_format() {
         options: options(Dialect::Dongbei, 0),
         words: Vec::new(),
         premise: None,
+        custom_premise: None,
         prompt: None,
         practice: None,
         practised: None,
@@ -183,6 +191,7 @@ fn reads_the_third_format() {
         options: options(Dialect::Standard, 5),
         words: vec!["猫".into()],
         premise: None,
+        custom_premise: None,
         prompt: None,
         practice: None,
         practised: None,
@@ -202,6 +211,7 @@ fn reads_the_fourth_format() {
         options: options(Dialect::Standard, 0),
         words: Vec::new(),
         premise: None,
+        custom_premise: None,
         prompt: None,
         practice: Some(practice()),
         practised: None,
@@ -234,6 +244,7 @@ fn reads_the_fifth_format() {
         let expected = Chat {
             format: 5,
             premise: None,
+            custom_premise: None,
             prompt: None,
             ..chat
         };
@@ -253,9 +264,27 @@ fn reads_the_sixth_format() {
     ];
     for (sample, (_, mut chat)) in samples.into_iter().zip(newest()) {
         chat.format = 6;
+        chat.custom_premise = None;
         if let Some(premise) = &mut chat.premise {
             premise.pack = None;
         }
+        assert_eq!(read(sample), chat);
+    }
+}
+
+/// Every story in it was drawn from a pack, or is from before that was kept.
+#[test]
+fn reads_the_seventh_format() {
+    let samples = [
+        SEVENTH_FINISHED,
+        SEVENTH_INTERRUPTED,
+        SEVENTH_EXTREMELY_BASIC,
+        SEVENTH_HSK_2,
+        SEVENTH_UNRESTRICTED,
+    ];
+    for (sample, (_, mut chat)) in samples.into_iter().zip(newest()) {
+        chat.format = 7;
+        chat.custom_premise = None;
         assert_eq!(read(sample), chat);
     }
 }
@@ -370,6 +399,11 @@ fn an_older_chat_is_saved_in_the_newest_format() {
         SIXTH_EXTREMELY_BASIC,
         SIXTH_HSK_2,
         SIXTH_UNRESTRICTED,
+        SEVENTH_FINISHED,
+        SEVENTH_INTERRUPTED,
+        SEVENTH_EXTREMELY_BASIC,
+        SEVENTH_HSK_2,
+        SEVENTH_UNRESTRICTED,
     ] {
         let (chat, saved) = load_and_save(sample);
         assert_eq!(chat.format, FORMAT);
@@ -402,11 +436,12 @@ fn reads_newer_fields_under_an_older_number() {
 /// The chats in the samples of the newest format.
 fn newest() -> [(&'static str, Chat); 5] {
     let plain = |vocabulary, grammar| Chat {
-        format: 7,
+        format: 8,
         id: id(1),
         options: with_levels(Dialect::Standard, 0, vocabulary, grammar),
         words: Vec::new(),
         premise: None,
+        custom_premise: None,
         prompt: None,
         practice: None,
         practised: None,
@@ -429,6 +464,7 @@ fn newest() -> [(&'static str, Chat); 5] {
         ..plain(WordLevel::Hsk3, GrammarLevel::Unrestricted)
     };
     let interrupted = Chat {
+        custom_premise: Some("Two sisters open a bakery.\n她们都不会做面包。".into()),
         practice: Some(practice()),
         ..plain(WordLevel::Hsk1, GrammarLevel::Beginner)
     };

@@ -1,0 +1,19 @@
+{
+  "format": 8,
+  "id": "00000000-0000-4000-8000-000000000001",
+  "options": {
+    "dialect": "standard",
+    "review_words": 0,
+    "vocabulary": "extremely-basic",
+    "grammar": "beginner"
+  },
+  "words": [],
+  "story": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "at": "2026-12-26T14:40:17.250Z",
+    "model": "maker/model",
+    "title": "小猫",
+    "text": "我有一只小猫。"
+  },
+  "messages": []
+}

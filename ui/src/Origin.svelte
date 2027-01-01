@@ -52,6 +52,10 @@
               <dd>{origin.premise.pack}</dd>
             {/if}
           {/if}
+          {#if origin.custom_premise}
+            <dt>Custom prompt</dt>
+            <dd class="custom">{origin.custom_premise}</dd>
+          {/if}
           <dt>Review words</dt>
           <dd lang={origin.words.length ? "zh-Hans" : undefined}>{origin.words.join("、") || "None"}</dd>
           <dt>Dialect</dt>
@@ -144,6 +148,10 @@
 
   dd {
     margin: 0;
+  }
+
+  .custom {
+    white-space: pre-wrap;
   }
 
   pre {

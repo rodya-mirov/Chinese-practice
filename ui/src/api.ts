@@ -39,9 +39,11 @@ export interface Origin {
   grammar: string;
   /** The words to practise that it was asked to use. */
   words: string[];
-  /** What it was asked to be about. Null for a story from before this was kept, as for the prompt. */
+  /** What it was asked to be about, if that was drawn. */
   premise: { person: string; place: string; situation: string; pack: string | null } | null;
-  /** Everything the model was told, word for word. */
+  /** What it was asked to be about, if the user wrote that. */
+  custom_premise: string | null;
+  /** Everything the model was told, word for word. Null for a story from before this was kept. */
   prompt: {
     system: string;
     request: string;
@@ -52,8 +54,9 @@ export interface Origin {
 
 /** Of a chat that has been opened. */
 export const getOrigin = (chat: string) => invoke<Origin>("get_origin", { chat });
-/** Starts a new chat. */
-export const getStory = (options: StoryOptions) => invoke<Chat>("get_story", { options });
+/** Starts a new chat. The user's own words take the place of the ideas, if they are given. */
+export const getStory = (options: StoryOptions, custom?: string) =>
+  invoke<Chat>("get_story", { options, custom });
 
 export interface StoryOptions {
   /** The id of one of the dialects. */

@@ -78,7 +78,7 @@ To back it up, or go back to an earlier backup, choose "Settings", then "Backups
 
 ### Story ideas
 
-Who and what the stories are about can be changed in the app, with "Settings", then "Story ideas". They are sorted into packs, and the new-story screen has a choice of pack. The packs are kept in `story-ideas.json` in the same folder as the vocabulary. With `CHINESE_PRACTICE_CONTEXT=test` or canned text, the app uses `story-ideas-test.json` instead.
+Who and what the stories are about can be changed in the app, with "Settings", then "Story ideas". They are sorted into packs, and the new-story screen has a choice of pack. Its last choice, "Custom", is for describing a single story yourself. The packs are kept in `story-ideas.json` in the same folder as the vocabulary. With `CHINESE_PRACTICE_CONTEXT=test` or canned text, the app uses `story-ideas-test.json` instead.
 
 ### Changing the prompts
 
@@ -90,7 +90,7 @@ cargo run -p chinese-practice-core --example prompts
 
 The lists of people, places and situations there are only what the app starts with.
 
-What depends on the dialect is in a folder for each, such as `dongbei`. To see its prompts, add `-- dongbei`. In each of those, `words` and `grammar` have the levels of difficulty, such as `-- words=hsk-3 grammar=unrestricted`.
+What depends on the dialect is in a folder for each, such as `dongbei`. To see its prompts, add `-- dongbei`. In each of those, `words` and `grammar` have the levels of difficulty, such as `-- words=hsk-3 grammar=unrestricted`. To see where a custom prompt goes, add `-- custom`.
 
 To read ten new stories without opening the app, using its saved key:
 

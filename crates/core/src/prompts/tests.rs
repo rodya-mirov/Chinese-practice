@@ -75,6 +75,24 @@ fn a_story_request_ends_with_a_premise_from_the_lists() {
 }
 
 #[test]
+fn the_users_own_words_take_the_place_of_the_premise() {
+    // Braces in them mean nothing.
+    let custom = "Two sisters open a {{bakery}}.\n她们都不会做面包。";
+    for options in all_options() {
+        let words = vec!["猫".into()];
+        let drawn = crate::prompts::Premise::original();
+        let premise = premise(&drawn);
+        let drawn = for_story(&StoryRequest::new(options.clone(), words.clone(), drawn));
+        let about = About::Custom(custom.into());
+        let written = for_story(&StoryRequest::new(options, words, about));
+        assert_eq!(written[0], drawn[0]);
+        let same = drawn[1].content.strip_suffix(&premise).unwrap();
+        let rest = written[1].content.strip_prefix(same).unwrap();
+        assert!(rest.ends_with(custom), "{rest}");
+    }
+}
+
+#[test]
 fn words_to_practise_come_between_the_request_and_the_premise() {
     for &dialect in Dialect::ALL {
         let without = StoryRequest::from(options(dialect));

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import App from "./App.svelte";
@@ -264,6 +264,82 @@ test("coming back finds changed packs, and keeps the other choices", async () =>
   expect(dialect("Work").disabled).toBe(false);
   expect(dialect("Default").checked).toBe(true);
   expect(dialect("东北话").checked).toBe(true);
+});
+
+const customText = () => screen.queryByRole<HTMLTextAreaElement>("textbox", { name: "What should it be about?" });
+
+test("a custom prompt is for one story, and is kept if that fails", async () => {
+  const answers = [
+    () => {
+      throw "no connection";
+    },
+    () => chat("面包店"),
+  ];
+  const calls = fakeBackend({ get_story: () => answers.shift()!() });
+  const { user } = await openApp();
+  expect(customText()).toBeNull();
+  await user.click(screen.getByText("Custom"));
+  await new Promise((done) => setTimeout(done));
+  expect(document.activeElement).toBe(customText());
+  const write = () => button("Write story") as HTMLButtonElement;
+  expect(write().disabled).toBe(true);
+  await user.keyboard("Two sisters{Enter}open a bakery.");
+  await user.click(write());
+  await settle();
+
+  screen.getByText(/no connection/);
+  const custom = "Two sisters\nopen a bakery.";
+  expect(customText()!.value).toBe(custom);
+  await user.click(write());
+  await settle();
+  const asked = { options: firstOptions, custom };
+  expect(calls("get_story")).toEqual([asked, asked]);
+  // It isn't one of the options that are remembered.
+  expect(calls("save_story_options")).toEqual([]);
+
+  await user.click(button("New story"));
+  await settle();
+  expect(dialect("Default").checked).toBe(true);
+  await user.click(dialect("Custom"));
+  expect(customText()!.value).toBe("");
+});
+
+test("going back to a pack leaves the custom prompt out", async () => {
+  const calls = fakeBackend();
+  const { user } = await openApp();
+  await user.click(dialect("Custom"));
+  await user.type(customText()!, "A bakery");
+  await user.click(dialect("Default"));
+  expect(customText()).toBeNull();
+  await user.click(button("Write story"));
+  await settle();
+  expect(calls("get_story")).toEqual([{ options: firstOptions }]);
+
+  // It wasn't used yet, so it is still there.
+  await user.click(button("New story"));
+  await user.click(dialect("Custom"));
+  expect(customText()!.value).toBe("A bakery");
+});
+
+test("only a click on the label moves on to the text box", async () => {
+  fakeBackend();
+  await openApp();
+  const clicked = (element: HTMLElement, detail: number) =>
+    fireEvent(element, new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+  const settled = () => new Promise((done) => setTimeout(done));
+  // As for an arrow key.
+  await clicked(dialect("Custom"), 0);
+  await settled();
+  expect(customText()).not.toBeNull();
+  expect(document.activeElement).not.toBe(customText());
+
+  // WebKit passes a click on to the button with a detail of 0, but jsdom with the same one.
+  const label = screen.getByText("Custom");
+  label.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  await clicked(label, 1);
+  await clicked(dialect("Custom"), 0);
+  await settled();
+  expect(document.activeElement).toBe(customText());
 });
 
 test("a pack that can't be used now is still the choice when it is back", async () => {

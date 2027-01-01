@@ -13,6 +13,7 @@ const origin: Origin = {
   grammar: "Beginner",
   words: ["猫", "狗"],
   premise: { person: "a waiter", place: "in a taxi", situation: "someone finds a note", pack: "Travel" },
+  custom_premise: null,
   prompt: {
     system: "You talk about stories.",
     request: "Please write a story.",
@@ -123,4 +124,14 @@ test("in a narrow window, the focus goes to the page each time", async () => {
     expect(document.activeElement).toBe(button("← Back to the story"));
     await user.click(button("← Back to the story"));
   }
+});
+
+test("a story from a custom prompt shows that", async () => {
+  const custom = { ...origin, premise: null, custom_premise: "Two sisters open a bakery." };
+  fakeBackend({ ...saved, get_origin: () => custom });
+  const user = await openApp();
+  await user.click(await rightClick("新的"));
+  await settle();
+  screen.getByText("Two sisters open a bakery.");
+  expect(screen.queryByText("Who")).toBeNull();
 });
