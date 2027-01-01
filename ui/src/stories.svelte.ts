@@ -234,11 +234,12 @@ export class Stories {
   /** Shows the story when it is ready, unless the user has gone to another chat by then. */
   async write() {
     if (!this.canWrite || !this.options) return;
+    const { custom } = this;
     this.storyError = "";
     this.writing = true;
     let chat: Chat;
     try {
-      chat = await getStory(this.options, this.custom ? this.customText : undefined);
+      chat = await getStory(this.options, custom ? this.customText : undefined);
     } catch (error) {
       this.storyError = String(error);
       return;
@@ -246,9 +247,11 @@ export class Stories {
       // Before the list is read, or the user could go back to wait for a story that is here.
       this.writing = false;
     }
-    // The text was for this one story.
-    this.custom = false;
-    this.customText = "";
+    if (custom) {
+      // The text was for this one story.
+      this.custom = false;
+      this.customText = "";
+    }
     this.#chats.set(chat.id, new LiveChat(chat));
     if (this.showing === "new") this.showing = chat.id;
     await this.list();

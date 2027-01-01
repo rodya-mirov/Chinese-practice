@@ -20,11 +20,10 @@
 
   let middle = $state<HTMLElement>();
   let text = $state<HTMLElement>();
-  /** After a click the user can type at once. The arrow keys have to be able to go on. */
-  function chooseCustom(clicked: boolean) {
-    stories.custom = true;
+  /** Once it is there. */
+  function showText(focus: boolean) {
     setTimeout(() => {
-      if (clicked) text?.focus();
+      if (focus) text?.focus();
       // The box and the button below it can be out of sight.
       if (middle) middle.scrollTop = middle.scrollHeight;
     });
@@ -143,13 +142,20 @@
               {name}
             </label>
           {/each}
-          <label>
+          <!-- After a click the user can type at once, but the arrow keys have to be able to go on.
+               Those also click the button, with a detail of 0. In WebKit, so does a click on the
+               label, so only the label's own click tells them apart. -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+          <label onclick={(event) => event.detail > 0 && showText(true)}>
             <input
               type="radio"
               name="pack"
               value="custom prompt"
               checked={stories.custom}
-              onclick={(event) => chooseCustom(event.detail > 0)}
+              onchange={() => {
+                stories.custom = true;
+                showText(false);
+              }}
             />
             Custom
           </label>

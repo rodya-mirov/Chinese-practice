@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import App from "./App.svelte";
@@ -278,7 +278,7 @@ test("a custom prompt is for one story, and is kept if that fails", async () => 
   const calls = fakeBackend({ get_story: () => answers.shift()!() });
   const { user } = await openApp();
   expect(customText()).toBeNull();
-  await user.click(dialect("Custom"));
+  await user.click(screen.getByText("Custom"));
   await new Promise((done) => setTimeout(done));
   expect(document.activeElement).toBe(customText());
   const write = () => button("Write story") as HTMLButtonElement;
@@ -314,4 +314,30 @@ test("going back to a pack leaves the custom prompt out", async () => {
   await user.click(button("Write story"));
   await settle();
   expect(calls("get_story")).toEqual([{ options: firstOptions }]);
+
+  // It wasn't used yet, so it is still there.
+  await user.click(button("New story"));
+  await user.click(dialect("Custom"));
+  expect(customText()!.value).toBe("A bakery");
+});
+
+test("only a click on the label moves on to the text box", async () => {
+  fakeBackend();
+  await openApp();
+  const clicked = (element: HTMLElement, detail: number) =>
+    fireEvent(element, new MouseEvent("click", { bubbles: true, cancelable: true, detail }));
+  const settled = () => new Promise((done) => setTimeout(done));
+  // As for an arrow key.
+  await clicked(dialect("Custom"), 0);
+  await settled();
+  expect(customText()).not.toBeNull();
+  expect(document.activeElement).not.toBe(customText());
+
+  // WebKit passes a click on to the button with a detail of 0, but jsdom with the same one.
+  const label = screen.getByText("Custom");
+  label.addEventListener("click", (event) => event.preventDefault(), { once: true });
+  await clicked(label, 1);
+  await clicked(dialect("Custom"), 0);
+  await settled();
+  expect(document.activeElement).toBe(customText());
 });

@@ -90,7 +90,7 @@ cargo run -p chinese-practice-core --example prompts
 
 The lists of people, places and situations there are only what the app starts with.
 
-What depends on the dialect is in a folder for each, such as `dongbei`. To see its prompts, add `-- dongbei`. In each of those, `words` and `grammar` have the levels of difficulty, such as `-- words=hsk-3 grammar=unrestricted`.
+What depends on the dialect is in a folder for each, such as `dongbei`. To see its prompts, add `-- dongbei`. In each of those, `words` and `grammar` have the levels of difficulty, such as `-- words=hsk-3 grammar=unrestricted`. To see where a custom prompt goes, add `-- custom`.
 
 To read ten new stories without opening the app, using its saved key:
 
