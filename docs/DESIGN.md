@@ -341,7 +341,7 @@ Decided on 2026-12-31. A page shows what a story was made from: who, where and w
 
 Decided on 2026-12-31. A story's premise is drawn from three lists that the user can change: who, where and what happens. The lists are sorted into packs, and a story draws only from the pack that is chosen for it, so that it can be on a theme without going stale.
 
-- **The pack is chosen on the new-story screen**, one at a time, and is remembered like the other options. If it is deleted, the first pack that can be used takes its place.
+- **The pack is chosen on the new-story screen**, one at a time, and is remembered like the other options. If it can't be used, the first pack that can takes its place, until it is back.
 - **The packs are edited on a page that opens from the settings**, because that is rarer than writing a story. They can be created, renamed and deleted.
 - **The app comes with four packs**: Default, Travel, Restaurant and Domestic Life. They can be changed and deleted like the user's own. Ideas from before there were packs are in Default.
 - **Packs don't affect each other**, so the same idea can be in several.

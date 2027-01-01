@@ -160,7 +160,7 @@
     });
 
   /** Runs something that can only fail for the page as a whole. */
-  const change = (action: () => Promise<typeof done>) =>
+  const change = (action: () => Promise<typeof done>, toUndo = false) =>
     inTurn(async () => {
       error = "";
       try {
@@ -169,10 +169,12 @@
         error = String(e);
         return;
       }
+      // The pack that was being renamed may not be the one that is shown any more.
+      if (naming?.id !== undefined && naming.id !== shown?.id) naming = undefined;
       showExample();
       await tick();
       // What was clicked may be gone.
-      if (document.activeElement === document.body) (undoButton ?? select)?.focus();
+      if (toUndo || document.activeElement === document.body) (undoButton ?? select)?.focus();
     });
 
   const remove = (pack: string, list: List, id: number) =>
@@ -184,12 +186,15 @@
       return { message: `Deleted “${row.text}”.`, before };
     });
 
-  const removePack = ({ id, name }: PackRows) =>
+  const removePack = (id: string) =>
     change(async () => {
       const before = { packs: packs!, showing: id };
+      const pack = packs!.find((pack) => pack.id === id);
+      if (!pack) return done;
       await store(packs!.filter((pack) => pack.id !== id));
-      return { message: `Deleted the pack “${name}”.`, before };
-    });
+      return { message: `Deleted the pack “${pack.name}”.`, before };
+      // Pressing Enter again would delete the next pack, and only one can be brought back.
+    }, true);
 
   const undo = (before: { packs: PackRows[]; showing: string }) =>
     change(async () => {
@@ -298,7 +303,8 @@
           <button onclick={() => (naming = { id: shown.id, name: shown.name, error: "" })}>
             Rename
           </button>
-          <button onclick={() => removePack(shown)}>Delete pack</button>
+          <!-- The second click of a double click would delete the next pack. -->
+          <button onclick={(event) => event.detail < 2 && removePack(shown.id)}>Delete pack</button>
           <button onclick={() => (naming = { name: "", error: "" })}>New pack</button>
         </div>
         {#if naming}

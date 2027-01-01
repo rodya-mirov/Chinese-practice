@@ -192,6 +192,15 @@ export class Stories {
     this.list();
   }
 
+  /**
+   * The id of the pack that the next story draws from. It is the first one if the chosen one can't
+   * be used, as in Rust. The choice itself is kept, because that pack can come back.
+   */
+  get pack() {
+    const usable = this.packs.filter(({ usable }) => usable);
+    return (usable.find(({ id }) => id === this.options?.pack) ?? usable[0])?.id;
+  }
+
   /** Also finds the packs that were changed meanwhile. Keeps what was chosen since the start. */
   async loadOptions() {
     const { dialects, vocabulary, grammar, most_review_words, packs, chosen } =
@@ -202,11 +211,6 @@ export class Stories {
     this.mostReviewWords = most_review_words;
     this.packs = packs;
     this.options ??= chosen;
-    const { pack } = this.options;
-    // It can have been deleted.
-    if (!packs.some(({ id, usable }) => id === pack && usable)) {
-      this.options = { ...this.options, pack: chosen.pack };
-    }
   }
 
   async choose(change: Partial<StoryOptions>) {
