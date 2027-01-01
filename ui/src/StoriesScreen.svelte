@@ -2,6 +2,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import Chat from "./Chat.svelte";
   import NewStory from "./NewStory.svelte";
+  import Origin from "./Origin.svelte";
   import Practice from "./Practice.svelte";
   import Sidebar from "./Sidebar.svelte";
   import type { Stories } from "./stories.svelte";
@@ -37,6 +38,8 @@
       {#key stories.chat}
         {#if stories.practising === stories.chat.id}
           <Practice chat={stories.chat} {stories} onclose={() => (stories.practising = undefined)} />
+        {:else if stories.origin === stories.chat.id}
+          <Origin chat={stories.chat} onback={() => (stories.origin = undefined)} />
         {:else}
           <Chat chat={stories.chat} {stories} />
         {/if}

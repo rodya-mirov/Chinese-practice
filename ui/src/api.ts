@@ -29,6 +29,29 @@ export interface Day {
 /** Newest first. */
 export const listChats = () => invoke<Day[]>("list_chats");
 export const openChat = (id: string) => invoke<Chat>("open_chat", { id });
+
+/** What a story was made from. */
+export interface Origin {
+  at: string;
+  model: string;
+  dialect: string;
+  vocabulary: string;
+  grammar: string;
+  /** The words to practise that it was asked to use. */
+  words: string[];
+  /** What it was asked to be about. Null for a story from before this was kept, as for the prompt. */
+  premise: { person: string; place: string; situation: string } | null;
+  /** Everything the model was told, word for word. */
+  prompt: {
+    system: string;
+    request: string;
+    title_description: string;
+    text_description: string;
+  } | null;
+}
+
+/** Of a chat that has been opened. */
+export const getOrigin = (chat: string) => invoke<Origin>("get_origin", { chat });
 /** Starts a new chat. */
 export const getStory = (options: StoryOptions) => invoke<Chat>("get_story", { options });
 

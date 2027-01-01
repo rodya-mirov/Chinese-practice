@@ -36,7 +36,7 @@ pub use openrouter::OpenRouterProvider;
 pub use options::{Dialect, GrammarLevel, SavedOptions, StoryOptions, WordLevel};
 pub use provider::{Message, Provider, ProviderError, Sender, Story, StoryRequest};
 pub use schedule::{Schedule, ScheduleSettings, Scheduler, State};
-pub use session::{ChatPractice, Day, ListedChat, OpenChat, Session, SessionError};
+pub use session::{ChatPractice, Day, ListedChat, OpenChat, Origin, Prompt, Session, SessionError};
 pub use spending::{
     Action, Bar, Context, Expense, Period, Series, SpendingError, SpendingLog, Split, Summary,
     Totals, summarize,

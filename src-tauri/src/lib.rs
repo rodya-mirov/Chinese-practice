@@ -5,10 +5,10 @@ use std::sync::Arc;
 use chinese_practice_core::{
     ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, EDITIONS,
     Edition, Explanation, Grade, GrammarLevel, Group, History, KeyStore, LanguageData, ListPreview,
-    MockProvider, Model, OpenChat, OpenRouterProvider, OtherWord, Outlook, Part, Period, Practice,
-    Provider, ReviewOrder, SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog, Split,
-    StoryOptions, StoryRequest, Study, Summary, UpForReview, Vocabulary, WordLevel, WordList,
-    credits, made_up_expenses, summarize,
+    MockProvider, Model, OpenChat, OpenRouterProvider, Origin, OtherWord, Outlook, Part, Period,
+    Practice, Provider, ReviewOrder, SavedOptions, SavedPractice, ScheduledWord, Session,
+    SpendingLog, Split, StoryOptions, StoryRequest, Study, Summary, UpForReview, Vocabulary,
+    WordLevel, WordList, credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -107,6 +107,12 @@ fn list_chats(session: State<'_, Session>) -> Result<Vec<Day>, String> {
 #[tauri::command(async)]
 fn open_chat(session: State<'_, Session>, id: Uuid) -> Result<OpenChat, String> {
     session.open(id).map_err(|e| e.to_string())
+}
+
+/// What the story of a chat was made from.
+#[tauri::command(async)]
+fn get_origin(session: State<'_, Session>, chat: Uuid) -> Result<Origin, String> {
+    session.origin(chat).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -598,6 +604,7 @@ pub fn run() {
             save_story_options,
             list_chats,
             open_chat,
+            get_origin,
             send_message,
             retry,
             take_back,

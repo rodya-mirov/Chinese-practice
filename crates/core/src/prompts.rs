@@ -97,11 +97,11 @@ impl Message {
 }
 
 /// What a story is about. Without one, nearly every story is about a grandparent or a pet.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Premise {
-    person: &'static str,
-    place: &'static str,
-    situation: &'static str,
+    pub person: String,
+    pub place: String,
+    pub situation: String,
 }
 
 impl Premise {
@@ -128,11 +128,11 @@ pub fn for_story(request: &StoryRequest) -> Vec<Message> {
         person,
         place,
         situation,
-    } = request.premise;
+    } = &request.premise;
     let values = [
-        ("person", person),
-        ("place", place),
-        ("situation", situation),
+        ("person", person.as_str()),
+        ("place", place.as_str()),
+        ("situation", situation.as_str()),
     ];
     text.push_str("\n\n");
     text.push_str(&fill(PREMISE, &values));
@@ -177,9 +177,9 @@ fn opening(options: &StoryOptions) -> Vec<Message> {
     ]
 }
 
-fn pick(list: &'static str) -> &'static str {
+fn pick(list: &str) -> String {
     let options: Vec<_> = list.lines().collect();
-    options[fastrand::usize(..options.len())]
+    options[fastrand::usize(..options.len())].into()
 }
 
 /// Replaces each `{{name}}` in a template with its value.

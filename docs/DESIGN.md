@@ -214,7 +214,8 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **Tests are kept apart.** With the mock backend or `CHINESE_PRACTICE_CONTEXT=test`, chats go to the `history-test` folder instead.
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
-- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. Premises and summaries can be added when they are needed.
+- **What the story was made from is saved** since 2026-12-31: the premise, and the exact text that the model was sent. That text is only a record. Replies are asked for with the prompts that the app has by then.
+- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. What the story was [made from](#how-a-story-was-made) made it 6. Summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -326,7 +327,15 @@ The app opens to a sidebar of past chats beside the new-story screen. Starting t
 - **A message that never got a reply** can be sent again or edited, even after a restart.
 - **Nothing else about the screen is saved.** After a restart no chat is open, every day is expanded and the sidebar is shown.
 
-Times aren't shown. Deleting, renaming and searching chats aren't built.
+Times aren't shown in the list. Deleting, renaming and searching chats aren't built.
+
+### How a story was made
+
+Decided on 2026-12-31. A page shows what a story was made from: who, where and what happens, its review words and options, the model, and everything the model was told, word for word. It is there to find out which idea led to a good or a dull story.
+
+- **It isn't prominent**, because the situation can give the plot away. It opens by right-clicking a story in the sidebar, or with a small button on the open story, which is easier to find and works with the keyboard.
+- **It takes the place of the story's text**, and going back returns to the story as it was left.
+- **Older stories say that it wasn't kept**, and still show their words and options.
 
 ## The words page
 

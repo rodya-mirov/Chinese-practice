@@ -475,7 +475,7 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
     std::fs::write(file("11", bad), "{").unwrap();
     let json = std::fs::read_to_string(file("12", newer)).unwrap();
-    let json = json.replace("\"format\": 5", "\"format\": 6");
+    let json = json.replace("\"format\": 6", "\"format\": 7");
     std::fs::write(file("12", newer), json).unwrap();
     std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
     std::fs::write(month.join(".DS_Store"), "").unwrap();
@@ -617,6 +617,31 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
     assert_eq!(session.words(chat).unwrap(), ["猫", "狗"]);
     session.send_message(chat, "你好".into()).await.unwrap();
     assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
+}
+
+#[tokio::test]
+async fn a_chat_keeps_what_its_story_was_made_from() {
+    let setup = setup();
+    let request = StoryRequest::new(StoryOptions::default(), vec!["猫".into()]);
+    let chat = setup.session.get_story(request.clone()).await.unwrap().id;
+
+    // Also after a restart, and after the chat goes on.
+    let session = open_in(setup.folder.path(), &setup.script);
+    session.open(chat).unwrap();
+    session.send_message(chat, "你好".into()).await.unwrap();
+    for session in [&setup.session, &session] {
+        let origin = session.origin(chat).unwrap();
+        assert_eq!(origin.model, Model::DEFAULT.name);
+        assert_eq!(origin.words, ["猫"]);
+        assert_eq!(origin.premise.as_ref(), Some(&request.premise));
+        let prompt = origin.prompt.unwrap();
+        let sent = crate::prompts::for_story(&request);
+        assert_eq!(
+            [&prompt.system, &prompt.request],
+            [&sent[0].content, &sent[1].content]
+        );
+        assert!(prompt.request.contains(&request.premise.person));
+    }
 }
 
 #[tokio::test]

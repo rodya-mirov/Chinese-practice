@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { logLookup } from "./api";
   import ChineseText, { type Picked } from "./ChineseText.svelte";
+  import Icon from "./Icon.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import type { LiveChat, Stories } from "./stories.svelte";
   import WordPanel from "./WordPanel.svelte";
@@ -90,6 +91,11 @@
 
 <main class={{ study }}>
   <header>
+    <button
+      class="mode"
+      aria-label="How this was made"
+      title="How this was made"
+      onclick={() => stories.showOrigin(chat.id)}><Icon name="info" /></button>
     <!-- Pressing the mouse leaves the focus in the message box. -->
     <button
       class={["mode", { primary: study }]}
@@ -218,12 +224,15 @@
   header {
     display: flex;
     justify-content: flex-end;
+    gap: 0.5rem;
     grid-column: 1 / -1;
     padding: 0.625rem 1rem;
     border-bottom: 1px solid var(--line);
   }
 
   .mode {
+    display: grid;
+    place-items: center;
     min-width: 2.75rem;
     padding-inline: 0;
     font-size: 1.25rem;

@@ -8,6 +8,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::history::Chat;
+use crate::prompts::Premise;
 use crate::{
     Dialect, History, Message, Model, Provider, ProviderError, SavedPractice, Story, StoryRequest,
 };
@@ -55,6 +56,70 @@ pub enum ChatPractice {
     New,
     Started,
     Finished,
+}
+
+/// What a story was made from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Origin {
+    pub at: DateTime<Utc>,
+    /// The name of the model that wrote it, or its id if it isn't in the list any more.
+    pub model: String,
+    pub dialect: &'static str,
+    pub vocabulary: &'static str,
+    pub grammar: &'static str,
+    /// The words to practise that it was asked to use.
+    pub words: Vec<String>,
+    /// What it was asked to be about. None if it is from before that was kept, as for the prompt.
+    pub premise: Option<Premise>,
+    pub prompt: Option<Prompt>,
+}
+
+/// Everything the model was told, word for word.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Prompt {
+    pub system: String,
+    pub request: String,
+    /// What the answer's title and text should hold.
+    pub title_description: String,
+    pub text_description: String,
+}
+
+impl From<&Chat> for Origin {
+    fn from(chat: &Chat) -> Self {
+        let options = &chat.options.story;
+        let model = &chat.story.model;
+        let premise = chat.premise.as_ref().map(|premise| Premise {
+            person: premise.person.clone(),
+            place: premise.place.clone(),
+            situation: premise.situation.clone(),
+        });
+        let prompt = chat.prompt.as_ref().map(|prompt| {
+            let told = |role: &str| {
+                let messages = prompt
+                    .messages
+                    .iter()
+                    .filter(|message| message.role == role);
+                let texts: Vec<_> = messages.map(|message| message.content.as_str()).collect();
+                texts.join("\n\n")
+            };
+            Prompt {
+                system: told("system"),
+                request: told("user"),
+                title_description: prompt.title_description.clone(),
+                text_description: prompt.text_description.clone(),
+            }
+        });
+        Self {
+            at: chat.story.at,
+            model: Model::find(model).map_or_else(|| model.clone(), |model| model.name.into()),
+            dialect: options.dialect.name(),
+            vocabulary: options.vocabulary.name(),
+            grammar: options.grammar.name(),
+            words: chat.words.clone(),
+            premise,
+            prompt,
+        }
+    }
 }
 
 impl From<&Chat> for OpenChat {
@@ -295,6 +360,13 @@ impl Session {
         let live = self.live(chat)?;
         let chat = live.chat.lock().unwrap();
         Ok(chat.words.clone())
+    }
+
+    /// What the story of a chat was made from.
+    pub fn origin(&self, chat: Uuid) -> Result<Origin, SessionError> {
+        let live = self.live(chat)?;
+        let chat = live.chat.lock().unwrap();
+        Ok(Origin::from(&*chat))
     }
 
     /// The practising of a chat, if it was started before.
