@@ -85,17 +85,13 @@ struct StoryChoices {
     grammar: Vec<LevelChoice>,
     most_review_words: usize,
     packs: Vec<PackChoice>,
-    /// What was chosen last. Its pack is one that can be used.
+    /// What was chosen last. Its pack may be one that can't be used, or that is gone.
     chosen: Choices,
 }
 
 #[tauri::command]
 fn get_story_options(saved: State<'_, SavedOptions>, ideas: State<'_, SavedIdeas>) -> StoryChoices {
     let packs = ideas.load_or_original();
-    let mut chosen = saved.load();
-    if let Some(pack) = packs.usable(&chosen.pack) {
-        chosen.pack = pack.id.clone();
-    }
     let packs = packs.0.into_iter().map(|pack| PackChoice {
         usable: pack.usable(),
         id: pack.id,
@@ -121,7 +117,7 @@ fn get_story_options(saved: State<'_, SavedOptions>, ideas: State<'_, SavedIdeas
         grammar: grammar.collect(),
         most_review_words: StoryOptions::MOST_REVIEW_WORDS,
         packs: packs.collect(),
-        chosen,
+        chosen: saved.load(),
     }
 }
 

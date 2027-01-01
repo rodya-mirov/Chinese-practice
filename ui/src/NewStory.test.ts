@@ -341,3 +341,30 @@ test("only a click on the label moves on to the text box", async () => {
   await settled();
   expect(document.activeElement).toBe(customText());
 });
+
+test("a pack that can't be used now is still the choice when it is back", async () => {
+  let current = packs.slice(0, 1);
+  const chosen = { ...firstOptions, pack: "travel" };
+  const calls = fakeBackend({
+    ...saved,
+    get_story_options: () => ({
+      dialects: [{ id: "standard", name: "Standard Mandarin" }, { id: "dongbei", name: "东北话" }],
+      vocabulary: [],
+      grammar: [],
+      most_review_words: 10,
+      packs: current,
+      chosen,
+    }),
+  });
+  const { user } = await openApp();
+  expect(dialect("Default").checked).toBe(true);
+  await user.click(dialect("东北话"));
+  expect(calls("save_story_options")).toEqual([{ options: { ...chosen, dialect: "dongbei" } }]);
+
+  current = packs;
+  await user.click(button("旧的"));
+  await settle();
+  await user.click(button("New story"));
+  await settle();
+  expect(dialect("Travel").checked).toBe(true);
+});

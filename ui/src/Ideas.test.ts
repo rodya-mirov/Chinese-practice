@@ -370,3 +370,46 @@ test("a pack that came with the app can be added back whole", async () => {
   expect(shown("Who")).toEqual(["a guide"]);
   expect(screen.queryByRole("button", { name: "Add back the pack “Travel”" })).toBeNull();
 });
+
+test("deleting a pack twice by accident deletes only one", async () => {
+  const calls = fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.click(button("Add back the pack “Travel”"));
+  await settle();
+  await user.dblClick(button("Delete pack"));
+  await settle();
+  expect(packNames()).toEqual(["Default", "Mine"]);
+  expect(calls("save_ideas")).toHaveLength(1);
+
+  await user.click(button("Undo"));
+  await settle();
+  expect(packNames()).toEqual(["Default", "Mine", "Travel"]);
+
+  button("Delete pack").focus();
+  await user.keyboard("{Enter}");
+  await settle();
+  expect(document.activeElement).toBe(button("Undo"));
+});
+
+test("a second deletion before the first is saved can't spoil the undo", async () => {
+  fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.selectOptions(select(), "Mine");
+  button("Delete pack").click();
+  button("Delete pack").click();
+  await settle();
+  await user.click(button("Undo"));
+  await settle();
+  expect(packNames()).toEqual(["Default", "Mine"]);
+});
+
+test("deleting a pack stops renaming it", async () => {
+  fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.selectOptions(select(), "Mine");
+  await user.click(button("Rename"));
+  await user.click(button("Delete pack"));
+  await settle();
+  expect(screen.queryByRole("textbox", { name: "New name of the pack" })).toBeNull();
+  button("Undo");
+});

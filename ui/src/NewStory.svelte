@@ -133,7 +133,7 @@
                 name="pack"
                 value={id}
                 disabled={!usable}
-                checked={!stories.custom && stories.options?.pack === id}
+                checked={!stories.custom && stories.pack === id}
                 onchange={() => {
                   stories.custom = false;
                   stories.choose({ pack: id });
