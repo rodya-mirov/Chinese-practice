@@ -3,12 +3,14 @@
 
   let {
     onback,
+    onideas,
     onkey,
     onspending,
     onbackups,
     oncredits,
   }: {
     onback: () => void;
+    onideas: () => void;
     onkey: () => void;
     onspending: () => void;
     onbackups: () => void;
@@ -23,6 +25,7 @@
 
   <div class="column">
     <h1>Settings</h1>
+    <button onclick={onideas}>Story ideas</button>
     <button onclick={onkey}>API key</button>
     <button onclick={onspending}>Spending</button>
     <button onclick={onbackups}>Backups</button>

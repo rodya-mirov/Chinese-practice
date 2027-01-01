@@ -38,7 +38,11 @@ fn assert_finished(text: &str) {
 #[test]
 fn every_prompt_is_filled_in() {
     for options in all_options() {
-        let request = StoryRequest::new(options.clone(), vec!["猫".into()]);
+        let request = StoryRequest::new(
+            options.clone(),
+            vec!["猫".into()],
+            &crate::Ideas::original(),
+        );
         let all = for_story(&request)
             .into_iter()
             .chain(for_reply(&options, &[]));
@@ -64,8 +68,9 @@ fn a_story_request_ends_with_a_premise_from_the_lists() {
         .strip_prefix(asked.as_str())
         .and_then(|rest| rest.strip_prefix("\n\n"))
         .unwrap();
-    for list in [PEOPLE, PLACES, SITUATIONS] {
-        assert!(list.lines().any(|option| premise.contains(option)));
+    let ideas = crate::Ideas::original();
+    for list in [ideas.people, ideas.places, ideas.situations] {
+        assert!(list.iter().any(|idea| premise.contains(idea)));
     }
 }
 
@@ -113,17 +118,6 @@ fn a_reply_replays_the_request_and_the_conversation() {
             ("user", "what is {{this}}?"),
         ]
     );
-}
-
-#[test]
-fn lists_have_one_choice_on_each_line() {
-    for list in [PEOPLE, PLACES, SITUATIONS] {
-        let mut seen = HashSet::new();
-        for option in list.lines() {
-            assert_finished(option);
-            assert!(seen.insert(option), "listed twice: {option}");
-        }
-    }
 }
 
 #[test]

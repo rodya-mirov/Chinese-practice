@@ -607,7 +607,11 @@ async fn messages_are_found_by_their_place() {
 #[tokio::test]
 async fn a_chat_keeps_the_words_its_story_was_asked_for() {
     let setup = setup();
-    let request = StoryRequest::new(StoryOptions::default(), vec!["猫".into(), "狗".into()]);
+    let request = StoryRequest::new(
+        StoryOptions::default(),
+        vec!["猫".into(), "狗".into()],
+        &crate::Ideas::original(),
+    );
     let chat = setup.session.get_story(request).await.unwrap().id;
     assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
 
@@ -622,7 +626,11 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
 #[tokio::test]
 async fn a_chat_keeps_what_its_story_was_made_from() {
     let setup = setup();
-    let request = StoryRequest::new(StoryOptions::default(), vec!["猫".into()]);
+    let request = StoryRequest::new(
+        StoryOptions::default(),
+        vec!["猫".into()],
+        &crate::Ideas::original(),
+    );
     let chat = setup.session.get_story(request.clone()).await.unwrap().id;
 
     // Also after a restart, and after the chat goes on.

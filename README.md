@@ -76,6 +76,10 @@ Your words are kept in one file, `~/Library/Application Support/com.rodya-mirov.
 
 To back it up, or go back to an earlier backup, choose "Settings", then "Backups". The backups are files in `vocabulary-backups` beside it, which can be copied somewhere safer.
 
+### Story ideas
+
+Who and what the stories are about can be changed in the app, with "Settings", then "Story ideas". The lists are kept in `story-ideas.json` in the same folder as the vocabulary. With `CHINESE_PRACTICE_CONTEXT=test` or canned text, the app uses `story-ideas-test.json` instead.
+
 ### Changing the prompts
 
 The prompts are plain text files in `crates/core/src/prompts/`. Names in double braces, such as `{{place}}`, are filled in by `prompts.rs` beside that folder. To see everything a model is told, put together, without a key or any cost:
@@ -83,6 +87,8 @@ The prompts are plain text files in `crates/core/src/prompts/`. Names in double 
 ```bash
 cargo run -p chinese-practice-core --example prompts
 ```
+
+The lists of people, places and situations there are only what the app starts with.
 
 What depends on the dialect is in a folder for each, such as `dongbei`. To see its prompts, add `-- dongbei`. In each of those, `words` and `grammar` have the levels of difficulty, such as `-- words=hsk-3 grammar=unrestricted`.
 
