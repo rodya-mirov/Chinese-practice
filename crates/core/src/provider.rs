@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::prompts::Premise;
+use crate::prompts::{About, Premise};
 use crate::{Model, StoryOptions};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -31,15 +31,15 @@ pub struct StoryRequest {
     pub options: StoryOptions,
     /// Words to practise, which the story should use.
     pub words: Vec<String>,
-    pub premise: Premise,
+    pub about: About,
 }
 
 impl StoryRequest {
-    pub fn new(options: StoryOptions, words: Vec<String>, premise: Premise) -> Self {
+    pub fn new(options: StoryOptions, words: Vec<String>, about: impl Into<About>) -> Self {
         Self {
             options,
             words,
-            premise,
+            about: about.into(),
         }
     }
 }

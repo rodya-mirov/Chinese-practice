@@ -2,6 +2,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use chinese_practice_core::prompts::About;
 use chinese_practice_core::{
     ApiKey, Backup, BackupReason, Choices, Context, Credits, DataState, Day, Dialect, Drill,
     EDITIONS, Edition, Explanation, Given, Grade, GrammarLevel, Group, History, KeyStore,
@@ -26,14 +27,22 @@ async fn get_story(
     vocabulary: State<'_, Arc<Vocabulary>>,
     ideas: State<'_, SavedIdeas>,
     options: Choices,
+    custom: Option<String>,
 ) -> Result<OpenChat, String> {
     let vocabulary = vocabulary.inner().clone();
     let Choices { story, pack } = options;
+    let about = match custom {
+        Some(custom) if custom.trim().is_empty() => {
+            return Err("There is nothing in the custom prompt.".into());
+        }
+        Some(custom) => About::Custom(custom.trim().into()),
+        None => ideas.load_or_original().draw(&pack).into(),
+    };
     let count = story.review_words;
     let words =
         tauri::async_runtime::spawn_blocking(move || vocabulary.for_story(count, &Local::now()));
     let words = words.await.unwrap_or_default();
-    let request = StoryRequest::new(story, words.clone(), ideas.load_or_original().draw(&pack));
+    let request = StoryRequest::new(story, words.clone(), about);
     let chat = session
         .get_story(request)
         .await

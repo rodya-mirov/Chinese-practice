@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::{
     Dialect, GrammarLevel, Message, Model, Sender, Story, StoryOptions, StoryRequest, WordLevel,
     files,
-    prompts::{self, Premise},
+    prompts::{self, About, Premise},
 };
 
 /// The version of the file format that this app writes, and the newest it can read.
@@ -26,10 +26,11 @@ use crate::{
 /// 5 added the levels of the story's words and grammar to its options.
 /// 6 added the premise of the story, and the prompt that asked for it.
 /// 7 added the pack of the premise.
+/// 8 added the premise in the user's own words.
 ///
 /// Fields are never renamed or given another meaning or shape, because people have files with the
 /// old ones. See `saved/README.md` for how to change the format.
-const FORMAT: u32 = 7;
+const FORMAT: u32 = 8;
 
 /// Fields that this version doesn't know. They are kept when the file is saved again.
 pub type Unknown = Map<String, Value>;
@@ -45,9 +46,13 @@ pub(crate) struct Chat {
     /// The words to practise that the story was asked to use.
     #[serde(default)]
     pub words: Vec<String>,
-    /// What the story was asked to be about. None in chats from before it was kept.
+    /// What the story was asked to be about, if that was drawn. None in chats from before it was
+    /// kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub premise: Option<SavedPremise>,
+    /// What the story was asked to be about, if the user wrote that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_premise: Option<String>,
     /// How the story was asked for. None in chats from before it was kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt: Option<SavedPrompt>,
@@ -195,12 +200,17 @@ pub(crate) struct SavedMessage {
 impl Chat {
     pub fn new(story: Story, request: StoryRequest, model: Model) -> Self {
         let prompt = SavedPrompt::new(&request);
+        let (premise, custom_premise) = match request.about {
+            About::Drawn(premise) => (Some(premise.into()), None),
+            About::Custom(custom) => (None, Some(custom)),
+        };
         Self {
             format: FORMAT,
             id: Uuid::new_v4(),
             options: request.options.into(),
             words: request.words,
-            premise: Some(request.premise.into()),
+            premise,
+            custom_premise,
             prompt: Some(prompt),
             practice: None,
             practised: None,

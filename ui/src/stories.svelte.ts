@@ -129,6 +129,10 @@ export class Stories {
   packs = $state.raw<StoryChoices["packs"]>([]);
   /** What the next story should be like. Undefined until the last choice has been read. */
   options = $state.raw<StoryOptions>();
+  /** Whether the next story is about what the user writes, and not drawn from the pack. */
+  custom = $state(false);
+  /** What the user wrote for it. Only kept until there is a story. */
+  customText = $state("");
   /** Why the last choice couldn't be saved. */
   optionsError = $state("");
 
@@ -223,14 +227,18 @@ export class Stories {
     if (this.options === options) this.optionsError = error;
   }
 
+  get canWrite() {
+    return !this.writing && !!this.options && (!this.custom || this.customText.trim() !== "");
+  }
+
   /** Shows the story when it is ready, unless the user has gone to another chat by then. */
   async write() {
-    if (this.writing || !this.options) return;
+    if (!this.canWrite || !this.options) return;
     this.storyError = "";
     this.writing = true;
     let chat: Chat;
     try {
-      chat = await getStory(this.options);
+      chat = await getStory(this.options, this.custom ? this.customText : undefined);
     } catch (error) {
       this.storyError = String(error);
       return;
@@ -238,6 +246,9 @@ export class Stories {
       // Before the list is read, or the user could go back to wait for a story that is here.
       this.writing = false;
     }
+    // The text was for this one story.
+    this.custom = false;
+    this.customText = "";
     this.#chats.set(chat.id, new LiveChat(chat));
     if (this.showing === "new") this.showing = chat.id;
     await this.list();

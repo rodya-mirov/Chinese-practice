@@ -18,6 +18,18 @@
     }
   }
 
+  let middle = $state<HTMLElement>();
+  let text = $state<HTMLElement>();
+  /** After a click the user can type at once. The arrow keys have to be able to go on. */
+  function chooseCustom(clicked: boolean) {
+    stories.custom = true;
+    setTimeout(() => {
+      if (clicked) text?.focus();
+      // The box and the button below it can be out of sight.
+      if (middle) middle.scrollTop = middle.scrollHeight;
+    });
+  }
+
   const summary = (levels: Level[], chosen?: string) => levels.find(({ id }) => id === chosen)?.summary;
 
   onMount(() => {
@@ -50,7 +62,7 @@
 {/snippet}
 
 <main>
-  <div class="middle">
+  <div class="middle" bind:this={middle}>
     {#if stories.writing}
       <p class="status" role="status">Writing a story…</p>
     {:else}
@@ -122,20 +134,44 @@
                 name="pack"
                 value={id}
                 disabled={!usable}
-                checked={stories.options?.pack === id}
-                onchange={() => stories.choose({ pack: id })}
+                checked={!stories.custom && stories.options?.pack === id}
+                onchange={() => {
+                  stories.custom = false;
+                  stories.choose({ pack: id });
+                }}
               />
               {name}
             </label>
           {/each}
+          <label>
+            <input
+              type="radio"
+              name="pack"
+              value="custom prompt"
+              checked={stories.custom}
+              onclick={(event) => chooseCustom(event.detail > 0)}
+            />
+            Custom
+          </label>
         </fieldset>
+        {#if stories.custom}
+          <label class="custom">
+            What should it be about?
+            <textarea
+              bind:this={text}
+              bind:value={stories.customText}
+              rows="3"
+              placeholder="Two sisters open a bakery, but neither of them can bake."
+            ></textarea>
+          </label>
+        {/if}
         {#if stories.optionsError}
           <p class="error" role="alert">
             This choice won’t be remembered: {stories.optionsError}
           </p>
         {/if}
 
-        <button class="primary" disabled={!stories.options}>Write story</button>
+        <button class="primary" disabled={!stories.canWrite}>Write story</button>
       </form>
     {/if}
   </div>
@@ -211,6 +247,26 @@
     justify-content: space-between;
     color: var(--muted);
     font-size: 0.9375rem;
+  }
+
+  .custom {
+    display: grid;
+    gap: 0.375rem;
+    color: var(--muted);
+    font-size: 0.9375rem;
+  }
+
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--control-line);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 1rem;
+    resize: vertical;
   }
 
   select {

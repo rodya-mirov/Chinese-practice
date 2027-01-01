@@ -69,8 +69,11 @@ pub struct Origin {
     pub grammar: &'static str,
     /// The words to practise that it was asked to use.
     pub words: Vec<String>,
-    /// What it was asked to be about. None if it is from before that was kept, as for the prompt.
+    /// What it was asked to be about, if that was drawn.
     pub premise: Option<Premise>,
+    /// What it was asked to be about, if the user wrote that.
+    pub custom_premise: Option<String>,
+    /// None if it is from before this was kept, as for what it was asked to be about.
     pub prompt: Option<Prompt>,
 }
 
@@ -118,6 +121,7 @@ impl From<&Chat> for Origin {
             grammar: options.grammar.name(),
             words: chat.words.clone(),
             premise,
+            custom_premise: chat.custom_premise.clone(),
             prompt,
         }
     }
