@@ -21,6 +21,7 @@
   const summary = (levels: Level[], chosen?: string) => levels.find(({ id }) => id === chosen)?.summary;
 
   onMount(() => {
+    stories.loadOptions();
     count();
     // Words come due while the screen is open, and a new day starts.
     const timer = setInterval(count, 60_000);
@@ -109,6 +110,25 @@
             </select>
           </label>
         {/if}
+        <fieldset class="packs">
+          <legend>Story ideas</legend>
+          {#each stories.packs as { id, name, usable } (id)}
+            <label
+              class={{ unusable: !usable }}
+              title={usable ? undefined : "Needs an idea in each list. See Settings, then Story ideas."}
+            >
+              <input
+                type="radio"
+                name="pack"
+                value={id}
+                disabled={!usable}
+                checked={stories.options?.pack === id}
+                onchange={() => stories.choose({ pack: id })}
+              />
+              {name}
+            </label>
+          {/each}
+        </fieldset>
         {#if stories.optionsError}
           <p class="error" role="alert">
             This choice won’t be remembered: {stories.optionsError}
@@ -218,6 +238,20 @@
   .levels label {
     flex: auto;
     white-space: nowrap;
+  }
+
+  /* The user names these, so one can be too long for a line. */
+  .packs label {
+    flex: auto;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .unusable {
+    border-color: var(--line);
+    background: transparent;
+    color: var(--muted);
+    cursor: default;
   }
 
   fieldset label:has(:checked) {

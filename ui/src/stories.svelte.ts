@@ -16,6 +16,7 @@ import {
   type Dialect,
   type Level,
   type Message,
+  type StoryChoices,
   type StoryOptions,
 } from "./api";
 
@@ -125,6 +126,7 @@ export class Stories {
   vocabulary = $state.raw<Level[]>([]);
   grammar = $state.raw<Level[]>([]);
   mostReviewWords = $state(0);
+  packs = $state.raw<StoryChoices["packs"]>([]);
   /** What the next story should be like. Undefined until the last choice has been read. */
   options = $state.raw<StoryOptions>();
   /** Why the last choice couldn't be saved. */
@@ -190,13 +192,21 @@ export class Stories {
     this.list();
   }
 
+  /** Also finds the packs that were changed meanwhile. Keeps what was chosen since the start. */
   async loadOptions() {
-    const { dialects, vocabulary, grammar, most_review_words, chosen } = await getStoryOptions();
+    const { dialects, vocabulary, grammar, most_review_words, packs, chosen } =
+      await getStoryOptions();
     this.dialects = dialects;
     this.vocabulary = vocabulary;
     this.grammar = grammar;
     this.mostReviewWords = most_review_words;
-    this.options = chosen;
+    this.packs = packs;
+    this.options ??= chosen;
+    const { pack } = this.options;
+    // It can have been deleted.
+    if (!packs.some(({ id, usable }) => id === pack && usable)) {
+      this.options = { ...this.options, pack: chosen.pack };
+    }
   }
 
   async choose(change: Partial<StoryOptions>) {

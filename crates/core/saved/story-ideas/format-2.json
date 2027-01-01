@@ -1,0 +1,29 @@
+{
+  "format": 2,
+  "packs": [
+    {
+      "id": "default",
+      "name": "Mine",
+      "people": [
+        "a doctor",
+        "一只猫"
+      ],
+      "places": [
+        "in a taxi"
+      ],
+      "situations": [
+        "someone finds a note",
+        "a small lie gets bigger"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Marriage",
+      "people": [
+        "a bride"
+      ],
+      "places": [],
+      "situations": []
+    }
+  ]
+}

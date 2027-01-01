@@ -41,7 +41,7 @@ fn every_prompt_is_filled_in() {
         let request = StoryRequest::new(
             options.clone(),
             vec!["猫".into()],
-            &crate::Ideas::original(),
+            crate::prompts::Premise::original(),
         );
         let all = for_story(&request)
             .into_iter()
@@ -68,7 +68,7 @@ fn a_story_request_ends_with_a_premise_from_the_lists() {
         .strip_prefix(asked.as_str())
         .and_then(|rest| rest.strip_prefix("\n\n"))
         .unwrap();
-    let ideas = crate::Ideas::original();
+    let ideas = crate::Packs::original().0.remove(0).ideas;
     for list in [ideas.people, ideas.places, ideas.situations] {
         assert!(list.iter().any(|idea| premise.contains(idea)));
     }

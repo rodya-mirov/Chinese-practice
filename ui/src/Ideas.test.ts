@@ -1,32 +1,56 @@
 import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
-import type { GivenIdeas, Ideas } from "./api";
+import type { GivenIdeas, Pack } from "./api";
 import App from "./App.svelte";
 import { fakeBackend, settle } from "./testing/backend";
 
-const few: Ideas = {
+const few = {
   people: ["a doctor", "a cat"],
   places: ["in a taxi"],
   situations: ["someone finds a note", "a small lie gets bigger"],
 };
 
+const first: Pack[] = [
+  { id: "default", name: "Default", ...few },
+  { id: "mine", name: "Mine", people: ["a bride"], places: ["in church"], situations: ["it rains"] },
+];
+const travel: Pack = { id: "travel", name: "Travel", people: ["a guide"], places: [], situations: [] };
+
+const texts = ({ people, places, situations }: Pack) => [people, places, situations];
+
 /** Keeps the ideas, and refuses what the real one refuses in these tests. */
-function ideasBackend(first: Ideas = few) {
+function ideasBackend() {
   let saved = first;
   return {
     get_language_data: () => ({ state: "ready" }),
     get_ideas: () => saved,
-    save_ideas: ({ ideas }: { ideas: Ideas }) => {
-      for (const list of Object.values(ideas) as string[][]) {
-        if (list.length === 0) throw "Each list needs at least one idea.";
-        if (new Set(list).size < list.length) throw "Already in this list.";
+    get_original_ideas: () => [first[0], travel],
+    save_ideas: ({ packs }: { packs: Pack[] }) => {
+      if (new Set(packs.map(({ name }) => name)).size < packs.length) throw "Same name.";
+      for (const pack of packs) {
+        const old = saved.find(({ id }) => id === pack.id);
+        texts(pack).forEach((list, i) => {
+          if (list.length === 0 && old && texts(old)[i].length) throw "Each list needs at least one idea.";
+          if (new Set(list).size < list.length) throw "Already in this list.";
+        });
       }
-      return (saved = ideas);
+      return (saved = packs);
     },
-    add_original_ideas: () => (saved = { ...saved, people: [...saved.people, "a waiter"] }),
-    start_ideas_over: () => (saved = { ...saved, people: ["a waiter"] }),
-    get_idea_example: ({ given }: { given: GivenIdeas }) => `About ${JSON.stringify(given)}`,
+    create_pack: ({ name }: { name: string }) =>
+      (saved = [...saved, { id: `id of ${name}`, name, people: [], places: [], situations: [] }]),
+    add_original_ideas: ({ pack }: { pack: string }) =>
+      (saved =
+        pack === "travel"
+          ? [...saved, travel]
+          : saved.map((p) => (p.id === pack ? { ...p, people: [...p.people, "a waiter"] } : p))),
+    start_ideas_over: () => (saved = [{ ...first[0], people: ["a waiter"] }]),
+    get_idea_example: ({ pack, given }: { pack: string; given: GivenIdeas }) => {
+      const found = saved.find(({ id }) => id === pack)!;
+      return texts(found).every((list) => list.length)
+        ? `${found.name}: about ${JSON.stringify(given)}`
+        : null;
+    },
   };
 }
 
@@ -53,7 +77,7 @@ test("the page opens from the settings, and goes back there", async () => {
   expect(shown("Who")).toEqual(few.people);
   expect(shown("Where")).toEqual(few.places);
   expect(shown("What happens")).toEqual(few.situations);
-  screen.getByText("About {}");
+  screen.getByText("Default: about {}");
 
   await user.click(button("← Back"));
   button("API key");
@@ -68,10 +92,10 @@ test("an idea is added at the end, and shown in an example", async () => {
 
   expect(shown("Where")).toEqual(["in a taxi", "on the moon"]);
   expect(calls("save_ideas")).toEqual([
-    { ideas: { ...few, places: ["in a taxi", "on the moon"] } },
+    { packs: [{ ...first[0], places: ["in a taxi", "on the moon"] }, first[1]] },
   ]);
   expect(field("New idea for “Where”").value).toBe("");
-  screen.getByText('About {"place":"on the moon"}');
+  screen.getByText('Default: about {"place":"on the moon"}');
 });
 
 test("an idea that is refused stays in the box, with the reason", async () => {
@@ -110,7 +134,7 @@ test("leaving an idea saves it too, but not if nothing changed", async () => {
   await user.click(button("← Back"));
   await settle();
   expect(calls("save_ideas")).toEqual([
-    { ideas: { ...few, people: ["a doctor on holiday", "a cat"] } },
+    { packs: [{ ...first[0], people: ["a doctor on holiday", "a cat"] }, first[1]] },
   ]);
 });
 
@@ -252,4 +276,97 @@ test("ideas that can't be read are only replaced when asked", async () => {
   await settle();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(shown("Who")).toContain("a waiter");
+});
+
+const select = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Pack" });
+const packNames = () => within(select()).getAllByRole("option").map((option) => option.textContent);
+
+test("each pack has its own ideas", async () => {
+  const calls = fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.selectOptions(select(), "Mine");
+  await settle();
+  expect(shown("Who")).toEqual(["a bride"]);
+  screen.getByText("Mine: about {}");
+  // It didn't come with the app.
+  expect(screen.queryByRole("button", { name: "Add back the originals" })).toBeNull();
+
+  await user.type(field("New idea for “Who”"), "a groom{Enter}");
+  await settle();
+  expect(calls("save_ideas")).toEqual([
+    { packs: [first[0], { ...first[1], people: ["a bride", "a groom"] }] },
+  ]);
+  await user.selectOptions(select(), "Default");
+  expect(shown("Who")).toEqual(few.people);
+});
+
+test("an idea that was being edited is saved in its own pack", async () => {
+  const calls = fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.type(field("Edit “a doctor”"), " x");
+  await user.selectOptions(select(), "Mine");
+  await settle();
+  expect(calls("save_ideas")).toEqual([
+    { packs: [{ ...first[0], people: ["a doctor x", "a cat"] }, first[1]] },
+  ]);
+  expect(shown("Who")).toEqual(["a bride"]);
+});
+
+test("a new pack is shown, and says what it needs", async () => {
+  fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.click(button("New pack"));
+  await user.keyboard("Marriage{Enter}");
+  await settle();
+
+  expect(packNames()).toEqual(["Default", "Mine", "Marriage"]);
+  expect(select().value).toBe("id of Marriage");
+  screen.getByText(/once each list has an idea/);
+  for (const [list, idea] of [["Who", "a bride"], ["Where", "at home"], ["What happens", "it rains"]]) {
+    await user.type(field(`New idea for “${list}”`), `${idea}{Enter}`);
+    await settle();
+  }
+  screen.getByText('Marriage: about {"situation":"it rains"}');
+});
+
+test("a pack is renamed, but not to the name of another", async () => {
+  fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.click(button("Rename"));
+  const name = field("New name of the pack");
+  expect([name.value, document.activeElement]).toEqual(["Default", name]);
+  await user.clear(name);
+  await user.type(name, "Mine{Enter}");
+  await settle();
+  expect(screen.getByRole("alert").textContent).toBe("Same name.");
+
+  await user.type(name, " too{Enter}");
+  await settle();
+  expect(packNames()).toEqual(["Mine too", "Mine"]);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("a deleted pack can be brought back", async () => {
+  fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.selectOptions(select(), "Mine");
+  await user.click(button("Delete pack"));
+  await settle();
+  expect(packNames()).toEqual(["Default"]);
+  expect(shown("Who")).toEqual(few.people);
+
+  await user.click(button("Undo"));
+  await settle();
+  expect(packNames()).toEqual(["Default", "Mine"]);
+  expect(shown("Who")).toEqual(["a bride"]);
+});
+
+test("a pack that came with the app can be added back whole", async () => {
+  fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.click(button("Add back the pack “Travel”"));
+  await settle();
+  expect(select().value).toBe("travel");
+  expect(shown("Who")).toEqual(["a guide"]);
+  expect(screen.queryByRole("button", { name: "Add back the pack “Travel”" })).toBeNull();
 });

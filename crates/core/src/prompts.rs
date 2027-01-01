@@ -1,8 +1,8 @@
 //! Everything the model is told, in one place.
 //!
 //! The wording is in the text files in `prompts/`, which are built into the app. The end of a
-//! file is trimmed. In the lists, such as `people.txt`, each line is one choice. Those are only where
-//! the user's own lists start, which `ideas.rs` keeps.
+//! file is trimmed. In the lists in `ideas/`, each line is one choice. Those are only where the
+//! user's own packs start, which `ideas.rs` keeps.
 //!
 //! To see all of it put together: `cargo run -p chinese-practice-core --example prompts`
 //!
@@ -98,6 +98,8 @@ pub struct Premise {
     pub person: String,
     pub place: String,
     pub situation: String,
+    /// The name of the pack that they were drawn from. Not known for older stories.
+    pub pack: Option<String>,
 }
 
 /// Asks for a new story.

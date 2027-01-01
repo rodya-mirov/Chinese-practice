@@ -2,18 +2,20 @@
   import { onMount, tick } from "svelte";
   import {
     addOriginalIdeas,
+    createPack,
     getIdeaExample,
     getIdeas,
+    getOriginalIdeas,
     saveIdeas,
     startIdeasOver,
     type GivenIdeas,
-    type Ideas,
+    type Pack,
   } from "./api";
   import IdeaRow from "./IdeaRow.svelte";
 
   let { onback }: { onback: () => void } = $props();
 
-  type List = keyof Ideas;
+  type List = "people" | "places" | "situations";
   const lists: { list: List; part: keyof GivenIdeas; name: string; hint: string }[] = [
     { list: "people", part: "person", name: "Who", hint: "a baker" },
     { list: "places", part: "place", name: "Where", hint: "in a bakery" },
@@ -26,18 +28,34 @@
     text: string;
   }
   type Rows = Record<List, Row[]>;
+  interface PackRows {
+    id: string;
+    name: string;
+    rows: Rows;
+  }
 
-  let rows = $state.raw<Rows>();
+  let packs = $state.raw<PackRows[]>();
+  /** The packs as they come with the app. */
+  let originals = $state.raw<Pack[]>([]);
+  /** The id of the pack that is shown. */
+  let showing = $state("");
+  const shown = $derived(packs?.find(({ id }) => id === showing) ?? packs?.[0]);
+  const deleted = $derived(originals.filter(({ id }) => !packs?.some((pack) => pack.id === id)));
+  /** The name that is being typed, for a pack or for a new one. */
+  let naming = $state<{ id?: string; name: string; error: string }>();
+
   let nextId = 0;
   let loadError = $state("");
   let error = $state("");
-  let example = $state("");
-  /** What was done last, and the rows before it if it can be undone. */
-  let done = $state.raw<{ message: string; before?: Rows }>();
+  /** Null if the pack doesn't have enough ideas for one. */
+  let example = $state<string | null>("");
+  /** What was done last. If it can be undone, also the packs before it and which one was shown. */
+  let done = $state.raw<{ message: string; before?: { packs: PackRows[]; showing: string } }>();
   let added = $state<Record<List, string>>({ people: "", places: "", situations: "" });
   let addErrors = $state<Record<List, string>>({ people: "", places: "", situations: "" });
 
   let undoButton = $state<HTMLElement>();
+  let select = $state<HTMLElement>();
   let latestExample = 0;
 
   // One change after the other, so that each starts from what the last one saved.
@@ -50,28 +68,61 @@
 
   /** Shows an example, with an idea that was just written if there is one. */
   async function showExample(given: GivenIdeas = {}) {
+    if (!shown) return;
     const request = ++latestExample;
-    const text = await getIdeaExample(given);
+    const text = await getIdeaExample(shown.id, given);
     if (request === latestExample) example = text;
+  }
+
+  function show(id: string) {
+    showing = id;
+    naming = undefined;
+    error = "";
+    addErrors = { people: "", places: "", situations: "" };
+    showExample();
   }
 
   const perList = <T,>(get: (list: List) => T) =>
     Object.fromEntries(lists.map(({ list }) => [list, get(list)])) as Record<List, T>;
 
   /** Rows for ideas from the backend. Those that are there already stay the same. */
-  const rowsFor = (ideas: Ideas, now?: Rows): Rows =>
-    perList((list) =>
-      ideas[list].map((text) => now?.[list].find((row) => row.text === text) ?? { id: nextId++, text }),
+  const rowsFor = (found: Pack[], now?: PackRows[]): PackRows[] =>
+    found.map((pack) => {
+      const rows = now?.find(({ id }) => id === pack.id)?.rows;
+      const row = (list: List, text: string) =>
+        rows?.[list].find((row) => row.text === text) ?? { id: nextId++, text };
+      return {
+        id: pack.id,
+        name: pack.name,
+        rows: perList((list) => pack[list].map((text) => row(list, text))),
+      };
+    });
+
+  async function store(next: PackRows[]) {
+    const texts = (rows: Rows) => perList((list) => rows[list].map(({ text }) => text));
+    const saved = await saveIdeas(next.map(({ id, name, rows }) => ({ id, name, ...texts(rows) })));
+    packs = next.map(({ id, rows }, i) => ({
+      id,
+      name: saved[i].name,
+      rows: perList((list) => rows[list].map(({ id }, j) => ({ id, text: saved[i][list][j] }))),
+    }));
+  }
+
+  /** The packs with one list of one of them changed. */
+  const withList = (pack: string, list: List, change: (rows: Row[]) => Row[]) =>
+    packs!.map((other) =>
+      other.id === pack
+        ? { ...other, rows: { ...other.rows, [list]: change(other.rows[list]) } }
+        : other,
     );
 
-  async function store(next: Rows) {
-    const saved = await saveIdeas(perList((list) => next[list].map(({ text }) => text)));
-    rows = perList((list) => next[list].map(({ id }, place) => ({ id, text: saved[list][place] })));
-  }
+  const rowsOf = (pack: string, list: List) =>
+    packs!.find(({ id }) => id === pack)?.rows[list] ?? [];
 
   async function load() {
     try {
-      rows = rowsFor(await getIdeas());
+      originals = await getOriginalIdeas();
+      packs = rowsFor(await getIdeas());
       loadError = "";
       await showExample();
     } catch (e) {
@@ -79,12 +130,12 @@
     }
   }
 
-  const add = (list: List, part: keyof GivenIdeas) =>
+  const add = (pack: string, list: List, part: keyof GivenIdeas) =>
     inTurn(async () => {
       const text = added[list];
       addErrors[list] = error = "";
       try {
-        await store({ ...rows!, [list]: [...rows![list], { id: nextId++, text }] });
+        await store(withList(pack, list, (rows) => [...rows, { id: nextId++, text }]));
       } catch (e) {
         addErrors[list] = String(e);
         return;
@@ -94,15 +145,18 @@
       showExample({ [part]: text });
     });
 
-  const edit = (list: List, part: keyof GivenIdeas, id: number, text: string) =>
+  const edit = (pack: string, list: List, part: keyof GivenIdeas, id: number, text: string) =>
     inTurn(async () => {
-      const row = rows![list].find((row) => row.id === id);
+      const row = rowsOf(pack, list).find((row) => row.id === id);
       // Enter and then leaving the idea both save it, and it can be deleted by then.
       if (!row || row.text === text) return;
       error = "";
-      await store({ ...rows!, [list]: rows![list].map((row) => (row.id === id ? { id, text } : row)) });
+      await store(
+        withList(pack, list, (rows) => rows.map((row) => (row.id === id ? { id, text } : row))),
+      );
       done = undefined;
-      showExample({ [part]: text });
+      // Another pack can be shown by then.
+      showExample(shown?.id === pack ? { [part]: text } : {});
     });
 
   /** Runs something that can only fail for the page as a whole. */
@@ -118,42 +172,81 @@
       showExample();
       await tick();
       // What was clicked may be gone.
-      if (document.activeElement === document.body) undoButton?.focus();
+      if (document.activeElement === document.body) (undoButton ?? select)?.focus();
     });
 
-  const remove = (list: List, id: number) =>
+  const remove = (pack: string, list: List, id: number) =>
     change(async () => {
-      const before = rows!;
-      const row = before[list].find((row) => row.id === id);
+      const before = { packs: packs!, showing: pack };
+      const row = rowsOf(pack, list).find((row) => row.id === id);
       if (!row) return done;
-      await store({ ...before, [list]: before[list].filter((row) => row.id !== id) });
+      await store(withList(pack, list, (rows) => rows.filter((row) => row.id !== id)));
       return { message: `Deleted “${row.text}”.`, before };
     });
 
-  const undo = (before: Rows) =>
+  const removePack = ({ id, name }: PackRows) =>
+    change(async () => {
+      const before = { packs: packs!, showing: id };
+      await store(packs!.filter((pack) => pack.id !== id));
+      return { message: `Deleted the pack “${name}”.`, before };
+    });
+
+  const undo = (before: { packs: PackRows[]; showing: string }) =>
     change(async () => {
       // An edit was still being saved when this was clicked, and would be lost.
       if (done?.before !== before) return done;
-      await store(before);
+      await store(before.packs);
+      showing = before.showing;
       return { message: "Undone." };
     });
 
-  const addOriginals = () =>
+  const addOriginals = (id: string, name: string) =>
     change(async () => {
-      const before = rows!;
-      rows = rowsFor(await addOriginalIdeas(), before);
-      const count = (rows: Rows) => lists.reduce((sum, { list }) => sum + rows[list].length, 0);
-      const more = count(rows) - count(before);
+      const before = { packs: packs!, showing: shown!.id };
+      const count = () => lists.reduce((sum, { list }) => sum + rowsOf(id, list).length, 0);
+      const had = count();
+      packs = rowsFor(await addOriginalIdeas(id), packs);
+      showing = id;
+      const more = count() - had;
+      if (had === 0) return { message: `Added the pack “${name}” back.`, before };
       if (more === 0) return { message: "None of the originals were missing." };
       return { message: `Added ${more} ${more === 1 ? "idea" : "ideas"} back.`, before };
     });
 
   const startOver = () =>
     change(async () => {
-      rows = rowsFor(await startIdeasOver());
+      packs = rowsFor(await startIdeasOver());
       loadError = "";
       return undefined;
     });
+
+  const saveName = () =>
+    inTurn(async () => {
+      if (!naming) return;
+      const { id, name } = naming;
+      naming.error = error = "";
+      try {
+        if (id === undefined) {
+          packs = rowsFor(await createPack(name), packs);
+          showing = packs.at(-1)!.id;
+        } else {
+          await store(packs!.map((pack) => (pack.id === id ? { ...pack, name } : pack)));
+        }
+      } catch (e) {
+        if (naming) naming.error = String(e);
+        return;
+      }
+      naming = undefined;
+      done = undefined;
+      showExample();
+      await tick();
+      select?.focus();
+    });
+
+  function stopNaming() {
+    naming = undefined;
+    select?.focus();
+  }
 
   onMount(() => {
     load();
@@ -173,8 +266,8 @@
     <div class="column">
       <h1>Story ideas</h1>
       <p>
-        Each new story draws one idea from each list. Click an idea to change it. Changes count from
-        the next story.
+        Each new story draws one idea from each list of the pack that is chosen for it. Click an idea
+        to change it. Changes count from the next story.
       </p>
       {#if error}
         <p class="error" role="alert">{error}</p>
@@ -188,10 +281,62 @@
         <button onclick={load}>Try again</button>
         <button onclick={startOver}>Start over with the originals</button>
         <p class="muted">Starting over keeps the old file under another name.</p>
-      {:else if rows}
+      {:else if shown}
+        <div class="bar">
+          <label>
+            Pack
+            <select
+              bind:this={select}
+              value={shown.id}
+              onchange={(event) => show(event.currentTarget.value)}
+            >
+              {#each packs as { id, name } (id)}
+                <option value={id}>{name}</option>
+              {/each}
+            </select>
+          </label>
+          <button onclick={() => (naming = { id: shown.id, name: shown.name, error: "" })}>
+            Rename
+          </button>
+          <button onclick={() => removePack(shown)}>Delete pack</button>
+          <button onclick={() => (naming = { name: "", error: "" })}>New pack</button>
+        </div>
+        {#if naming}
+          <form
+            class="naming"
+            onsubmit={(event) => {
+              event.preventDefault();
+              saveName();
+            }}
+          >
+            <input
+              type="text"
+              aria-label={naming.id === undefined ? "Name of the new pack" : "New name of the pack"}
+              placeholder="Name"
+              autocomplete="off"
+              bind:value={naming.name}
+              onkeydown={(event) => {
+                if (event.key === "Escape" && !event.isComposing && event.keyCode !== 229) stopNaming();
+              }}
+              {@attach (input) => input.focus()}
+            />
+            <button class="primary" disabled={naming.name.trim() === ""}>
+              {naming.id === undefined ? "Create" : "Save"}
+            </button>
+            <button type="button" onclick={stopNaming}>Cancel</button>
+          </form>
+          {#if naming.error}
+            <p class="error" role="alert">{naming.error}</p>
+          {/if}
+        {/if}
+
         <section class="example" aria-label="Example">
-          <p>{example}</p>
-          <button onclick={() => showExample()}>Another example</button>
+          {#if example === null}
+            <p class="muted">Stories can use this pack once each list has an idea.</p>
+          {:else}
+            <p>{example}</p>
+            <button onclick={() => showExample()}>Another example</button>
+          {/if}
         </section>
 
         <div class="lists">
@@ -199,18 +344,18 @@
             <section aria-label={name}>
               <h2>{name}</h2>
               <ul>
-                {#each rows[list] as { id, text } (id)}
+                {#each shown.rows[list] as { id, text } (id)}
                   <IdeaRow
                     idea={text}
-                    onsave={(text) => edit(list, part, id, text)}
-                    ondelete={() => remove(list, id)}
+                    onsave={(text) => edit(shown.id, list, part, id, text)}
+                    ondelete={() => remove(shown.id, list, id)}
                   />
                 {/each}
               </ul>
               <form
                 onsubmit={(event) => {
                   event.preventDefault();
-                  add(list, part);
+                  add(shown.id, list, part);
                 }}
               >
                 <input
@@ -229,7 +374,14 @@
           {/each}
         </div>
 
-        <button onclick={addOriginals}>Add back the originals</button>
+        <div class="bar">
+          {#if originals.some(({ id }) => id === shown.id)}
+            <button onclick={() => addOriginals(shown.id, shown.name)}>Add back the originals</button>
+          {/if}
+          {#each deleted as { id, name } (id)}
+            <button onclick={() => addOriginals(id, name)}>Add back the pack “{name}”</button>
+          {/each}
+        </div>
       {/if}
     </div>
   </div>
@@ -294,6 +446,36 @@
   .error {
     color: var(--error);
     overflow-wrap: anywhere;
+  }
+
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .bar label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  select {
+    min-width: 10rem;
+    max-width: 100%;
+    padding: 0.5rem;
+    border: 1px solid var(--control-line);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+  }
+
+  .naming {
+    max-width: 30rem;
+    margin-top: 0.5rem;
   }
 
   .example {

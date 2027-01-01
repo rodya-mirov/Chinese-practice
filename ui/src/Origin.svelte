@@ -47,6 +47,10 @@
             <dd>{origin.premise.place}</dd>
             <dt>What happens</dt>
             <dd>{origin.premise.situation}</dd>
+            {#if origin.premise.pack}
+              <dt>Drawn from</dt>
+              <dd>{origin.premise.pack}</dd>
+            {/if}
           {/if}
           <dt>Review words</dt>
           <dd lang={origin.words.length ? "zh-Hans" : undefined}>{origin.words.join("、") || "None"}</dd>

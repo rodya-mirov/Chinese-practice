@@ -7,7 +7,7 @@
 //! grammar=unrestricted`.
 
 use chinese_practice_core::{
-    Dialect, GrammarLevel, Ideas, Message, Sender, StoryOptions, StoryRequest, WordLevel, prompts,
+    Dialect, GrammarLevel, Message, Sender, StoryOptions, StoryRequest, WordLevel, prompts,
 };
 
 fn main() {
@@ -22,7 +22,7 @@ fn main() {
         }
     }
     let words = ["(a word to practise)", "(another)"].map(String::from);
-    let request = StoryRequest::new(options.clone(), words.into(), &Ideas::original());
+    let request = StoryRequest::new(options.clone(), words.into(), prompts::Premise::original());
 
     println!("# A new story");
     print(&prompts::for_story(&request));

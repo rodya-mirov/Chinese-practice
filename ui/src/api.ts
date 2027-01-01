@@ -40,7 +40,7 @@ export interface Origin {
   /** The words to practise that it was asked to use. */
   words: string[];
   /** What it was asked to be about. Null for a story from before this was kept, as for the prompt. */
-  premise: { person: string; place: string; situation: string } | null;
+  premise: { person: string; place: string; situation: string; pack: string | null } | null;
   /** Everything the model was told, word for word. */
   prompt: {
     system: string;
@@ -64,6 +64,8 @@ export interface StoryOptions {
   vocabulary: string;
   /** The id of one of the levels of grammar. */
   grammar: string;
+  /** The id of the pack that its ideas are drawn from. */
+  pack: string;
 }
 
 export interface Dialect {
@@ -85,6 +87,8 @@ export interface StoryChoices {
   vocabulary: Level[];
   grammar: Level[];
   most_review_words: number;
+  /** A pack can be used once it has enough ideas. */
+  packs: { id: string; name: string; usable: boolean }[];
   /** What was saved last. */
   chosen: StoryOptions;
 }
@@ -94,8 +98,10 @@ export const getStoryOptions = () => invoke<StoryChoices>("get_story_options");
 export const saveStoryOptions = (options: StoryOptions) =>
   invoke("save_story_options", { options });
 
-/** What stories can be about. Each one draws an idea from each list. */
-export interface Ideas {
+/** What stories can be about. Each one draws an idea from each list of one pack. */
+export interface Pack {
+  id: string;
+  name: string;
   people: string[];
   places: string[];
   situations: string[];
@@ -107,16 +113,23 @@ export interface GivenIdeas {
   situation?: string;
 }
 
-export const getIdeas = () => invoke<Ideas>("get_ideas");
+export const getIdeas = () => invoke<Pack[]>("get_ideas");
+/** The packs as they come with the app. */
+export const getOriginalIdeas = () => invoke<Pack[]>("get_original_ideas");
 /** Replaces all of them. Gives them as they were saved. */
-export const saveIdeas = (ideas: Ideas) => invoke<Ideas>("save_ideas", { ideas });
-/** Adds those that came with the app and are missing. */
-export const addOriginalIdeas = () => invoke<Ideas>("add_original_ideas");
+export const saveIdeas = (packs: Pack[]) => invoke<Pack[]>("save_ideas", { packs });
+/** Adds an empty pack at the end. */
+export const createPack = (name: string) => invoke<Pack[]>("create_pack", { name });
+/** Adds what is missing from a pack that came with the app, or all of it. */
+export const addOriginalIdeas = (pack: string) => invoke<Pack[]>("add_original_ideas", { pack });
 /** Puts a file that can't be read aside, and gives the ideas that came with the app. */
-export const startIdeasOver = () => invoke<Ideas>("start_ideas_over");
-/** What a model could be told to write about. The ideas that aren't given are drawn. */
-export const getIdeaExample = (given: GivenIdeas) =>
-  invoke<string>("get_idea_example", { given });
+export const startIdeasOver = () => invoke<Pack[]>("start_ideas_over");
+/**
+ * What a model could be told to write about. The ideas that aren't given are drawn. Null if the
+ * pack doesn't have enough.
+ */
+export const getIdeaExample = (pack: string, given: GivenIdeas) =>
+  invoke<string | null>("get_idea_example", { pack, given });
 
 /** Gives the reply. The message is kept even if there is none. */
 export const sendMessage = (chat: string, text: string) =>
