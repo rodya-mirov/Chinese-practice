@@ -350,7 +350,8 @@ test("a deleted pack can be brought back", async () => {
   fakeBackend(ideasBackend());
   const user = await openIdeas();
   await user.selectOptions(select(), "Mine");
-  await user.click(button("Delete pack"));
+  await user.click(button("Delete pack…"));
+  await user.click(button("Delete “Mine”"));
   await settle();
   expect(packNames()).toEqual(["Default"]);
   expect(shown("Who")).toEqual(few.people);
@@ -371,45 +372,56 @@ test("a pack that came with the app can be added back whole", async () => {
   expect(screen.queryByRole("button", { name: "Add back the pack “Travel”" })).toBeNull();
 });
 
-test("deleting a pack twice by accident deletes only one", async () => {
+test("a pack is only deleted once that is confirmed", async () => {
   const calls = fakeBackend(ideasBackend());
   const user = await openIdeas();
-  await user.click(button("Add back the pack “Travel”"));
+  await user.selectOptions(select(), "Mine");
+  const question = () => screen.queryByRole("group", { name: "Delete this pack?" });
+  await user.click(button("Delete pack…"));
+  expect(question()!.textContent).toContain("Delete the pack “Mine”, with its 3 ideas?");
+  // So that Enter doesn't confirm it by accident.
+  expect(document.activeElement).toBe(question());
+
+  await user.click(button("Cancel"));
+  expect(question()).toBeNull();
+  expect(document.activeElement).toBe(button("Delete pack…"));
+  await user.keyboard("{Enter}{Escape}");
+  expect(question()).toBeNull();
+  // It is about the pack that is shown.
+  await user.dblClick(button("Delete pack…"));
+  expect(question()).not.toBeNull();
+  await user.selectOptions(select(), "Default");
+  expect(question()).toBeNull();
   await settle();
-  await user.dblClick(button("Delete pack"));
-  await settle();
+  expect(calls("save_ideas")).toEqual([]);
   expect(packNames()).toEqual(["Default", "Mine"]);
+});
+
+test("confirming twice by accident deletes only one pack", async () => {
+  const calls = fakeBackend(ideasBackend());
+  const user = await openIdeas();
+  await user.selectOptions(select(), "Mine");
+  await user.click(button("Delete pack…"));
+  const confirm = button("Delete “Mine”");
+  confirm.click();
+  confirm.click();
+  await settle();
   expect(calls("save_ideas")).toHaveLength(1);
-
-  await user.click(button("Undo"));
-  await settle();
-  expect(packNames()).toEqual(["Default", "Mine", "Travel"]);
-
-  button("Delete pack").focus();
-  await user.keyboard("{Enter}");
-  await settle();
+  expect(packNames()).toEqual(["Default"]);
   expect(document.activeElement).toBe(button("Undo"));
-});
 
-test("a second deletion before the first is saved can't spoil the undo", async () => {
-  fakeBackend(ideasBackend());
-  const user = await openIdeas();
-  await user.selectOptions(select(), "Mine");
-  button("Delete pack").click();
-  button("Delete pack").click();
-  await settle();
   await user.click(button("Undo"));
   await settle();
   expect(packNames()).toEqual(["Default", "Mine"]);
 });
 
-test("deleting a pack stops renaming it", async () => {
+test("renaming a pack and deleting it aren't open together", async () => {
   fakeBackend(ideasBackend());
   const user = await openIdeas();
-  await user.selectOptions(select(), "Mine");
   await user.click(button("Rename"));
-  await user.click(button("Delete pack"));
-  await settle();
+  await user.click(button("Delete pack…"));
   expect(screen.queryByRole("textbox", { name: "New name of the pack" })).toBeNull();
-  button("Undo");
+  await user.click(button("Rename"));
+  expect(screen.queryByRole("group", { name: "Delete this pack?" })).toBeNull();
+  field("New name of the pack");
 });

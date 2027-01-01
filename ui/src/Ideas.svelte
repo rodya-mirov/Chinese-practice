@@ -43,6 +43,8 @@
   const deleted = $derived(originals.filter(({ id }) => !packs?.some((pack) => pack.id === id)));
   /** The name that is being typed, for a pack or for a new one. */
   let naming = $state<{ id?: string; name: string; error: string }>();
+  /** The id of the pack that may be deleted, once that is confirmed. */
+  let deleting = $state<string>();
 
   let nextId = 0;
   let loadError = $state("");
@@ -56,6 +58,7 @@
 
   let undoButton = $state<HTMLElement>();
   let select = $state<HTMLElement>();
+  let deleteButton = $state<HTMLElement>();
   let latestExample = 0;
 
   // One change after the other, so that each starts from what the last one saved.
@@ -76,7 +79,7 @@
 
   function show(id: string) {
     showing = id;
-    naming = undefined;
+    naming = deleting = undefined;
     error = "";
     addErrors = { people: "", places: "", situations: "" };
     showExample();
@@ -186,14 +189,34 @@
       return { message: `Deleted “${row.text}”.`, before };
     });
 
+  function rename(pack: { id?: string; name: string }) {
+    deleting = undefined;
+    naming = { ...pack, error: "" };
+  }
+
+  function askToDelete(id: string) {
+    naming = undefined;
+    deleting = id;
+  }
+
+  function keepPack() {
+    deleting = undefined;
+    deleteButton?.focus();
+  }
+
+  const countIdeas = ({ rows }: PackRows) => {
+    const count = lists.reduce((sum, { list }) => sum + rows[list].length, 0);
+    return `${count} ${count === 1 ? "idea" : "ideas"}`;
+  };
+
   const removePack = (id: string) =>
     change(async () => {
+      deleting = undefined;
       const before = { packs: packs!, showing: id };
       const pack = packs!.find((pack) => pack.id === id);
       if (!pack) return done;
       await store(packs!.filter((pack) => pack.id !== id));
       return { message: `Deleted the pack “${pack.name}”.`, before };
-      // Pressing Enter again would delete the next pack, and only one can be brought back.
     }, true);
 
   const undo = (before: { packs: PackRows[]; showing: string }) =>
@@ -300,13 +323,29 @@
               {/each}
             </select>
           </label>
-          <button onclick={() => (naming = { id: shown.id, name: shown.name, error: "" })}>
+          <button onclick={() => rename({ id: shown.id, name: shown.name })}>
             Rename
           </button>
-          <!-- The second click of a double click would delete the next pack. -->
-          <button onclick={(event) => event.detail < 2 && removePack(shown.id)}>Delete pack</button>
-          <button onclick={() => (naming = { name: "", error: "" })}>New pack</button>
+          <button bind:this={deleteButton} onclick={() => askToDelete(shown.id)}>Delete pack…</button>
+          <button onclick={() => rename({ name: "" })}>New pack</button>
         </div>
+        {#if deleting === shown.id}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div
+            class="question"
+            role="group"
+            aria-label="Delete this pack?"
+            tabindex="-1"
+            onkeydown={(event) => event.key === "Escape" && keepPack()}
+            {@attach (question) => question.focus()}
+          >
+            <p>Delete the pack “{shown.name}”, with its {countIdeas(shown)}?</p>
+            <div class="bar">
+              <button class="primary" onclick={() => removePack(shown.id)}>Delete “{shown.name}”</button>
+              <button onclick={keepPack}>Cancel</button>
+            </div>
+          </div>
+        {/if}
         {#if naming}
           <form
             class="naming"
@@ -477,6 +516,19 @@
     background: var(--surface);
     color: var(--text);
     font: inherit;
+  }
+
+  .question {
+    margin-top: 0.5rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--control-line);
+    border-radius: 0.375rem;
+    background: var(--surface);
+    overflow-wrap: anywhere;
+  }
+
+  .question p {
+    margin: 0 0 0.75rem;
   }
 
   .naming {
