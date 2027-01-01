@@ -46,8 +46,9 @@ async fn main() {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
+    use chinese_practice_core::prompts;
     use chinese_practice_core::{
-        Action, Context, Dialect, Ideas, MockProvider, Model, Provider, SpendingLog, StoryOptions,
+        Action, Context, Dialect, MockProvider, Model, Provider, SpendingLog, StoryOptions,
         StoryRequest,
     };
     use chrono::Utc;
@@ -81,7 +82,7 @@ async fn main() {
         (Arc::new(shared::provider()), Some(shared::spending()))
     };
 
-    let premises: Vec<_> = (0..stories).map(|_| Ideas::original().draw()).collect();
+    let premises: Vec<_> = (0..stories).map(|_| prompts::Premise::original()).collect();
     let mut table = String::from(
         "| Model | Words | Stories | Words used twice | Stories with all of them | Time | Cost |\n\
          |---|---|---|---|---|---|---|\n",

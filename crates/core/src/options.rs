@@ -40,6 +40,17 @@ impl Default for StoryOptions {
     }
 }
 
+/// Everything that is chosen on the new-story screen. The pack isn't one of the [`StoryOptions`],
+/// because replies don't depend on it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choices {
+    #[serde(flatten)]
+    pub story: StoryOptions,
+    /// The id of the pack that the story's ideas are drawn from. It may have been deleted since.
+    #[serde(default)]
+    pub pack: String,
+}
+
 /// To add one, add it here, and its wording in `prompts.rs`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -204,7 +215,7 @@ impl SavedOptions {
     }
 
     /// Whatever can't be read or isn't known has its default. The rest is kept.
-    pub fn load(&self) -> StoryOptions {
+    pub fn load(&self) -> Choices {
         let saved = match std::fs::read_to_string(&self.path) {
             Ok(json) => serde_json::from_str(&json).map_err(io::Error::from),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Value::Null),
@@ -215,23 +226,27 @@ impl SavedOptions {
             Value::Null
         });
         let default = StoryOptions::default();
-        StoryOptions {
+        let story = StoryOptions {
             dialect: known(&saved, "dialect").unwrap_or(default.dialect),
             review_words: known(&saved, "review_words")
                 .filter(|&count| count <= StoryOptions::MOST_REVIEW_WORDS)
                 .unwrap_or(default.review_words),
             vocabulary: known(&saved, "vocabulary").unwrap_or(default.vocabulary),
             grammar: known(&saved, "grammar").unwrap_or(default.grammar),
+        };
+        Choices {
+            story,
+            pack: known(&saved, "pack").unwrap_or_default(),
         }
     }
 
     /// Keeps whatever else is in the file, such as an option from a newer version.
-    pub fn save(&self, options: &StoryOptions) -> io::Result<()> {
+    pub fn save(&self, choices: &Choices) -> io::Result<()> {
         let saved = std::fs::read_to_string(&self.path).ok();
         let mut all: Map<String, Value> = saved
             .and_then(|json| serde_json::from_str(&json).ok())
             .unwrap_or_default();
-        if let Value::Object(options) = serde_json::to_value(options)? {
+        if let Value::Object(options) = serde_json::to_value(choices)? {
             all.extend(options);
         }
         let mut json = serde_json::to_string_pretty(&all)?;
@@ -253,13 +268,16 @@ mod tests {
     fn options_are_remembered() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("not made yet").join("options.json");
-        let options = StoryOptions {
-            dialect: Dialect::Dongbei,
-            review_words: 0,
-            vocabulary: WordLevel::Hsk3,
-            grammar: GrammarLevel::Unrestricted,
+        let options = Choices {
+            story: StoryOptions {
+                dialect: Dialect::Dongbei,
+                review_words: 0,
+                vocabulary: WordLevel::Hsk3,
+                grammar: GrammarLevel::Unrestricted,
+            },
+            pack: "travel".into(),
         };
-        assert_eq!(SavedOptions::new(&path).load(), StoryOptions::default());
+        assert_eq!(SavedOptions::new(&path).load(), Choices::default());
         SavedOptions::new(&path).save(&options).unwrap();
         assert_eq!(SavedOptions::new(&path).load(), options);
     }
@@ -275,14 +293,17 @@ mod tests {
             "{}",
             r#"{"dialect": "martian", "review_words": 11}"#,
             r#"{"review_words": -1}"#,
-            r#"{"vocabulary": "hsk-99", "grammar": 1}"#,
+            r#"{"vocabulary": "hsk-99", "grammar": 1, "pack": 2}"#,
         ] {
             std::fs::write(&path, json).unwrap();
-            assert_eq!(SavedOptions::new(&path).load(), StoryOptions::default());
+            assert_eq!(SavedOptions::new(&path).load(), Choices::default());
         }
         // From a newer version, with an option that this one doesn't have.
         std::fs::write(&path, r#"{"length": 9, "dialect": "dongbei"}"#).unwrap();
-        assert_eq!(SavedOptions::new(&path).load().dialect, Dialect::Dongbei);
+        assert_eq!(
+            SavedOptions::new(&path).load().story.dialect,
+            Dialect::Dongbei
+        );
     }
 
     /// The samples are never changed. See `saved/README.md`.
@@ -291,22 +312,30 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("options.json");
         let saved = SavedOptions::new(&path);
-        let mut options = StoryOptions {
-            dialect: Dialect::Dongbei,
-            review_words: 5,
-            ..StoryOptions::default()
+        let mut options = Choices {
+            story: StoryOptions {
+                dialect: Dialect::Dongbei,
+                review_words: 5,
+                ..StoryOptions::default()
+            },
+            pack: String::new(),
         };
         std::fs::write(&path, include_str!("../saved/story-options/1.json")).unwrap();
         assert_eq!(saved.load(), options);
 
         let second = include_str!("../saved/story-options/2.json");
-        options.review_words = 3;
+        options.story.review_words = 3;
         std::fs::write(&path, second).unwrap();
         assert_eq!(saved.load(), options);
 
-        let newest = include_str!("../saved/story-options/3.json");
-        options.vocabulary = WordLevel::Hsk2;
-        options.grammar = GrammarLevel::Unrestricted;
+        let third = include_str!("../saved/story-options/3.json");
+        options.story.vocabulary = WordLevel::Hsk2;
+        options.story.grammar = GrammarLevel::Unrestricted;
+        std::fs::write(&path, third).unwrap();
+        assert_eq!(saved.load(), options);
+
+        let newest = include_str!("../saved/story-options/4.json");
+        options.pack = "travel".into();
         std::fs::write(&path, newest).unwrap();
         assert_eq!(saved.load(), options);
         std::fs::remove_file(&path).unwrap();
@@ -319,11 +348,9 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("options.json");
         std::fs::write(&path, r#"{"length": 9, "dialect": "dongbei"}"#).unwrap();
-        SavedOptions::new(&path)
-            .save(&StoryOptions::default())
-            .unwrap();
+        SavedOptions::new(&path).save(&Choices::default()).unwrap();
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let expected = r#"{"length": 9, "dialect": "standard", "review_words": 5, "vocabulary": "hsk-1", "grammar": "beginner"}"#;
+        let expected = r#"{"length": 9, "dialect": "standard", "review_words": 5, "vocabulary": "hsk-1", "grammar": "beginner", "pack": ""}"#;
         assert_eq!(saved, serde_json::from_str::<Value>(expected).unwrap());
     }
 

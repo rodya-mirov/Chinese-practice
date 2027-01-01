@@ -29,7 +29,7 @@ The third job exists because models don't reliably do what they are asked. It sh
 This is the target for milestone 4. How words are chosen and practised is under [Practising words](#practising-words).
 
 1. **Pick review words.** Choose a few words from the database that are [up for review](#practising-words).
-2. **Pick a premise.** Rust draws one of each of the user's [story ideas](#story-ideas) at random, and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
+2. **Pick a premise.** Rust draws one of each at random from the chosen pack of [story ideas](#story-ideas), and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
 3. **Generate.** The prompt stays simple: write at roughly this [level](#difficulty), with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
 4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Every word that is up for review or was looked up can be practised afterwards, not only the chosen ones.
 
@@ -215,7 +215,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
 - **What the story was made from is saved** since 2026-12-31: the premise, and the exact text that the model was sent. That text is only a record. Replies are asked for with the prompts that the app has by then.
-- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. What the story was [made from](#how-a-story-was-made) made it 6. Summaries can be added when they are needed.
+- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. What the story was [made from](#how-a-story-was-made) made it 6, and the pack that its ideas came from made it 7. Summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 
@@ -308,7 +308,7 @@ How it works:
 
 The app opens to a sidebar of past chats beside the new-story screen. Starting the app never asks for a story, because that takes time and money. Only "Write story" does.
 
-**The new-story screen** has the options for the next story and the "Write story" button. The options are the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
+**The new-story screen** has the options for the next story and the "Write story" button. The options are the [pack of story ideas](#story-ideas), the [dialect](#dialects), the [difficulty](#difficulty) of the vocabulary and of the grammar, and the number of [review words](#practising-words). "New story" in the sidebar leads here and asks for nothing by itself.
 
 - **How many words are [up for review](#practising-words)** is shown above the options, with due and new ones counted separately. It is counted again every minute, and when the window gets the focus.
 - **The options are remembered** after the app is quit, unlike the model, so that they don't have to be set every day. A change is saved when it is made, in `story-options.json` in the app's data directory. The first time, it is standard Mandarin with HSK 1 vocabulary, Beginner grammar and 5 review words.
@@ -331,7 +331,7 @@ Times aren't shown in the list. Deleting, renaming and searching chats aren't bu
 
 ### How a story was made
 
-Decided on 2026-12-31. A page shows what a story was made from: who, where and what happens, its review words and options, the model, and everything the model was told, word for word. It is there to find out which idea led to a good or a dull story.
+Decided on 2026-12-31. A page shows what a story was made from: who, where and what happens, the pack they were drawn from, its review words and options, the model, and everything the model was told, word for word. It is there to find out which idea led to a good or a dull story.
 
 - **It isn't prominent**, because the situation can give the plot away. It opens by right-clicking a story in the sidebar, or with a small button on the open story, which is easier to find and works with the keyboard.
 - **It takes the place of the story's text**, and going back returns to the story as it was left.
@@ -339,17 +339,23 @@ Decided on 2026-12-31. A page shows what a story was made from: who, where and w
 
 ### Story ideas
 
-Decided on 2026-12-31. A story's premise is drawn from three lists that the user can change: who, where and what happens. The page for this opens from the settings, so that it stays out of the way.
+Decided on 2026-12-31. A story's premise is drawn from three lists that the user can change: who, where and what happens. The lists are sorted into packs, and a story draws only from the pack that is chosen for it, so that it can be on a theme without going stale.
+
+- **The pack is chosen on the new-story screen**, one at a time, and is remembered like the other options. If it can't be used, the first pack that can takes its place, until it is back.
+- **The packs are edited on a page that opens from the settings**, because that is rarer than writing a story. They can be created, renamed and deleted. Deleting a pack asks first, because all its ideas go with it, and can be undone as well.
+- **The app comes with four packs**: Default, Travel, Restaurant and Domestic Life. They can be changed and deleted like the user's own. Ideas from before there were packs are in Default.
+- **Packs don't affect each other**, so the same idea can be in several.
+- **A new pack is empty.** It can't be chosen until each of its lists has an idea. At least one pack always can be.
 
 - **Ideas can be added, edited in place and deleted.** Each change is saved at once and counts from the next story. A deletion can be undone until the next change.
 - **An example shows how the ideas read in the prompt**, because a place needs its "in a" or "at the". After an idea is written, the example has it. No model is called.
-- **Blank ideas and exact duplicates are refused**, and each list keeps at least one.
+- **Blank ideas and exact duplicates are refused**, and a list that has ideas keeps at least one. Two packs can't have the same name.
 - **They are kept in `story-ideas.json`** in the app's data directory, with a format number. Tests use `story-ideas-test.json`, as for the options.
-- **The ideas that come with the app are only where the lists start.** An update never changes the user's lists. "Add back the originals" adds those that are missing.
+- **The ideas that come with the app are only where the lists start.** Once something was changed, an update never changes the user's packs. "Add back the originals" adds the ideas that are missing from a pack, and a deleted pack can be added back whole.
 - **A problem with that file never stops a story**, which then gets one of the originals. The page says what is wrong, and doesn't overwrite the file. Starting over keeps it under another name.
 - **Only the premise can be edited, not the rest of the prompts.** Those are replayed with every reply, so a change would also reach old chats.
 
-Themed packs of ideas, and stories from a prompt written entirely by the user, may come later. There is no way to switch an idea off without deleting it, and a story can repeat an idea of the last one. The review words add variety too.
+Stories from the user's own words come next ([#126](https://github.com/rodya-mirov/Chinese-practice/issues/126)). There is no way to switch an idea off without deleting it, and a story can repeat an idea of the last one. The review words add variety too.
 
 ## The words page
 

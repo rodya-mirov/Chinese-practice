@@ -27,7 +27,7 @@ pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
 pub use drill::{Drill, Outcomes};
 pub use history::{History, SavedPractice};
-pub use ideas::{Given, Ideas, IdeasError, SavedIdeas};
+pub use ideas::{Given, Ideas, IdeasError, Pack, Packs, SavedIdeas};
 #[cfg(target_vendor = "apple")]
 pub use key::KeychainKeyStore;
 pub use key::{ApiKey, KeyError, KeyStore, MemoryKeyStore};
@@ -35,7 +35,7 @@ pub use language_data::{DataState, LanguageData};
 pub use mock::{MockProvider, made_up_expenses};
 pub use model::Model;
 pub use openrouter::OpenRouterProvider;
-pub use options::{Dialect, GrammarLevel, SavedOptions, StoryOptions, WordLevel};
+pub use options::{Choices, Dialect, GrammarLevel, SavedOptions, StoryOptions, WordLevel};
 pub use provider::{Message, Provider, ProviderError, Sender, Story, StoryRequest};
 pub use schedule::{Schedule, ScheduleSettings, Scheduler, State};
 pub use session::{ChatPractice, Day, ListedChat, OpenChat, Origin, Prompt, Session, SessionError};

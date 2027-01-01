@@ -475,7 +475,7 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
     std::fs::write(file("11", bad), "{").unwrap();
     let json = std::fs::read_to_string(file("12", newer)).unwrap();
-    let json = json.replace("\"format\": 6", "\"format\": 7");
+    let json = json.replace("\"format\": 7", "\"format\": 8");
     std::fs::write(file("12", newer), json).unwrap();
     std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
     std::fs::write(month.join(".DS_Store"), "").unwrap();
@@ -610,7 +610,7 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
     let request = StoryRequest::new(
         StoryOptions::default(),
         vec!["猫".into(), "狗".into()],
-        &crate::Ideas::original(),
+        crate::prompts::Premise::original(),
     );
     let chat = setup.session.get_story(request).await.unwrap().id;
     assert_eq!(setup.saved()[0].words, ["猫", "狗"]);
@@ -629,7 +629,7 @@ async fn a_chat_keeps_what_its_story_was_made_from() {
     let request = StoryRequest::new(
         StoryOptions::default(),
         vec!["猫".into()],
-        &crate::Ideas::original(),
+        crate::prompts::Premise::original(),
     );
     let chat = setup.session.get_story(request.clone()).await.unwrap().id;
 

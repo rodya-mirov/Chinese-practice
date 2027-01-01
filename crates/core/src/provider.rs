@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::prompts::Premise;
-use crate::{Ideas, Model, StoryOptions};
+use crate::{Model, StoryOptions};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Story {
@@ -35,12 +35,11 @@ pub struct StoryRequest {
 }
 
 impl StoryRequest {
-    /// With a premise drawn from the ideas.
-    pub fn new(options: StoryOptions, words: Vec<String>, ideas: &Ideas) -> Self {
+    pub fn new(options: StoryOptions, words: Vec<String>, premise: Premise) -> Self {
         Self {
             options,
             words,
-            premise: ideas.draw(),
+            premise,
         }
     }
 }
@@ -48,7 +47,7 @@ impl StoryRequest {
 /// Without any words to practise, and about one of the original ideas.
 impl From<StoryOptions> for StoryRequest {
     fn from(options: StoryOptions) -> Self {
-        Self::new(options, Vec::new(), &Ideas::original())
+        Self::new(options, Vec::new(), Premise::original())
     }
 }
 

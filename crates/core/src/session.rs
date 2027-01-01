@@ -92,6 +92,7 @@ impl From<&Chat> for Origin {
             person: premise.person.clone(),
             place: premise.place.clone(),
             situation: premise.situation.clone(),
+            pack: premise.pack.clone(),
         });
         let prompt = chat.prompt.as_ref().map(|prompt| {
             let told = |role: &str| {

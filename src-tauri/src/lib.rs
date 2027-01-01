@@ -3,12 +3,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use chinese_practice_core::{
-    ApiKey, Backup, BackupReason, Context, Credits, DataState, Day, Dialect, Drill, EDITIONS,
-    Edition, Explanation, Given, Grade, GrammarLevel, Group, History, Ideas, KeyStore,
+    ApiKey, Backup, BackupReason, Choices, Context, Credits, DataState, Day, Dialect, Drill,
+    EDITIONS, Edition, Explanation, Given, Grade, GrammarLevel, Group, History, KeyStore,
     LanguageData, ListPreview, MockProvider, Model, OpenChat, OpenRouterProvider, Origin,
-    OtherWord, Outlook, Part, Period, Practice, Provider, ReviewOrder, SavedIdeas, SavedOptions,
-    SavedPractice, ScheduledWord, Session, SpendingLog, Split, StoryOptions, StoryRequest, Study,
-    Summary, UpForReview, Vocabulary, WordLevel, WordList, credits, made_up_expenses, summarize,
+    OtherWord, Outlook, Packs, Part, Period, Practice, Provider, ReviewOrder, SavedIdeas,
+    SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog, Split, StoryOptions,
+    StoryRequest, Study, Summary, UpForReview, Vocabulary, WordLevel, WordList, credits,
+    made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -24,14 +25,15 @@ async fn get_story(
     session: State<'_, Session>,
     vocabulary: State<'_, Arc<Vocabulary>>,
     ideas: State<'_, SavedIdeas>,
-    options: StoryOptions,
+    options: Choices,
 ) -> Result<OpenChat, String> {
     let vocabulary = vocabulary.inner().clone();
-    let count = options.review_words;
+    let Choices { story, pack } = options;
+    let count = story.review_words;
     let words =
         tauri::async_runtime::spawn_blocking(move || vocabulary.for_story(count, &Local::now()));
     let words = words.await.unwrap_or_default();
-    let request = StoryRequest::new(options, words.clone(), &ideas.load_or_original());
+    let request = StoryRequest::new(story, words.clone(), ideas.load_or_original().draw(&pack));
     let chat = session
         .get_story(request)
         .await
@@ -59,18 +61,33 @@ struct LevelChoice {
 }
 
 #[derive(Serialize)]
+struct PackChoice {
+    id: String,
+    name: String,
+    /// Whether it has enough ideas for a story.
+    usable: bool,
+}
+
+#[derive(Serialize)]
 struct StoryChoices {
     dialects: Vec<Choice>,
     /// The easiest first, as for the grammar.
     vocabulary: Vec<LevelChoice>,
     grammar: Vec<LevelChoice>,
     most_review_words: usize,
-    /// What was chosen last.
-    chosen: StoryOptions,
+    packs: Vec<PackChoice>,
+    /// What was chosen last. Its pack may be one that can't be used, or that is gone.
+    chosen: Choices,
 }
 
 #[tauri::command]
-fn get_story_options(saved: State<'_, SavedOptions>) -> StoryChoices {
+fn get_story_options(saved: State<'_, SavedOptions>, ideas: State<'_, SavedIdeas>) -> StoryChoices {
+    let packs = ideas.load_or_original();
+    let packs = packs.0.into_iter().map(|pack| PackChoice {
+        usable: pack.usable(),
+        id: pack.id,
+        name: pack.name,
+    });
     let dialects = Dialect::ALL.iter().map(|dialect| Choice {
         id: dialect.id(),
         name: dialect.name(),
@@ -90,45 +107,59 @@ fn get_story_options(saved: State<'_, SavedOptions>) -> StoryChoices {
         vocabulary: vocabulary.collect(),
         grammar: grammar.collect(),
         most_review_words: StoryOptions::MOST_REVIEW_WORDS,
+        packs: packs.collect(),
         chosen: saved.load(),
     }
 }
 
 /// Not async, so that two quick changes are saved in the order they were made.
 #[tauri::command]
-fn save_story_options(saved: State<'_, SavedOptions>, options: StoryOptions) -> Result<(), String> {
+fn save_story_options(saved: State<'_, SavedOptions>, options: Choices) -> Result<(), String> {
     saved.save(&options).map_err(|e| e.to_string())
 }
 
 // These aren't async either, for the same reason.
 
 #[tauri::command]
-fn get_ideas(saved: State<'_, SavedIdeas>) -> Result<Ideas, String> {
+fn get_ideas(saved: State<'_, SavedIdeas>) -> Result<Packs, String> {
     saved.load().map_err(|e| e.to_string())
+}
+
+/// The packs as they come with the app.
+#[tauri::command]
+fn get_original_ideas() -> Packs {
+    Packs::original()
 }
 
 /// Replaces all of them. Returns them as they were saved.
 #[tauri::command]
-fn save_ideas(saved: State<'_, SavedIdeas>, ideas: Ideas) -> Result<Ideas, String> {
-    saved.save(ideas).map_err(|e| e.to_string())
+fn save_ideas(saved: State<'_, SavedIdeas>, packs: Packs) -> Result<Packs, String> {
+    saved.save(packs).map_err(|e| e.to_string())
 }
 
-/// Adds the ideas that came with the app and are missing.
+/// Adds an empty pack at the end.
 #[tauri::command]
-fn add_original_ideas(saved: State<'_, SavedIdeas>) -> Result<Ideas, String> {
-    saved.add_originals().map_err(|e| e.to_string())
+fn create_pack(saved: State<'_, SavedIdeas>, name: String) -> Result<Packs, String> {
+    saved.create_pack(name).map_err(|e| e.to_string())
+}
+
+/// Adds what is missing from a pack that came with the app, or all of it.
+#[tauri::command]
+fn add_original_ideas(saved: State<'_, SavedIdeas>, pack: String) -> Result<Packs, String> {
+    saved.add_originals(&pack).map_err(|e| e.to_string())
 }
 
 /// Puts a file of ideas that can't be read aside.
 #[tauri::command]
-fn start_ideas_over(saved: State<'_, SavedIdeas>) -> Result<Ideas, String> {
+fn start_ideas_over(saved: State<'_, SavedIdeas>) -> Result<Packs, String> {
     saved.start_over().map_err(|e| e.to_string())
 }
 
-/// What the model could be told to write about, with the ideas that are given.
+/// What the model could be told to write about, with the ideas that are given. None if the pack
+/// doesn't have enough ideas.
 #[tauri::command]
-fn get_idea_example(saved: State<'_, SavedIdeas>, given: Given) -> String {
-    saved.load_or_original().example(given)
+fn get_idea_example(saved: State<'_, SavedIdeas>, pack: String, given: Given) -> Option<String> {
+    saved.load_or_original().example(&pack, given)
 }
 
 #[tauri::command(async)]
@@ -639,7 +670,9 @@ pub fn run() {
             get_story_options,
             save_story_options,
             get_ideas,
+            get_original_ideas,
             save_ideas,
+            create_pack,
             add_original_ideas,
             start_ideas_over,
             get_idea_example,

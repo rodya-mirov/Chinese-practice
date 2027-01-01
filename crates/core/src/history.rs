@@ -25,10 +25,11 @@ use crate::{
 /// 4 added the practising of a chat. At first that was only `practised`, for less than an hour.
 /// 5 added the levels of the story's words and grammar to its options.
 /// 6 added the premise of the story, and the prompt that asked for it.
+/// 7 added the pack of the premise.
 ///
 /// Fields are never renamed or given another meaning or shape, because people have files with the
 /// old ones. See `saved/README.md` for how to change the format.
-const FORMAT: u32 = 6;
+const FORMAT: u32 = 7;
 
 /// Fields that this version doesn't know. They are kept when the file is saved again.
 pub type Unknown = Map<String, Value>;
@@ -97,6 +98,9 @@ pub(crate) struct SavedPremise {
     pub person: String,
     pub place: String,
     pub situation: String,
+    /// The name that the pack had then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pack: Option<String>,
     #[serde(flatten)]
     unknown: Unknown,
 }
@@ -107,6 +111,7 @@ impl From<Premise> for SavedPremise {
             person: premise.person,
             place: premise.place,
             situation: premise.situation,
+            pack: premise.pack,
             unknown: Unknown::new(),
         }
     }

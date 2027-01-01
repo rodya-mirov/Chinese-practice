@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { expect, test, vi } from "vitest";
 import App from "./App.svelte";
-import { chat, fakeBackend, firstOptions, later, settle } from "./testing/backend";
+import { chat, fakeBackend, firstOptions, later, packs, settle } from "./testing/backend";
 
 const saved = {
   list_chats: () => [{ date: "2025-12-24", chats: [{ id: "旧的", title: "旧的", practised: false }] }],
@@ -220,4 +220,75 @@ test("the levels are remembered, and each choice says what it does", async () =>
   expect(calls("get_story")).toEqual([
     { options: { ...firstOptions, vocabulary: "unrestricted", grammar: "unrestricted" } },
   ]);
+});
+
+test("a story draws from the pack that is chosen", async () => {
+  const calls = fakeBackend();
+  const { user } = await openApp();
+  expect(dialect("Default").checked).toBe(true);
+  expect(dialect("Marriage").disabled).toBe(true);
+
+  await user.click(dialect("Travel"));
+  expect(calls("save_story_options")).toEqual([{ options: { ...firstOptions, pack: "travel" } }]);
+  await user.click(button("Write story"));
+  await settle();
+  expect(calls("get_story")).toEqual([{ options: { ...firstOptions, pack: "travel" } }]);
+});
+
+test("coming back finds changed packs, and keeps the other choices", async () => {
+  let current = packs;
+  fakeBackend({
+    ...saved,
+    get_story_options: () => ({
+      dialects: [{ id: "standard", name: "Standard Mandarin" }, { id: "dongbei", name: "东北话" }],
+      vocabulary: [],
+      grammar: [],
+      most_review_words: 10,
+      packs: current,
+      chosen: firstOptions,
+    }),
+    save_story_options: () => {
+      throw "the disk is full";
+    },
+  });
+  const { user } = await openApp();
+  await user.click(dialect("Travel"));
+  await user.click(dialect("东北话"));
+  await user.click(button("旧的"));
+  await settle();
+  current = [packs[0], { id: "new", name: "Work", usable: true }];
+  await user.click(button("New story"));
+  await settle();
+
+  expect(screen.queryByRole("radio", { name: "Travel" })).toBeNull();
+  expect(dialect("Work").disabled).toBe(false);
+  expect(dialect("Default").checked).toBe(true);
+  expect(dialect("东北话").checked).toBe(true);
+});
+
+test("a pack that can't be used now is still the choice when it is back", async () => {
+  let current = packs.slice(0, 1);
+  const chosen = { ...firstOptions, pack: "travel" };
+  const calls = fakeBackend({
+    ...saved,
+    get_story_options: () => ({
+      dialects: [{ id: "standard", name: "Standard Mandarin" }, { id: "dongbei", name: "东北话" }],
+      vocabulary: [],
+      grammar: [],
+      most_review_words: 10,
+      packs: current,
+      chosen,
+    }),
+  });
+  const { user } = await openApp();
+  expect(dialect("Default").checked).toBe(true);
+  await user.click(dialect("东北话"));
+  expect(calls("save_story_options")).toEqual([{ options: { ...chosen, dialect: "dongbei" } }]);
+
+  current = packs;
+  await user.click(button("旧的"));
+  await settle();
+  await user.click(button("New story"));
+  await settle();
+  expect(dialect("Travel").checked).toBe(true);
 });

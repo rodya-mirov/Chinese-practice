@@ -12,7 +12,7 @@ const origin: Origin = {
   vocabulary: "HSK 1",
   grammar: "Beginner",
   words: ["猫", "狗"],
-  premise: { person: "a waiter", place: "in a taxi", situation: "someone finds a note" },
+  premise: { person: "a waiter", place: "in a taxi", situation: "someone finds a note", pack: "Travel" },
   prompt: {
     system: "You talk about stories.",
     request: "Please write a story.",
@@ -53,7 +53,7 @@ test("a right-click on a story leads to how it was made, and back to the story",
   expect(screen.queryByRole("menu")).toBeNull();
   expect(calls("get_origin")).toEqual([{ chat: "新的" }]);
   expect(title()).toBe("How 新的 was made");
-  for (const text of ["a waiter", "in a taxi", "someone finds a note", "猫、狗", "Claude Haiku"]) {
+  for (const text of ["a waiter", "in a taxi", "someone finds a note", "猫、狗", "Claude Haiku", "Travel"]) {
     screen.getByText(text);
   }
   screen.getByText("You talk about stories.");

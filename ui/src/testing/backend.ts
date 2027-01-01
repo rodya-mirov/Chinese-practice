@@ -1,7 +1,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { screen } from "@testing-library/svelte";
 import type { UserEvent } from "@testing-library/user-event";
-import type { Chat, Dialect, Level, Model, Outlook, StoryOptions } from "../api";
+import type { Chat, Dialect, Level, Model, Outlook, StoryChoices, StoryOptions } from "../api";
 
 type Command = (args: any) => unknown;
 
@@ -32,7 +32,14 @@ export const firstOptions: StoryOptions = {
   review_words: 5,
   vocabulary: vocabulary[0].id,
   grammar: grammar[0].id,
+  pack: "default",
 };
+
+export const packs: StoryChoices["packs"] = [
+  { id: "default", name: "Default", usable: true },
+  { id: "travel", name: "Travel", usable: true },
+  { id: "new", name: "Marriage", usable: false },
+];
 
 /** Commands that a test ran into without having planned for them. */
 export const unexpected: string[] = [];
@@ -56,6 +63,7 @@ export function fakeBackend(commands: Record<string, Command> = {}) {
       vocabulary,
       grammar,
       most_review_words: 10,
+      packs,
       chosen: options,
     }),
     save_story_options: (args) => {

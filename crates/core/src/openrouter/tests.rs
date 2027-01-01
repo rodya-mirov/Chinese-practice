@@ -81,7 +81,11 @@ async fn story_asks_for_and_reads_structured_output() {
         "stop",
     ))
     .await;
-    let request = StoryRequest::new(standard(), vec!["猫".into()], &crate::Ideas::original());
+    let request = StoryRequest::new(
+        standard(),
+        vec!["猫".into()],
+        crate::prompts::Premise::original(),
+    );
     let story = provider(&server)
         .story(Model::DEFAULT, &request)
         .await

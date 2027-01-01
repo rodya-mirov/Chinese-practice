@@ -42,11 +42,16 @@ const FIFTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-5-interrup
 const FIFTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-5-extremely-basic.json");
 const FIFTH_HSK_2: &str = include_str!("../../saved/chat/format-5-hsk-2.json");
 const FIFTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-5-unrestricted.json");
-const FINISHED: &str = include_str!("../../saved/chat/format-6-finished.json");
-const INTERRUPTED: &str = include_str!("../../saved/chat/format-6-interrupted.json");
-const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-6-extremely-basic.json");
-const HSK_2: &str = include_str!("../../saved/chat/format-6-hsk-2.json");
-const UNRESTRICTED: &str = include_str!("../../saved/chat/format-6-unrestricted.json");
+const SIXTH_FINISHED: &str = include_str!("../../saved/chat/format-6-finished.json");
+const FINISHED: &str = include_str!("../../saved/chat/format-7-finished.json");
+const SIXTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-6-interrupted.json");
+const INTERRUPTED: &str = include_str!("../../saved/chat/format-7-interrupted.json");
+const SIXTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-6-extremely-basic.json");
+const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-7-extremely-basic.json");
+const SIXTH_HSK_2: &str = include_str!("../../saved/chat/format-6-hsk-2.json");
+const HSK_2: &str = include_str!("../../saved/chat/format-7-hsk-2.json");
+const SIXTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-6-unrestricted.json");
+const UNRESTRICTED: &str = include_str!("../../saved/chat/format-7-unrestricted.json");
 
 fn read(json: &str) -> Chat {
     serde_json::from_str(json).unwrap()
@@ -236,11 +241,31 @@ fn reads_the_fifth_format() {
     }
 }
 
+/// It has the premise, but not which pack that is from.
+#[test]
+fn reads_the_sixth_format() {
+    let samples = [
+        SIXTH_FINISHED,
+        SIXTH_INTERRUPTED,
+        SIXTH_EXTREMELY_BASIC,
+        SIXTH_HSK_2,
+        SIXTH_UNRESTRICTED,
+    ];
+    for (sample, (_, mut chat)) in samples.into_iter().zip(newest()) {
+        chat.format = 6;
+        if let Some(premise) = &mut chat.premise {
+            premise.pack = None;
+        }
+        assert_eq!(read(sample), chat);
+    }
+}
+
 fn premise() -> SavedPremise {
     SavedPremise {
         person: "a taxi driver".into(),
         place: "at a hospital".into(),
         situation: "someone finds a note".into(),
+        pack: Some("Travel".into()),
         unknown: Unknown::new(),
     }
 }
@@ -340,6 +365,11 @@ fn an_older_chat_is_saved_in_the_newest_format() {
         FIFTH_EXTREMELY_BASIC,
         FIFTH_HSK_2,
         FIFTH_UNRESTRICTED,
+        SIXTH_FINISHED,
+        SIXTH_INTERRUPTED,
+        SIXTH_EXTREMELY_BASIC,
+        SIXTH_HSK_2,
+        SIXTH_UNRESTRICTED,
     ] {
         let (chat, saved) = load_and_save(sample);
         assert_eq!(chat.format, FORMAT);
@@ -372,7 +402,7 @@ fn reads_newer_fields_under_an_older_number() {
 /// The chats in the samples of the newest format.
 fn newest() -> [(&'static str, Chat); 5] {
     let plain = |vocabulary, grammar| Chat {
-        format: 6,
+        format: 7,
         id: id(1),
         options: with_levels(Dialect::Standard, 0, vocabulary, grammar),
         words: Vec::new(),
