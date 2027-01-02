@@ -282,8 +282,9 @@ impl Vocabulary {
         Ok(found)
     }
 
-    /// Words for a new story to practise, at most this many: first those last graded "again", then
-    /// other due ones, starting with the one closest to being forgotten, then new ones.
+    /// Words for a new story to practise, as many as asked for if there are that many: first those
+    /// last graded "again", then other due ones, starting with the one closest to being forgotten,
+    /// then new ones. If too few are up for review, the rest are picked at random.
     ///
     /// A failure is only logged, because a story without them is better than none.
     pub fn for_story<Tz: TimeZone>(&self, count: usize, now: &DateTime<Tz>) -> Vec<String> {
@@ -295,20 +296,12 @@ impl Vocabulary {
             log::warn!("The story has no words to practise. {error}");
             Vec::new()
         });
-        words.retain(|word| word.up);
-        // The new ones stay in the order they were added.
-        words.sort_by(|a, b| {
-            let rank = |word: &ScheduledWord| match word.schedule.last_grade {
-                Some(Grade::Again) => 0,
-                Some(_) => 1,
-                None => 2,
-            };
-            let recall = |word: &ScheduledWord| word.schedule.recall.unwrap_or(1.0);
-            let closest = || recall(a).total_cmp(&recall(b));
-            rank(a).cmp(&rank(b)).then_with(closest)
-        });
-        let chosen = words.into_iter().take(count);
-        chosen.map(|word| word.word.simplified).collect()
+        words.retain(|word| !word.word.ignored);
+        let chosen = pick(words, count, |word| (word.up, &word.schedule));
+        chosen
+            .into_iter()
+            .map(|word| word.word.simplified)
+            .collect()
     }
 
     /// How much there is to practise.
@@ -611,6 +604,27 @@ impl Vocabulary {
         let backup = || database::before_update(&self.path);
         Ok(database::open(&self.path, MIGRATIONS, Some(&backup))?)
     }
+}
+
+/// Picks what a story should practise. `standing` says whether something is up for review, and its
+/// schedule.
+fn pick<T>(all: Vec<T>, count: usize, standing: impl Fn(&T) -> (bool, &Schedule)) -> Vec<T> {
+    let (mut up, mut others): (Vec<_>, Vec<_>) = all.into_iter().partition(|item| standing(item).0);
+    // The new ones stay in the order they were added.
+    up.sort_by(|a, b| {
+        let (a, b) = (standing(a).1, standing(b).1);
+        let rank = |schedule: &Schedule| match schedule.last_grade {
+            Some(Grade::Again) => 0,
+            Some(_) => 1,
+            None => 2,
+        };
+        let recall = |schedule: &Schedule| schedule.recall.unwrap_or(1.0);
+        let closest = || recall(a).total_cmp(&recall(b));
+        rank(a).cmp(&rank(b)).then_with(closest)
+    });
+    // Not those that are due soonest, or every story would have the same ones until they are due.
+    fastrand::shuffle(&mut others);
+    up.into_iter().chain(others).take(count).collect()
 }
 
 /// A setting that is missing or makes no sense has its default.

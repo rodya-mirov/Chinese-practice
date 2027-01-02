@@ -1,5 +1,7 @@
 use super::*;
 
+use std::collections::HashSet;
+
 use crate::State;
 use tempfile::TempDir;
 
@@ -638,10 +640,37 @@ fn a_story_practises_the_most_urgent_words_first() {
     let now: DateTime<Utc> = "2027-03-01T12:00:00Z".parse().unwrap();
     assert_eq!(
         vocabulary.for_story(10, &now),
-        ["忘", "久", "早", "新", "又新"]
+        // 等 isn't up for review, so it only fills up the rest.
+        ["忘", "久", "早", "新", "又新", "等"]
     );
     assert_eq!(vocabulary.for_story(2, &now), ["忘", "久"]);
     assert!(vocabulary.for_story(0, &now).is_empty());
+}
+
+#[test]
+fn a_story_is_filled_up_with_random_words() {
+    let (_folder, vocabulary) = temporary();
+    let names: Vec<_> = (0..20).map(|n| n.to_string()).collect();
+    let words: Vec<_> = names.iter().map(|name| word(name)).collect();
+    vocabulary.add_words(&words).unwrap();
+    for name in &names {
+        let review = graded(name, "2027-01-01T12:00:00Z", Some(Grade::Easy));
+        vocabulary.add_review(&review).unwrap();
+    }
+    vocabulary.add_words(&[word("新")]).unwrap();
+    vocabulary.set_ignored(&names[..5], true).unwrap();
+    let now: DateTime<Utc> = "2027-01-01T13:00:00Z".parse().unwrap();
+    let mut picked = HashSet::new();
+    for _ in 0..200 {
+        let words = vocabulary.for_story(5, &now);
+        assert_eq!(words[0], "新");
+        let distinct: HashSet<_> = words.iter().cloned().collect();
+        assert_eq!(distinct.len(), 5);
+        picked.extend(distinct);
+    }
+    // Every word gets its turn, except those that are ignored.
+    assert_eq!(picked.len(), 16);
+    assert!(names[..5].iter().all(|name| !picked.contains(name)));
 }
 
 #[test]
