@@ -272,15 +272,16 @@ fn parse_story(json: &str) -> Option<Story> {
     struct Written {
         title: String,
         text: String,
-        // Only asked for with a construction. A story without it is still a story.
+        // Only asked for with a construction. Without it, or with something else than a sentence,
+        // a story is still a story.
         #[serde(default)]
-        construction_sentence: Option<String>,
+        construction_sentence: Value,
     }
     let written: Written = serde_json::from_str(json).ok()?;
     let story = Story {
         title: written.title.trim().into(),
         text: written.text.trim().into(),
-        construction_sentence: written.construction_sentence,
+        construction_sentence: written.construction_sentence.as_str().map(Into::into),
     };
     (!story.title.is_empty() && !story.text.is_empty()).then_some(story)
 }

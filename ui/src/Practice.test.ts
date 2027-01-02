@@ -535,16 +535,17 @@ test("a word that can't be added can be tried again", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
+const construction = {
+  id: "jiushi-ye",
+  pattern: "就是…也…",
+  pinyin: "jiùshì … yě …",
+  meaning: "even if…, still…",
+  note: "The spoken form.",
+  example: "就是下雨，我也要去。",
+  translation: "Even if it rains, I’m going.",
+};
+
 test("the construction of the story has a card too, which can be undone", async () => {
-  const construction = {
-    id: "jiushi-ye",
-    pattern: "就是…也…",
-    pinyin: "jiùshì … yě …",
-    meaning: "even if…, still…",
-    note: "The spoken form.",
-    example: "就是下雨，我也要去。",
-    translation: "Even if it rains, I’m going.",
-  };
   const left = [{ construction: construction.id }, { word: "猫" }];
   const calls = fakeBackend({
     ...drilling(cards),
@@ -573,4 +574,16 @@ test("the construction of the story has a card too, which can be undone", async 
   await settle();
   screen.getByRole("heading", { name: pattern });
   screen.getByText(answer.meaning);
+});
+
+test("a practice with only a construction can be left and continued", async () => {
+  const left = [{ construction: construction.id }];
+  fakeBackend({
+    ...drilling([]),
+    start_practice: () => ({ cards: [], construction, drill: { left, done: 0, halfway: 0, outcomes } }),
+  });
+  const user = await practise();
+  screen.getByRole("heading", { name: construction.pattern });
+  await user.click(button("← Back to the story"));
+  button("Continue practice");
 });

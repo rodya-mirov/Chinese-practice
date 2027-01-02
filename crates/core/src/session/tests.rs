@@ -12,6 +12,8 @@ use crate::{Construction, Message, Sender, StoryOptions};
 struct Script {
     stories: AtomicU32,
     failing: AtomicBool,
+    /// Quotes a sentence that isn't in the story.
+    misquoting: AtomicBool,
     hold_stories: AtomicBool,
     story_started: Notify,
     release_story: Notify,
@@ -51,7 +53,14 @@ impl Provider for Scripted {
         Ok(Story {
             title: format!("title {n}"),
             text: format!("story {n}"),
-            construction_sentence: request.construction.as_ref().map(|_| format!("story {n}")),
+            construction_sentence: request.construction.as_ref().map(|_| {
+                let misquoting = self.0.misquoting.load(Ordering::Relaxed);
+                if misquoting {
+                    "another".into()
+                } else {
+                    format!("story {n}")
+                }
+            }),
         })
     }
 
@@ -732,6 +741,35 @@ async fn a_chat_remembers_how_far_its_practice_has_come() {
 
     let unknown = session.finish_practice(Uuid::new_v4());
     assert!(matches!(unknown, Err(SessionError::UnknownChat)));
+}
+
+#[tokio::test]
+async fn a_construction_only_counts_if_it_was_found_in_the_story() {
+    let setup = setup();
+    for (misquoting, expected) in [(false, Some("jiushi-ye")), (true, None)] {
+        setup.script.misquoting.store(misquoting, Ordering::Relaxed);
+        let request = StoryRequest {
+            construction: Construction::find("jiushi-ye").cloned(),
+            ..StoryOptions::default().into()
+        };
+        let chat = setup.session.get_story(request).await.unwrap().id;
+        let found = setup.session.construction(chat).unwrap();
+        assert_eq!(found.as_deref(), expected);
+    }
+}
+
+#[tokio::test]
+async fn practice_with_only_a_construction_starts() {
+    let setup = setup();
+    let chat = setup.session.get_story(StoryOptions::default()).await;
+    let chat = chat.unwrap().id;
+    let practice = SavedPractice {
+        construction: Some("jiushi-ye".into()),
+        ..SavedPractice::default()
+    };
+    setup.session.start_practice(chat, practice).unwrap();
+    let open = setup.session.open(chat).unwrap();
+    assert_eq!(open.practice, ChatPractice::Started);
 }
 
 #[tokio::test]

@@ -124,6 +124,10 @@ async fn a_story_with_a_construction_says_which_sentence_has_it() {
         ),
         // It is still a story.
         (r#"{"title":"雨","text":"下雨了。"}"#, None),
+        (
+            r#"{"title":"雨","text":"下雨了。","construction_sentence":["下雨了。"]}"#,
+            None,
+        ),
     ] {
         let server = serve(answer(written, "stop")).await;
         let story = provider(&server).story(Model::DEFAULT, &request).await;

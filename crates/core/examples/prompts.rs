@@ -7,7 +7,7 @@
 //! grammar=unrestricted`. For a custom prompt in place of the premise, `-- custom`.
 
 use chinese_practice_core::{
-    Dialect, GrammarLevel, Message, Sender, StoryOptions, StoryRequest, WordLevel,
+    Construction, Dialect, GrammarLevel, Message, Sender, StoryOptions, StoryRequest, WordLevel,
     prompts::{self, About},
 };
 
@@ -26,7 +26,10 @@ fn main() {
         }
     }
     let words = ["(a word to practise)", "(another)"].map(String::from);
-    let request = StoryRequest::new(options.clone(), words.into(), about);
+    let request = StoryRequest {
+        construction: Construction::all().first().cloned(),
+        ..StoryRequest::new(options.clone(), words.into(), about)
+    };
 
     println!("# A new story");
     print(&prompts::for_story(&request));
@@ -37,6 +40,10 @@ fn main() {
     section(
         "description of the answer’s text",
         &prompts::text_description(),
+    );
+    section(
+        "description of the sentence with the construction",
+        &prompts::construction_description(),
     );
 
     println!("\n\n# A reply");
