@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use chinese_practice_core::prompts::About;
 use chinese_practice_core::{
-    ApiKey, Backup, BackupReason, Choices, Context, Credits, DataState, Day, Dialect, Drill,
-    EDITIONS, Edition, Explanation, Given, Grade, GrammarLevel, Group, History, KeyStore,
+    ApiKey, Backup, BackupReason, CardId, Choices, Context, Credits, DataState, Day, Dialect,
+    Drill, EDITIONS, Edition, Explanation, Given, Grade, GrammarLevel, Group, History, KeyStore,
     LanguageData, ListPreview, ListedConstruction, MockProvider, Model, OpenChat,
     OpenRouterProvider, Origin, OtherWord, Outlook, Packs, Part, Period, Practice, Provider,
     ReviewOrder, SavedIdeas, SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog,
@@ -40,8 +40,9 @@ async fn get_story(
     };
     let count = story.review_words;
     let practise = tauri::async_runtime::spawn_blocking(move || {
-        let words = vocabulary.for_story(count, &Local::now());
-        (words, vocabulary.construction_for_story())
+        let now = Local::now();
+        let construction = vocabulary.construction_for_story(&now);
+        (vocabulary.for_story(count, &now), construction)
     });
     let (words, construction) = practise.await.unwrap_or_default();
     let request = StoryRequest {
@@ -346,14 +347,21 @@ async fn start_practice(
 ) -> Result<Practice, String> {
     let texts = session.texts(chat).map_err(|e| e.to_string())?;
     let asked = session.words(chat).map_err(|e| e.to_string())?;
+    let construction = session.construction(chat).map_err(|e| e.to_string())?;
     let messages = session.message_ids(chat).map_err(|e| e.to_string())?;
     let started = session.practice(chat).map_err(|e| e.to_string())?;
     let now = Local::now();
-    let practice = study.practice(&texts, &asked, &messages, started.as_ref(), now);
+    let practice = study.practice(
+        &texts,
+        &asked,
+        construction.as_deref(),
+        &messages,
+        started.as_ref(),
+        now,
+    );
     let practice = practice.await.map_err(|e| e.to_string())?;
     if started.is_none() {
-        let cards = practice.words();
-        let saved = session.start_practice(chat, now.to_utc(), cards);
+        let saved = session.start_practice(chat, practice.to_save(now.to_utc()));
         saved.map_err(|e| e.to_string())?;
     }
     Ok(practice)
@@ -425,16 +433,16 @@ struct Graded {
 
 /// Grades a flashcard of a chat.
 #[tauri::command(async)]
-fn grade_word(
+fn grade_card(
     session: State<'_, Session>,
     vocabulary: State<'_, Arc<Vocabulary>>,
     chat: Uuid,
-    word: String,
+    card: CardId,
     grade: Grade,
     took_ms: u32,
 ) -> Result<Graded, String> {
     let practice = started_practice(&session, chat)?;
-    let graded = vocabulary.grade(&word, grade, took_ms, &Local::now());
+    let graded = vocabulary.grade(&card, grade, took_ms, &Local::now());
     let review = graded.map_err(|e| e.to_string())?;
     let drill = vocabulary.drill(&practice, &Local::now()).map_err(|e| {
         // The interface will ask for the grade again, and it shouldn't count twice.
@@ -514,7 +522,9 @@ fn get_lookups(
 fn get_constructions(
     vocabulary: State<'_, Arc<Vocabulary>>,
 ) -> Result<Vec<ListedConstruction>, String> {
-    vocabulary.constructions().map_err(|e| e.to_string())
+    vocabulary
+        .constructions(&Local::now())
+        .map_err(|e| e.to_string())
 }
 
 /// Sets whether they are practised.
@@ -729,7 +739,7 @@ pub fn run() {
             get_new_words,
             start_practice,
             finish_practice,
-            grade_word,
+            grade_card,
             undo_grade,
             add_word,
             get_word_lists,

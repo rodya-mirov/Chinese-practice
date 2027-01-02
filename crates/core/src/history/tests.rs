@@ -46,24 +46,29 @@ const FIFTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-5-unrestr
 const SIXTH_FINISHED: &str = include_str!("../../saved/chat/format-6-finished.json");
 const SEVENTH_FINISHED: &str = include_str!("../../saved/chat/format-7-finished.json");
 const EIGHTH_FINISHED: &str = include_str!("../../saved/chat/format-8-finished.json");
-const FINISHED: &str = include_str!("../../saved/chat/format-9-finished.json");
+const NINTH_FINISHED: &str = include_str!("../../saved/chat/format-9-finished.json");
+const FINISHED: &str = include_str!("../../saved/chat/format-10-finished.json");
 const SIXTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-6-interrupted.json");
 const SEVENTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-7-interrupted.json");
 const EIGHTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-8-interrupted.json");
-const INTERRUPTED: &str = include_str!("../../saved/chat/format-9-interrupted.json");
+const NINTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-9-interrupted.json");
+const INTERRUPTED: &str = include_str!("../../saved/chat/format-10-interrupted.json");
 const SIXTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-6-extremely-basic.json");
 const SEVENTH_EXTREMELY_BASIC: &str =
     include_str!("../../saved/chat/format-7-extremely-basic.json");
 const EIGHTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-8-extremely-basic.json");
-const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-9-extremely-basic.json");
+const NINTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-9-extremely-basic.json");
+const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-10-extremely-basic.json");
 const SIXTH_HSK_2: &str = include_str!("../../saved/chat/format-6-hsk-2.json");
 const SEVENTH_HSK_2: &str = include_str!("../../saved/chat/format-7-hsk-2.json");
 const EIGHTH_HSK_2: &str = include_str!("../../saved/chat/format-8-hsk-2.json");
-const HSK_2: &str = include_str!("../../saved/chat/format-9-hsk-2.json");
+const NINTH_HSK_2: &str = include_str!("../../saved/chat/format-9-hsk-2.json");
+const HSK_2: &str = include_str!("../../saved/chat/format-10-hsk-2.json");
 const SIXTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-6-unrestricted.json");
 const SEVENTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-7-unrestricted.json");
 const EIGHTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-8-unrestricted.json");
-const UNRESTRICTED: &str = include_str!("../../saved/chat/format-9-unrestricted.json");
+const NINTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-9-unrestricted.json");
+const UNRESTRICTED: &str = include_str!("../../saved/chat/format-10-unrestricted.json");
 
 fn read(json: &str) -> Chat {
     serde_json::from_str(json).unwrap()
@@ -250,7 +255,8 @@ fn reads_the_fifth_format() {
         FIFTH_HSK_2,
         FIFTH_UNRESTRICTED,
     ];
-    for (sample, (_, chat)) in samples.into_iter().zip(newest()) {
+    for (sample, (_, mut chat)) in samples.into_iter().zip(newest()) {
+        without_construction(&mut chat);
         let expected = Chat {
             format: 5,
             construction: None,
@@ -319,8 +325,30 @@ fn reads_the_eighth_format() {
     }
 }
 
+/// It has the construction, but not its flashcard.
+#[test]
+fn reads_the_ninth_format() {
+    let samples = [
+        NINTH_FINISHED,
+        NINTH_INTERRUPTED,
+        NINTH_EXTREMELY_BASIC,
+        NINTH_HSK_2,
+        NINTH_UNRESTRICTED,
+    ];
+    for (sample, (_, mut chat)) in samples.into_iter().zip(newest()) {
+        chat.format = 9;
+        if let Some(practice) = &mut chat.practice {
+            practice.construction = None;
+        }
+        assert_eq!(read(sample), chat);
+    }
+}
+
 fn without_construction(chat: &mut Chat) {
     chat.construction = None;
+    if let Some(practice) = &mut chat.practice {
+        practice.construction = None;
+    }
     if let Some(prompt) = &mut chat.prompt {
         prompt.construction_description = None;
     }
@@ -388,6 +416,7 @@ fn practice() -> SavedPractice {
     SavedPractice {
         started: "2026-12-26T15:00:00Z".parse().unwrap(),
         cards: vec!["猫".into(), "有".into()],
+        construction: None,
         finished: None,
         unknown: Unknown::new(),
     }
@@ -447,6 +476,11 @@ fn an_older_chat_is_saved_in_the_newest_format() {
         EIGHTH_EXTREMELY_BASIC,
         EIGHTH_HSK_2,
         EIGHTH_UNRESTRICTED,
+        NINTH_FINISHED,
+        NINTH_INTERRUPTED,
+        NINTH_EXTREMELY_BASIC,
+        NINTH_HSK_2,
+        NINTH_UNRESTRICTED,
     ] {
         let (chat, saved) = load_and_save(sample);
         assert_eq!(chat.format, FORMAT);
@@ -479,7 +513,7 @@ fn reads_newer_fields_under_an_older_number() {
 /// The chats in the samples of the newest format.
 fn newest() -> [(&'static str, Chat); 5] {
     let plain = |vocabulary, grammar| Chat {
-        format: 9,
+        format: 10,
         id: id(1),
         options: with_levels(Dialect::Standard, 0, vocabulary, grammar),
         words: Vec::new(),
@@ -509,7 +543,10 @@ fn newest() -> [(&'static str, Chat); 5] {
         }),
         premise: Some(premise()),
         prompt: Some(prompt()),
-        practice: Some(finished_practice()),
+        practice: Some(SavedPractice {
+            construction: Some("yibian-yibian".into()),
+            ..finished_practice()
+        }),
         messages: sample_messages(),
         ..plain(WordLevel::Hsk3, GrammarLevel::Unrestricted)
     };

@@ -2,20 +2,37 @@
 //! goes on where it was after an interruption, and a review that is undone leaves no trace.
 
 use chrono::{DateTime, TimeZone, Utc};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{Grade, Scheduler};
+
+/// What a flashcard is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CardId {
+    /// The simplified form of a word in the vocabulary.
+    Word(String),
+    /// The id of a construction.
+    Construction(String),
+}
+
+#[cfg(test)]
+impl CardId {
+    pub(crate) fn word(word: &str) -> Self {
+        Self::Word(word.into())
+    }
+}
 
 /// How far a drill has come.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Drill {
-    /// The words that aren't finished, in the order in which they come next.
-    pub left: Vec<String>,
-    /// How many words are finished.
+    /// The cards that aren't finished, in the order in which they come next.
+    pub left: Vec<CardId>,
+    /// How many cards are finished.
     pub done: usize,
     /// How many of those that are left have been graded, and only need one more "good".
     pub halfway: usize,
-    /// What each grade would do to the first word that is left.
+    /// What each grade would do to the first card that is left.
     pub outcomes: Option<Outcomes>,
 }
 
@@ -29,20 +46,20 @@ pub struct Outcomes {
     pub easy: Option<u32>,
 }
 
-/// A word on one of the cards, with its graded reviews, oldest first.
+/// A card with its graded reviews, oldest first.
 pub(crate) struct Drilled {
-    pub word: String,
-    /// It has no card any more, unless it was finished before.
+    pub card: CardId,
+    /// It isn't shown any more, unless it was finished before.
     pub ignored: bool,
     pub reviews: Vec<(DateTime<Utc>, Grade)>,
 }
 
 impl Drill {
-    /// Takes the words in the order of their cards. Those that weren't graded since the drill
+    /// Takes the cards in their order. Those that weren't graded since the drill
     /// started come first. One that was graded without being finished went to the back.
     pub(crate) fn new<Tz: TimeZone>(
         started: DateTime<Utc>,
-        words: Vec<Drilled>,
+        cards: Vec<Drilled>,
         scheduler: &Scheduler<Tz>,
         now: DateTime<Utc>,
     ) -> Self {
@@ -50,10 +67,10 @@ impl Drill {
         let mut halfway = 0;
         let mut left = Vec::new();
         for Drilled {
-            word,
+            card,
             ignored,
             reviews,
-        } in words
+        } in cards
         {
             let goods = goods_left(started, &reviews);
             if goods == 0 {
@@ -61,7 +78,7 @@ impl Drill {
             } else if !ignored {
                 let last = reviews.last().filter(|(at, _)| *at >= started).copied();
                 halfway += usize::from(last.is_some() && goods == 1);
-                left.push((last.map(|(at, _)| at), word, reviews));
+                left.push((last.map(|(at, _)| at), card, reviews));
             }
         }
         left.sort_by_key(|(last, ..)| *last);
@@ -80,7 +97,7 @@ impl Drill {
             }
         });
         Self {
-            left: left.into_iter().map(|(_, word, _)| word).collect(),
+            left: left.into_iter().map(|(_, card, _)| card).collect(),
             done,
             halfway,
             outcomes,
@@ -136,7 +153,7 @@ mod tests {
     fn drilled(word: &str, reviews: &[(i64, Grade)]) -> Drilled {
         let at = |minute| START + TimeDelta::minutes(minute);
         Drilled {
-            word: word.into(),
+            card: CardId::word(word),
             ignored: false,
             reviews: reviews.iter().map(|&(m, grade)| (at(m), grade)).collect(),
         }
@@ -202,7 +219,8 @@ mod tests {
             drilled("五", &[(-1, Good)]),
         ];
         let drill = drill(words);
-        assert_eq!(drill.left, ["四", "五", "二", "一"]);
+        let left = ["四", "五", "二", "一"].map(CardId::word);
+        assert_eq!(drill.left, left);
         // Both that were graded only need one more "good", unlike 四 and 五.
         assert_eq!((drill.done, drill.halfway), (1, 2));
     }

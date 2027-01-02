@@ -13,8 +13,8 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::{
-    Construction, Dialect, GrammarLevel, Message, Model, Sender, Story, StoryOptions, StoryRequest,
-    WordLevel, files,
+    CardId, Construction, Dialect, GrammarLevel, Message, Model, Sender, Story, StoryOptions,
+    StoryRequest, WordLevel, files,
     prompts::{self, About, Premise},
 };
 
@@ -28,10 +28,11 @@ use crate::{
 /// 7 added the pack of the premise.
 /// 8 added the premise in the user's own words.
 /// 9 added the construction to practise.
+/// 10 added the construction's flashcard to the practising of a chat.
 ///
 /// Fields are never renamed or given another meaning or shape, because people have files with the
 /// old ones. See `saved/README.md` for how to change the format.
-const FORMAT: u32 = 9;
+const FORMAT: u32 = 10;
 
 /// Fields that this version doesn't know. They are kept when the file is saved again.
 pub type Unknown = Map<String, Value>;
@@ -207,10 +208,21 @@ pub struct SavedPractice {
     pub started: DateTime<Utc>,
     /// The words that got a card, in order. Which of them are done is in the vocabulary's reviews.
     pub cards: Vec<String>,
+    /// The id of the construction that got a card, which comes before the words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub construction: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finished: Option<DateTime<Utc>>,
     #[serde(flatten)]
     pub unknown: Unknown,
+}
+
+impl SavedPractice {
+    /// Every card, in order.
+    pub(crate) fn card_ids(&self) -> impl Iterator<Item = CardId> {
+        let construction = self.construction.iter().cloned().map(CardId::Construction);
+        construction.chain(self.cards.iter().cloned().map(CardId::Word))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -290,13 +302,8 @@ impl Chat {
     }
 
     /// Does nothing if it was started before.
-    pub fn start_practice(&mut self, started: DateTime<Utc>, cards: Vec<String>) {
-        self.practice.get_or_insert(SavedPractice {
-            started,
-            cards,
-            finished: None,
-            unknown: Unknown::new(),
-        });
+    pub fn start_practice(&mut self, practice: SavedPractice) {
+        self.practice.get_or_insert(practice);
     }
 
     pub fn add_user_message(&mut self, text: String) {

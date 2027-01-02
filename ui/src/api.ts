@@ -354,29 +354,34 @@ export const addWordList = (edition: string, level: number) =>
  * Settles the cards of a chat, or goes on after an interruption with those that aren't finished.
  */
 export const startPractice = (chat: string) =>
-  invoke<{ cards: Card[]; drill: Drill }>("start_practice", { chat });
+  invoke<{ cards: Card[]; construction: Construction | null; drill: Drill }>("start_practice", {
+    chat,
+  });
 /** Closes the chat for practice. */
 export const finishPractice = (chat: string) => invoke("finish_practice", { chat });
 
 export type Grade = "again" | "hard" | "good" | "easy";
 
+/** What a flashcard is about: a word, or the id of a construction. */
+export type CardId = { word: string } | { construction: string };
+
 export interface Drill {
-  /** The words that aren't finished, in the order they come next. */
-  left: string[];
-  /** How many words are finished. */
+  /** The cards that aren't finished, in the order they come next. */
+  left: CardId[];
+  /** How many cards are finished. */
   done: number;
   /** How many of those left have been graded, and only need one more "good". */
   halfway: number;
   /**
-   * In how many days the first word left would be due after each grade. Null if it would come back
+   * In how many days the first card left would be due after each grade. Null if it would come back
    * in this drill instead.
    */
   outcomes: Record<Grade, number | null> | null;
 }
 
-/** Records how well a card's word was remembered, after this many milliseconds. */
-export const gradeWord = (chat: string, word: string, grade: Grade, tookMs: number) =>
-  invoke<{ review: string; drill: Drill }>("grade_word", { chat, word, grade, tookMs });
+/** Records how well a card was remembered, after this many milliseconds. */
+export const gradeCard = (chat: string, card: CardId, grade: Grade, tookMs: number) =>
+  invoke<{ review: string; drill: Drill }>("grade_card", { chat, card, grade, tookMs });
 /** Takes back a grade, by the id of its review. */
 export const undoGrade = (chat: string, review: string) =>
   invoke<Drill>("undo_grade", { chat, review });

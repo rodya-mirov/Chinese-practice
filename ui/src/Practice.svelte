@@ -2,13 +2,16 @@
   import {
     addWord,
     getNewWords,
-    gradeWord,
+    gradeCard,
     undoGrade,
     type Card,
+    type CardId,
+    type Construction,
     type Drill,
     type Grade,
     type OtherWord,
   } from "./api";
+  import AboutConstruction from "./AboutConstruction.svelte";
   import NewWords from "./NewWords.svelte";
   import Readings from "./Readings.svelte";
   import type { LiveChat, Stories } from "./stories.svelte";
@@ -25,13 +28,20 @@
 
   /** Words of the chat that aren't in the vocabulary. They are offered before the cards. */
   let others = $state.raw<OtherWord[]>([]);
-  /** By their words. Undefined until the drill starts. */
+  /** The words, by themselves. Undefined until the drill starts. */
   let cards = $state.raw<Map<string, Card>>();
+  let construction = $state.raw<Construction | null>(null);
   let drill = $state.raw<Drill>({ left: [], done: 0, halfway: 0, outcomes: null });
   let loading = $state(false);
   let error = $state("");
 
-  const card = $derived(cards?.get(drill.left[0]));
+  const next = $derived<CardId | undefined>(drill.left[0]);
+  /** The card shown, if it is a word. */
+  const word = $derived(next && "word" in next ? cards?.get(next.word) : undefined);
+  const pattern = $derived(
+    next && "construction" in next && next.construction === construction?.id ? construction : null,
+  );
+  const same = (a: CardId | undefined, b: CardId) => JSON.stringify(a) === JSON.stringify(b);
   const total = $derived(drill.done + drill.left.length);
   /** Counts the cards shown, because the same one can come twice in a row. */
   let turn = $state(0);
@@ -42,7 +52,7 @@
   let saving = $state(false);
   let gradeError = $state("");
   /** The grades that can be undone, oldest first. */
-  let given = $state.raw<{ word: string; review: string; tookMs: number }[]>([]);
+  let given = $state.raw<{ card: CardId; review: string; tookMs: number }[]>([]);
 
   async function load(find: () => Promise<void>) {
     if (loading) return;
@@ -73,6 +83,7 @@
     if (added.some(({ status }) => status === "rejected")) return;
     const practice = await stories.startPractice(chat);
     drill = practice.drill;
+    construction = practice.construction;
     cards = new Map(practice.cards.map((card) => [card.simplified, card]));
     shownAt = performance.now();
   }
@@ -103,15 +114,15 @@
   }
 
   async function choose(grade: Grade) {
-    if (!card || !answer || saving) return;
+    if (!next || !answer || saving) return;
     saving = true;
-    const word = card.simplified;
+    const card = next;
     const tookMs = thought ?? Math.round(performance.now() - shownAt);
     try {
-      const { review, drill: next } = await gradeWord(chat.id, word, grade, tookMs);
-      given = [...given, { word, review, tookMs }];
+      const graded = await gradeCard(chat.id, card, grade, tookMs);
+      given = [...given, { card, review: graded.review, tookMs }];
       thought = undefined;
-      show(next, false);
+      show(graded.drill, false);
     } catch (e) {
       gradeError = `Couldn’t save the answer: ${e}`;
     } finally {
@@ -124,11 +135,11 @@
     if (!last || saving) return;
     saving = true;
     try {
-      const next = await undoGrade(chat.id, last.review);
+      const undone = await undoGrade(chat.id, last.review);
       given = given.slice(0, -1);
-      const same = next.left[0] === last.word;
-      thought = same ? last.tookMs : undefined;
-      show(next, same);
+      const isSame = same(undone.left[0], last.card);
+      thought = isSame ? last.tookMs : undefined;
+      show(undone, isSame);
     } catch (e) {
       gradeError = `Couldn’t undo the last grade: ${e}`;
     } finally {
@@ -200,18 +211,22 @@
       </div>
     {:else if !cards}
       <p class="muted" role="status">Finding the words to practise…</p>
-    {:else if card}
+    {:else if word || pattern}
       {#key turn}
         <section class="card" aria-label="Flashcard">
-          <h2 lang="zh-Hans">{card.simplified}</h2>
+          <h2 class={{ pattern }} lang="zh-Hans">{pattern?.pattern ?? word?.simplified}</h2>
           {#if answer}
             <div class="answer" aria-live="polite">
-              {#if card.looked_up > 0}
-                <p class="looked-up">
-                  You looked this up {card.looked_up === 1 ? "once" : `${card.looked_up} times`} during the story.
-                </p>
+              {#if pattern}
+                <AboutConstruction construction={pattern} />
+              {:else if word}
+                {#if word.looked_up > 0}
+                  <p class="looked-up">
+                    You looked this up {word.looked_up === 1 ? "once" : `${word.looked_up} times`} during the story.
+                  </p>
+                {/if}
+                <Readings entries={word.entries} />
               {/if}
-              <Readings entries={card.entries} />
             </div>
             <div class="bottom">
               {#if gradeError}
@@ -247,9 +262,9 @@
       <div class="end" tabindex="-1" {@attach focus}>
         <div role="status">
           {#if total === 0}
-            <p>None of this chat’s words are up for review.</p>
+            <p>Nothing in this chat is up for review.</p>
           {:else}
-            <p>Done. You practised {total} {total === 1 ? "word" : "words"}.</p>
+            <p>Done. You practised {total} {total === 1 ? "card" : "cards"}.</p>
           {/if}
         </div>
         {#if gradeError}
@@ -330,6 +345,11 @@
     font-size: clamp(3.5rem, 16cqi, 6rem);
     font-weight: 500;
     line-height: 1.2;
+  }
+
+  /* Longer than a word. */
+  .pattern {
+    font-size: clamp(2rem, 9cqi, 3.25rem);
   }
 
   p {
