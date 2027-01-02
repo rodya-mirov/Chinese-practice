@@ -3,21 +3,19 @@
   import Acknowledgements from "./Acknowledgements.svelte";
   import ApiKey from "./ApiKey.svelte";
   import Backups from "./Backups.svelte";
-  import Constructions from "./Constructions.svelte";
   import Ideas from "./Ideas.svelte";
   import Settings from "./Settings.svelte";
   import Spending from "./Spending.svelte";
   import { Stories } from "./stories.svelte";
   import StoriesScreen from "./StoriesScreen.svelte";
+  import Vocabulary from "./Vocabulary.svelte";
   import WordLists from "./WordLists.svelte";
-  import Words from "./Words.svelte";
 
   let screen = $state<
     | "stories"
     | "ideas"
     | "words"
     | "lists"
-    | "constructions"
     | "settings"
     | "key"
     | "spending"
@@ -40,15 +38,9 @@
 {:else if screen === "ideas"}
   <Ideas onback={() => (screen = "settings")} />
 {:else if screen === "words"}
-  <Words
-    onback={() => (screen = "stories")}
-    onconstructions={() => (screen = "constructions")}
-    onlists={() => (screen = "lists")}
-  />
+  <Vocabulary onback={() => (screen = "stories")} onlists={() => (screen = "lists")} />
 {:else if screen === "lists"}
   <WordLists onback={() => (screen = "words")} />
-{:else if screen === "constructions"}
-  <Constructions onback={() => (screen = "words")} />
 {:else if screen === "settings"}
   <Settings
     onback={() => (screen = "stories")}

@@ -66,6 +66,7 @@ impl Provider for MockProvider {
         // None of the stories is written for a construction, so its example is added to the end.
         let sentence = request
             .construction
+            .as_ref()
             .map(|construction| construction.example.clone());
         let paragraphs = [Some(story.text), sentence.as_deref()];
         let paragraphs: Vec<_> = paragraphs.into_iter().flatten().collect();

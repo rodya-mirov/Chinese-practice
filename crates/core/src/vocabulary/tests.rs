@@ -1,4 +1,5 @@
 use super::*;
+use crate::Construction;
 
 use std::collections::HashSet;
 
@@ -783,12 +784,13 @@ fn only_saved_words_can_be_graded() {
 }
 
 // The samples are never changed. See `saved/README.md`.
-const SAMPLES: [&str; 5] = [
+const SAMPLES: [&str; 6] = [
     include_str!("../../saved/vocabulary/sample-1.sql"),
     include_str!("../../saved/vocabulary/sample-2.sql"),
     include_str!("../../saved/vocabulary/sample-3.sql"),
     include_str!("../../saved/vocabulary/sample-4.sql"),
     include_str!("../../saved/vocabulary/sample-5.sql"),
+    include_str!("../../saved/vocabulary/sample-6.sql"),
 ];
 
 fn sample_id(number: u128) -> Uuid {
@@ -929,11 +931,21 @@ fn reads_every_format() {
             },
         };
         assert_eq!(settings, expected);
-        let constructions = vocabulary.constructions(&Utc::now()).unwrap().into_iter();
-        let chosen = constructions.filter(|listed| listed.chosen);
-        let chosen: Vec<_> = chosen.map(|listed| &*listed.construction.id).collect();
-        let expected: &[&str] = if number < 4 { &[] } else { &["yibian-yibian"] };
-        assert_eq!(chosen, expected);
+        // All of them are practised, whatever was chosen before. Only the sixth format has ignored
+        // ones, and one that isn't in the app's list.
+        let constructions = vocabulary.constructions(&Utc::now()).unwrap();
+        let mut expected = Construction::all().to_vec();
+        let mut ignored = Vec::new();
+        if number >= 6 {
+            expected.push(constructions::tests::own());
+            ignored = vec!["mine", "yibian-yibian"];
+        }
+        assert_eq!(constructions.len(), expected.len());
+        for listed in &constructions {
+            assert!(expected.contains(&listed.construction));
+            let id = &*listed.construction.id;
+            assert_eq!(listed.ignored, ignored.contains(&id), "{id}");
+        }
         let reviews = vocabulary.reviews(&CardId::Construction("yibian-yibian".into()));
         let (expected, _) = sample_construction_reviews();
         let expected = if number < 5 { Vec::new() } else { expected };
@@ -962,21 +974,29 @@ fn writes_the_newest_format() {
     for event in sample_events() {
         written.add_event(&event).unwrap();
     }
-    for (id, chosen) in [("yibian-yibian", true), ("jiushi-ye", false)] {
-        let ids = [id.to_string()];
-        written.choose_constructions(&ids, chosen).unwrap();
-    }
+    constructions::tests::add_own(&written, &constructions::tests::own());
+    written
+        .ignore_constructions(&["mine".into()], true)
+        .unwrap();
     for table in [
         "words",
         "reviews",
         "undone_reviews",
         "word_events",
-        "construction_choices",
         "construction_reviews",
     ] {
         let read = |vocabulary: &Vocabulary| database::samples::table(&vocabulary.path, table);
         assert_eq!(read(&written), read(&sample));
     }
+    // The built-in ones change with the app's list, so only the other is compared, without the
+    // number of its row.
+    let own = |vocabulary: &Vocabulary| {
+        let (columns, rows) = database::samples::table(&vocabulary.path, "constructions");
+        let id = rusqlite::types::Value::from("mine".to_string());
+        let row = rows.into_iter().find(|row| row[1] == id).unwrap();
+        (columns, row[1..].to_vec())
+    };
+    assert_eq!(own(&written), own(&sample));
 }
 
 #[test]

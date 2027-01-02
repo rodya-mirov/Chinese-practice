@@ -114,7 +114,7 @@ async fn story_asks_for_and_reads_structured_output() {
 #[tokio::test]
 async fn a_story_with_a_construction_says_which_sentence_has_it() {
     let request = StoryRequest {
-        construction: Construction::find("jiushi-ye"),
+        construction: Construction::find("jiushi-ye").cloned(),
         ..standard().into()
     };
     for (written, expected) in [

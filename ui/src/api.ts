@@ -243,11 +243,15 @@ export const logLookup = (word: string, chat: string, message: number | null) =>
   invoke("log_lookup", { word, chat, message });
 
 /** A word in the user's vocabulary. */
-export interface SavedWord {
+export interface SavedWord extends Standing {
   simplified: string;
   traditional: string;
   pinyin: string;
   meaning: string;
+}
+
+/** Where a word or a construction stands. */
+export interface Standing {
   /** Whether it is left out of practice. */
   ignored: boolean;
   /** A new word was never reviewed. The others follow Anki. */
@@ -262,17 +266,17 @@ export const getUpForReview = () => invoke<{ due: number; new: number }>("get_up
 /** By when words are next up for review. Null for the order they were found in. */
 export type ReviewOrder = "soonest" | "latest" | null;
 
-/** Words by when they are next up for review, without ignored ones. A day is like "2027-01-05". */
-export type WordGroup = "new" | "due" | "week" | "later" | { day: string };
+/** Words or constructions by when they are next up for review, without ignored ones. A day is like "2027-01-05". */
+export type ReviewGroup = "new" | "due" | "week" | "later" | { day: string };
 
 /**
  * Finds words by characters, pinyin or English. Every word, if the query is blank. With a group,
  * only the words in it.
  */
-export const searchWords = (query: string, group: WordGroup | null, order: ReviewOrder) =>
+export const searchWords = (query: string, group: ReviewGroup | null, order: ReviewOrder) =>
   invoke<SavedWord[]>("search_words", { query, group, order });
 
-/** How many words are in each group, of the whole vocabulary. */
+/** How many words, or constructions, are in each group, of the whole vocabulary. */
 export interface Outlook {
   new: number;
   due: number;
@@ -314,11 +318,19 @@ export interface Construction {
   translation: string;
 }
 
-/** The whole list. `chosen` is whether the user wants to practise it. */
-export const getConstructions = () =>
-  invoke<(Construction & { chosen: boolean })[]>("get_constructions");
-export const chooseConstructions = (ids: string[], chosen: boolean) =>
-  invoke("choose_constructions", { ids, chosen });
+/** One in the vocabulary. */
+export type SavedConstruction = Construction & Standing;
+
+/** The same three as for words. */
+export const searchConstructions = (
+  query: string,
+  group: ReviewGroup | null,
+  order: ReviewOrder,
+) => invoke<SavedConstruction[]>("search_constructions", { query, group, order });
+export const getConstructionOutlook = () => invoke<Outlook>("get_construction_outlook");
+/** Gives the ids of those that this changed. */
+export const ignoreConstructions = (ids: string[], ignored: boolean) =>
+  invoke<string[]>("ignore_constructions", { ids, ignored });
 
 /** One version of the HSK. */
 export interface Edition {

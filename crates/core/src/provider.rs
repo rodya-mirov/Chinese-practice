@@ -36,7 +36,7 @@ pub struct StoryRequest {
     /// Words to practise, which the story should use.
     pub words: Vec<String>,
     /// A construction to practise, which the story should use too.
-    pub construction: Option<&'static Construction>,
+    pub construction: Option<Construction>,
     pub about: About,
 }
 

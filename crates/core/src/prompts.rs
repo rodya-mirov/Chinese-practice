@@ -132,7 +132,7 @@ pub fn for_story(request: &StoryRequest) -> Vec<Message> {
         text.push_str("\n\n");
         text.push_str(&fill(template, &[("words", &words)]));
     }
-    if let Some(construction) = request.construction {
+    if let Some(construction) = &request.construction {
         let values = [
             ("pattern", construction.pattern.as_str()),
             ("meaning", construction.meaning.as_str()),

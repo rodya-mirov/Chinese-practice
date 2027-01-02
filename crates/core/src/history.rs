@@ -196,6 +196,7 @@ impl SavedPrompt {
             text_description: prompts::text_description(),
             construction_description: request
                 .construction
+                .as_ref()
                 .map(|_| prompts::construction_description()),
             unknown: Unknown::new(),
         }
@@ -254,7 +255,7 @@ pub(crate) struct SavedMessage {
 impl Chat {
     pub fn new(story: Story, request: StoryRequest, model: Model) -> Self {
         let prompt = SavedPrompt::new(&request);
-        let construction = request.construction;
+        let construction = request.construction.as_ref();
         let construction = construction.map(|asked| SavedConstruction::new(asked, &story));
         let (premise, custom_premise) = match request.about {
             About::Drawn(premise) => (Some(premise.into()), None),

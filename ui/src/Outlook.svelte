@@ -4,20 +4,26 @@
 </script>
 
 <script lang="ts">
-  import type { Outlook, WordGroup } from "./api";
+  import type { Outlook, ReviewGroup } from "./api";
   import { moveFocus } from "./bars";
 
   let {
     outlook,
+    noun,
     group,
     onchoose,
   }: {
     outlook: Outlook;
+    /** What one of those counted is called. */
+    noun: string;
     /** The one whose words are listed. */
-    group: WordGroup | null;
+    group: ReviewGroup | null;
     /** Null for all words. */
-    onchoose: (group: WordGroup | null) => void;
+    onchoose: (group: ReviewGroup | null) => void;
   } = $props();
+
+  const nouns = $derived(`${noun}s`);
+  const capital = $derived(nouns[0].toUpperCase() + nouns.slice(1));
 
   let height = $state(window.innerHeight);
   // In a low window, the list needs the room more.
@@ -47,13 +53,13 @@
     format(date, { weekday: "long", month: "long", day: "numeric" });
 
   const describe = ({ date, words }: Outlook["days"][number]) =>
-    `${fullName(date)}: ${number(words)} ${words === 1 ? "word" : "words"} due`;
+    `${fullName(date)}: ${number(words)} ${words === 1 ? noun : nouns} due`;
 </script>
 
 <svelte:window bind:innerHeight={height} />
 
 <section aria-label="Reviews">
-  <div class="counts" role="group" aria-label="Words by next review">
+  <div class="counts" role="group" aria-label="{capital} by next review">
     {#each counts as count (count.group)}
       {const chosen = $derived(group === count.group)}
       <button aria-pressed={chosen} onclick={() => onchoose(chosen ? null : count.group)}>
@@ -70,7 +76,7 @@
         choice = !unfolded;
       }}>Coming up in the next {days.length} days</summary>
     {#if most > 0}
-      <div class="bars" role="group" aria-label="Words that come due each day">
+      <div class="bars" role="group" aria-label="{capital} that come due each day">
         {#each days as day, index (day.date)}
           {const chosen = $derived(chosenDay === day.date)}
           <button
@@ -95,7 +101,7 @@
         {/each}
       </div>
     {:else}
-      <p>Nothing comes due in these days. New words can be reviewed at any time.</p>
+      <p>Nothing comes due in these days. New {nouns} can be reviewed at any time.</p>
     {/if}
   </details>
 </section>

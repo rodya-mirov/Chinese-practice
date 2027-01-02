@@ -519,22 +519,30 @@ fn get_lookups(
 }
 
 #[tauri::command(async)]
-fn get_constructions(
+fn search_constructions(
     vocabulary: State<'_, Arc<Vocabulary>>,
+    query: String,
+    group: Option<Group>,
+    order: Option<ReviewOrder>,
 ) -> Result<Vec<ListedConstruction>, String> {
-    vocabulary
-        .constructions(&Local::now())
-        .map_err(|e| e.to_string())
+    let found = vocabulary.search_constructions(&query, group, order, &Local::now());
+    found.map_err(|e| e.to_string())
 }
 
-/// Sets whether they are practised.
 #[tauri::command(async)]
-fn choose_constructions(
+fn get_construction_outlook(vocabulary: State<'_, Arc<Vocabulary>>) -> Result<Outlook, String> {
+    let outlook = vocabulary.construction_outlook(&Local::now());
+    outlook.map_err(|e| e.to_string())
+}
+
+/// Returns the ids of those that this changed.
+#[tauri::command(async)]
+fn ignore_constructions(
     vocabulary: State<'_, Arc<Vocabulary>>,
     ids: Vec<String>,
-    chosen: bool,
-) -> Result<(), String> {
-    let changed = vocabulary.choose_constructions(&ids, chosen);
+    ignored: bool,
+) -> Result<Vec<String>, String> {
+    let changed = vocabulary.ignore_constructions(&ids, ignored);
     changed.map_err(|e| e.to_string())
 }
 
@@ -750,8 +758,9 @@ pub fn run() {
             get_up_for_review,
             ignore_words,
             get_lookups,
-            get_constructions,
-            choose_constructions,
+            search_constructions,
+            get_construction_outlook,
+            ignore_constructions,
             get_backups,
             back_up,
             restore_backup,

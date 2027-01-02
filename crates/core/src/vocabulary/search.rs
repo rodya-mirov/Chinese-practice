@@ -1,32 +1,74 @@
-//! Finds words by their characters, pinyin or meaning.
+//! Finds words and constructions by their characters, pinyin or meaning.
 
-use super::{ScheduledWord, Word};
+use std::borrow::Cow;
+
+use super::{ListedConstruction, ScheduledWord, Word};
 use crate::pinyin::without_tones;
+
+/// What can be searched for.
+pub(super) trait Searched {
+    /// The ways to write it.
+    fn forms(&self) -> [Cow<'_, str>; 2];
+    fn pinyin(&self) -> &str;
+    fn meaning(&self) -> &str;
+}
 
 /// The words that match, with exact matches first. Otherwise they stay in the order they were in.
 /// A blank query matches everything.
-pub(super) fn search<W: AsRef<Word>>(words: Vec<W>, query: &str) -> Vec<W> {
+pub(super) fn search<W: Searched>(words: Vec<W>, query: &str) -> Vec<W> {
     if query.trim().is_empty() {
         return words;
     }
     let query = Query::new(query);
     let mut found: Vec<_> = words
         .into_iter()
-        .filter_map(|word| Some((query.compare(word.as_ref())?, word)))
+        .filter_map(|word| Some((query.compare(&word)?, word)))
         .collect();
     found.sort_by_key(|(closeness, _)| *closeness);
     found.into_iter().map(|(_, word)| word).collect()
 }
 
-impl AsRef<Word> for Word {
-    fn as_ref(&self) -> &Word {
-        self
+impl Searched for Word {
+    fn forms(&self) -> [Cow<'_, str>; 2] {
+        [(&self.simplified).into(), (&self.traditional).into()]
+    }
+
+    fn pinyin(&self) -> &str {
+        &self.pinyin
+    }
+
+    fn meaning(&self) -> &str {
+        &self.meaning
     }
 }
 
-impl AsRef<Word> for ScheduledWord {
-    fn as_ref(&self) -> &Word {
-        &self.word
+impl Searched for ScheduledWord {
+    fn forms(&self) -> [Cow<'_, str>; 2] {
+        self.word.forms()
+    }
+
+    fn pinyin(&self) -> &str {
+        &self.word.pinyin
+    }
+
+    fn meaning(&self) -> &str {
+        &self.word.meaning
+    }
+}
+
+/// The gaps don't have to be typed.
+impl Searched for ListedConstruction {
+    fn forms(&self) -> [Cow<'_, str>; 2] {
+        let pattern = &self.construction.pattern;
+        [pattern.into(), pattern.replace(['…', '，'], "").into()]
+    }
+
+    fn pinyin(&self) -> &str {
+        &self.construction.pinyin
+    }
+
+    fn meaning(&self) -> &str {
+        &self.construction.meaning
     }
 }
 
@@ -47,7 +89,8 @@ struct Query {
 
 impl Query {
     fn new(query: &str) -> Self {
-        let text = query.trim().to_lowercase();
+        // Three dots are easier to type than the sign for a gap.
+        let text = query.trim().to_lowercase().replace("...", "…");
         let tones = without_tones(&text) != text;
         // Such as xi'an or er-hua.
         let separator = |c: char| c.is_whitespace() || "'’-".contains(c);
@@ -65,7 +108,7 @@ impl Query {
     }
 
     /// `None` if the word doesn't match.
-    fn compare(&self, word: &Word) -> Option<Closeness> {
+    fn compare(&self, word: &impl Searched) -> Option<Closeness> {
         [
             self.compare_characters(word),
             self.compare_pinyin(word),
@@ -76,8 +119,8 @@ impl Query {
         .min()
     }
 
-    fn compare_characters(&self, word: &Word) -> Option<Closeness> {
-        let forms = [&word.simplified, &word.traditional];
+    fn compare_characters(&self, word: &impl Searched) -> Option<Closeness> {
+        let forms = word.forms();
         if forms.iter().any(|form| form.to_lowercase() == self.text) {
             return Some(Closeness::Exact);
         }
@@ -87,13 +130,13 @@ impl Query {
     }
 
     /// The start of any syllable can match, so that "zi" finds hái zi but "ai" doesn't.
-    fn compare_pinyin(&self, word: &Word) -> Option<Closeness> {
+    fn compare_pinyin(&self, word: &impl Searched) -> Option<Closeness> {
         if self.pinyin.is_empty() {
             return None;
         }
         let mut closest = None;
         // A word with several readings has all of them here.
-        for reading in word.pinyin.to_lowercase().split('/') {
+        for reading in word.pinyin().to_lowercase().split('/') {
             let syllables: Vec<_> = reading
                 .split_whitespace()
                 .map(|syllable| letters(syllable, self.tones))
@@ -109,8 +152,8 @@ impl Query {
     }
 
     /// The start of any word can match, so that "cat" finds "cat food" but not "education".
-    fn compare_meaning(&self, word: &Word) -> Option<Closeness> {
-        let meaning = word.meaning.to_lowercase();
+    fn compare_meaning(&self, word: &impl Searched) -> Option<Closeness> {
+        let meaning = word.meaning().to_lowercase();
         let exact = |definition: &str| {
             let definition = definition.trim();
             definition == self.text || definition.strip_prefix("to ") == Some(&self.text)
@@ -134,7 +177,7 @@ fn letters(pinyin: &str, tones: bool) -> String {
     } else {
         without_tones(pinyin)
     };
-    let plain = pinyin.chars().filter(|c| !" '’-,·".contains(*c));
+    let plain = pinyin.chars().filter(|c| !" '’-,·…".contains(*c));
     plain
         .map(|c| if matches!(c, 'ü' | 'v') { 'u' } else { c })
         .collect()
