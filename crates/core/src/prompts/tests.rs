@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use super::*;
+use crate::Construction;
 
 fn options(dialect: Dialect) -> StoryOptions {
     StoryOptions {
@@ -38,11 +39,14 @@ fn assert_finished(text: &str) {
 #[test]
 fn every_prompt_is_filled_in() {
     for options in all_options() {
-        let request = StoryRequest::new(
-            options.clone(),
-            vec!["猫".into()],
-            crate::prompts::Premise::original(),
-        );
+        let request = StoryRequest {
+            construction: Some(&Construction::all()[0]),
+            ..StoryRequest::new(
+                options.clone(),
+                vec!["猫".into()],
+                crate::prompts::Premise::original(),
+            )
+        };
         let all = for_story(&request)
             .into_iter()
             .chain(for_reply(&options, &[]));
@@ -52,6 +56,7 @@ fn every_prompt_is_filled_in() {
     }
     assert_finished(&title_description());
     assert_finished(&text_description());
+    assert_finished(&construction_description());
 }
 
 #[test]
@@ -107,6 +112,35 @@ fn words_to_practise_come_between_the_request_and_the_premise() {
         let words = with[1].content.strip_prefix(asked.as_str()).unwrap();
         let words = words.strip_suffix(premise).unwrap();
         assert!(words.contains("猫、打电话"), "{words}");
+    }
+}
+
+#[test]
+fn a_construction_comes_after_the_words() {
+    for &dialect in Dialect::ALL {
+        let construction = Construction::find("jiushi-ye").unwrap();
+        let words = StoryRequest {
+            words: vec!["猫".into()],
+            ..options(dialect).into()
+        };
+        let both = StoryRequest {
+            construction: Some(construction),
+            ..words.clone()
+        };
+        let premise = match &words.about {
+            About::Drawn(drawn) => premise(drawn),
+            About::Custom(_) => unreachable!(),
+        };
+        let [words, both] = [words, both].map(|request| for_story(&request)[1].content.clone());
+        let added = both.strip_prefix(words.strip_suffix(&premise).unwrap());
+        let added = added.unwrap().strip_suffix(&premise).unwrap();
+        for text in [
+            &construction.pattern,
+            &construction.meaning,
+            &construction.example,
+        ] {
+            assert!(added.contains(text.as_str()), "{added}");
+        }
     }
 }
 

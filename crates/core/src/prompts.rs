@@ -17,6 +17,7 @@ const PREMISE: &str = include_str!("prompts/premise.txt");
 const CUSTOM_PREMISE: &str = include_str!("prompts/custom-premise.txt");
 const TITLE_DESCRIPTION: &str = include_str!("prompts/story-title.txt");
 const TEXT_DESCRIPTION: &str = include_str!("prompts/story-text.txt");
+const CONSTRUCTION_DESCRIPTION: &str = include_str!("prompts/story-construction.txt");
 
 /// The parts of the prompts that depend on the options.
 struct Wording {
@@ -29,6 +30,8 @@ struct Wording {
     grammar: &'static str,
     /// Asks for the words to practise, if there are any.
     review_words: &'static str,
+    /// Asks for the construction to practise, if there is one.
+    construction: &'static str,
     /// How to write Chinese in the conversation, as an item of the system prompt's list. It refers
     /// to the story's levels without naming them, because the request is replayed with every reply.
     conversation: &'static str,
@@ -54,6 +57,7 @@ fn wording(options: &StoryOptions) -> Wording {
                 }
             },
             review_words: include_str!("prompts/standard/review-words.txt"),
+            construction: include_str!("prompts/standard/construction.txt"),
             conversation: include_str!("prompts/standard/conversation.txt"),
         },
         Dialect::Dongbei => Wording {
@@ -74,6 +78,7 @@ fn wording(options: &StoryOptions) -> Wording {
                 }
             },
             review_words: include_str!("prompts/dongbei/review-words.txt"),
+            construction: include_str!("prompts/dongbei/construction.txt"),
             conversation: include_str!("prompts/dongbei/conversation.txt"),
         },
     }
@@ -127,6 +132,15 @@ pub fn for_story(request: &StoryRequest) -> Vec<Message> {
         text.push_str("\n\n");
         text.push_str(&fill(template, &[("words", &words)]));
     }
+    if let Some(construction) = request.construction {
+        let values = [
+            ("pattern", construction.pattern.as_str()),
+            ("meaning", construction.meaning.as_str()),
+            ("example", construction.example.as_str()),
+        ];
+        text.push_str("\n\n");
+        text.push_str(&fill(wording(&request.options).construction, &values));
+    }
     text.push_str("\n\n");
     text.push_str(&match &request.about {
         About::Drawn(drawn) => premise(drawn),
@@ -146,7 +160,7 @@ pub fn premise(premise: &Premise) -> String {
 }
 
 /// Asks for the next reply. `history` starts with the story and ends with the user's newest
-/// message. The request for the story is replayed in front of it, without the premise and the words
+/// message. The request for the story is replayed in front of it, without the premise and what
 /// to practise, so `options` have to be those that the story was written with.
 pub fn for_reply(options: &StoryOptions, history: &[crate::Message]) -> Vec<Message> {
     let mut messages = opening(options);
@@ -168,6 +182,12 @@ pub fn title_description() -> String {
 /// What the answer's `text` should hold. Sent with the request for a story.
 pub fn text_description() -> String {
     fill(TEXT_DESCRIPTION, &[])
+}
+
+/// What the answer's `construction_sentence` should hold. Sent with the request for a story that
+/// has a construction to practise.
+pub fn construction_description() -> String {
+    fill(CONSTRUCTION_DESCRIPTION, &[])
 }
 
 fn opening(options: &StoryOptions) -> Vec<Message> {

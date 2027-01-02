@@ -12,6 +12,7 @@ const origin: Origin = {
   vocabulary: "HSK 1",
   grammar: "Beginner",
   words: ["猫", "狗"],
+  construction: { pattern: "就是…也…", sentence: "就是下雨，我也去。" },
   premise: { person: "a waiter", place: "in a taxi", situation: "someone finds a note", pack: "Travel" },
   custom_premise: null,
   prompt: {
@@ -19,6 +20,7 @@ const origin: Origin = {
     request: "Please write a story.",
     title_description: "A title",
     text_description: "A story",
+    construction_description: "The sentence",
   },
 };
 
@@ -27,7 +29,7 @@ const saved = {
   list_chats: () => [{ date: "2025-12-24", chats: [listed("新的"), listed("旧的")] }],
   open_chat: ({ id }: { id: string }) => chat(id),
   get_origin: ({ chat }: { chat: string }) =>
-    chat === "新的" ? origin : { ...origin, words: [], premise: null, prompt: null },
+    chat === "新的" ? origin : { ...origin, words: [], construction: null, premise: null, prompt: null },
 };
 
 const button = (name: string) => screen.getByRole("button", { name });

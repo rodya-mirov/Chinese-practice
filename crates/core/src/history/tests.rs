@@ -4,6 +4,7 @@ fn chat() -> Chat {
     let story = Story {
         title: "小猫".into(),
         text: "我有一只小猫。".into(),
+        construction_sentence: None,
     };
     let mut chat = Chat::new(story, StoryOptions::default().into(), Model::DEFAULT);
     chat.story.at = "2026-12-26T14:40:17.250Z".parse().unwrap();
@@ -44,20 +45,25 @@ const FIFTH_HSK_2: &str = include_str!("../../saved/chat/format-5-hsk-2.json");
 const FIFTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-5-unrestricted.json");
 const SIXTH_FINISHED: &str = include_str!("../../saved/chat/format-6-finished.json");
 const SEVENTH_FINISHED: &str = include_str!("../../saved/chat/format-7-finished.json");
-const FINISHED: &str = include_str!("../../saved/chat/format-8-finished.json");
+const EIGHTH_FINISHED: &str = include_str!("../../saved/chat/format-8-finished.json");
+const FINISHED: &str = include_str!("../../saved/chat/format-9-finished.json");
 const SIXTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-6-interrupted.json");
 const SEVENTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-7-interrupted.json");
-const INTERRUPTED: &str = include_str!("../../saved/chat/format-8-interrupted.json");
+const EIGHTH_INTERRUPTED: &str = include_str!("../../saved/chat/format-8-interrupted.json");
+const INTERRUPTED: &str = include_str!("../../saved/chat/format-9-interrupted.json");
 const SIXTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-6-extremely-basic.json");
 const SEVENTH_EXTREMELY_BASIC: &str =
     include_str!("../../saved/chat/format-7-extremely-basic.json");
-const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-8-extremely-basic.json");
+const EIGHTH_EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-8-extremely-basic.json");
+const EXTREMELY_BASIC: &str = include_str!("../../saved/chat/format-9-extremely-basic.json");
 const SIXTH_HSK_2: &str = include_str!("../../saved/chat/format-6-hsk-2.json");
 const SEVENTH_HSK_2: &str = include_str!("../../saved/chat/format-7-hsk-2.json");
-const HSK_2: &str = include_str!("../../saved/chat/format-8-hsk-2.json");
+const EIGHTH_HSK_2: &str = include_str!("../../saved/chat/format-8-hsk-2.json");
+const HSK_2: &str = include_str!("../../saved/chat/format-9-hsk-2.json");
 const SIXTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-6-unrestricted.json");
 const SEVENTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-7-unrestricted.json");
-const UNRESTRICTED: &str = include_str!("../../saved/chat/format-8-unrestricted.json");
+const EIGHTH_UNRESTRICTED: &str = include_str!("../../saved/chat/format-8-unrestricted.json");
+const UNRESTRICTED: &str = include_str!("../../saved/chat/format-9-unrestricted.json");
 
 fn read(json: &str) -> Chat {
     serde_json::from_str(json).unwrap()
@@ -150,6 +156,7 @@ fn reads_the_first_format() {
         id: id(1),
         options: options(Dialect::Standard, 0),
         words: Vec::new(),
+        construction: None,
         premise: None,
         custom_premise: None,
         prompt: None,
@@ -170,6 +177,7 @@ fn reads_the_second_format() {
         id: id(1),
         options: options(Dialect::Dongbei, 0),
         words: Vec::new(),
+        construction: None,
         premise: None,
         custom_premise: None,
         prompt: None,
@@ -190,6 +198,7 @@ fn reads_the_third_format() {
         id: id(1),
         options: options(Dialect::Standard, 5),
         words: vec!["猫".into()],
+        construction: None,
         premise: None,
         custom_premise: None,
         prompt: None,
@@ -210,6 +219,7 @@ fn reads_the_fourth_format() {
         id: id(1),
         options: options(Dialect::Standard, 0),
         words: Vec::new(),
+        construction: None,
         premise: None,
         custom_premise: None,
         prompt: None,
@@ -243,6 +253,7 @@ fn reads_the_fifth_format() {
     for (sample, (_, chat)) in samples.into_iter().zip(newest()) {
         let expected = Chat {
             format: 5,
+            construction: None,
             premise: None,
             custom_premise: None,
             prompt: None,
@@ -264,6 +275,7 @@ fn reads_the_sixth_format() {
     ];
     for (sample, (_, mut chat)) in samples.into_iter().zip(newest()) {
         chat.format = 6;
+        without_construction(&mut chat);
         chat.custom_premise = None;
         if let Some(premise) = &mut chat.premise {
             premise.pack = None;
@@ -284,8 +296,33 @@ fn reads_the_seventh_format() {
     ];
     for (sample, (_, mut chat)) in samples.into_iter().zip(newest()) {
         chat.format = 7;
+        without_construction(&mut chat);
         chat.custom_premise = None;
         assert_eq!(read(sample), chat);
+    }
+}
+
+/// It has everything but the construction to practise.
+#[test]
+fn reads_the_eighth_format() {
+    let samples = [
+        EIGHTH_FINISHED,
+        EIGHTH_INTERRUPTED,
+        EIGHTH_EXTREMELY_BASIC,
+        EIGHTH_HSK_2,
+        EIGHTH_UNRESTRICTED,
+    ];
+    for (sample, (_, mut chat)) in samples.into_iter().zip(newest()) {
+        chat.format = 8;
+        without_construction(&mut chat);
+        assert_eq!(read(sample), chat);
+    }
+}
+
+fn without_construction(chat: &mut Chat) {
+    chat.construction = None;
+    if let Some(prompt) = &mut chat.prompt {
+        prompt.construction_description = None;
     }
 }
 
@@ -315,6 +352,7 @@ fn prompt() -> SavedPrompt {
         ],
         title_description: "A short title".into(),
         text_description: "The story".into(),
+        construction_description: Some("The sentence".into()),
         unknown: Unknown::new(),
     }
 }
@@ -404,6 +442,11 @@ fn an_older_chat_is_saved_in_the_newest_format() {
         SEVENTH_EXTREMELY_BASIC,
         SEVENTH_HSK_2,
         SEVENTH_UNRESTRICTED,
+        EIGHTH_FINISHED,
+        EIGHTH_INTERRUPTED,
+        EIGHTH_EXTREMELY_BASIC,
+        EIGHTH_HSK_2,
+        EIGHTH_UNRESTRICTED,
     ] {
         let (chat, saved) = load_and_save(sample);
         assert_eq!(chat.format, FORMAT);
@@ -436,10 +479,11 @@ fn reads_newer_fields_under_an_older_number() {
 /// The chats in the samples of the newest format.
 fn newest() -> [(&'static str, Chat); 5] {
     let plain = |vocabulary, grammar| Chat {
-        format: 8,
+        format: 9,
         id: id(1),
         options: with_levels(Dialect::Standard, 0, vocabulary, grammar),
         words: Vec::new(),
+        construction: None,
         premise: None,
         custom_premise: None,
         prompt: None,
@@ -457,6 +501,12 @@ fn newest() -> [(&'static str, Chat); 5] {
             GrammarLevel::Unrestricted,
         ),
         words: vec!["猫".into(), "狗".into()],
+        construction: Some(SavedConstruction {
+            id: "yibian-yibian".into(),
+            pattern: "一边…一边…".into(),
+            sentence: Some("我有一只小猫。".into()),
+            unknown: Unknown::new(),
+        }),
         premise: Some(premise()),
         prompt: Some(prompt()),
         practice: Some(finished_practice()),
@@ -464,6 +514,12 @@ fn newest() -> [(&'static str, Chat); 5] {
         ..plain(WordLevel::Hsk3, GrammarLevel::Unrestricted)
     };
     let interrupted = Chat {
+        construction: Some(SavedConstruction {
+            id: "jiushi-ye".into(),
+            pattern: "就是…也…".into(),
+            sentence: None,
+            unknown: Unknown::new(),
+        }),
         custom_premise: Some("Two sisters open a bakery.\n她们都不会做面包。".into()),
         practice: Some(practice()),
         ..plain(WordLevel::Hsk1, GrammarLevel::Beginner)
@@ -501,13 +557,20 @@ fn reads_and_writes_the_newest_format() {
 fn keeps_fields_it_does_not_know() {
     let mut json: Value = serde_json::from_str(FINISHED).unwrap();
     json["mood"] = "calm".into();
-    for part in ["options", "premise", "prompt", "practice", "story"] {
+    for part in [
+        "options",
+        "construction",
+        "premise",
+        "prompt",
+        "practice",
+        "story",
+    ] {
         json[part]["mood"] = part.into();
     }
     json["prompt"]["messages"][1]["mood"] = "polite".into();
     json["messages"][0]["mood"] = serde_json::json!({ "level": [1, 2] });
     let mut chat = read(&json.to_string());
-    let names = ["mood"; 8];
+    let names = ["mood"; 9];
     assert_eq!(chat.unknown_fields(), names);
 
     let folder = tempfile::tempdir().unwrap();
@@ -534,5 +597,34 @@ fn every_choice_is_in_a_sample() {
     }
     for level in GrammarLevel::ALL {
         assert!(sampled.iter().any(|options| options.grammar == *level));
+    }
+}
+
+#[test]
+fn a_chat_keeps_the_sentence_with_the_construction_if_the_story_has_it() {
+    let text = "他说：“就是下雨，我也去。”\n\n她笑了。";
+    for (quoted, kept) in [
+        (Some("就是下雨，我也去。"), Some("就是下雨，我也去。")),
+        // Quotation marks around it aren't always copied in the same way.
+        (Some(" “就是下雨，我也去。”\n"), Some("就是下雨，我也去。")),
+        (Some("就是下雪，我也去。"), None),
+        (Some(""), None),
+        (Some("“”"), None),
+        (None, None),
+    ] {
+        let story = Story {
+            title: "雨".into(),
+            text: text.into(),
+            construction_sentence: quoted.map(Into::into),
+        };
+        let request = StoryRequest {
+            construction: Construction::find("jiushi-ye"),
+            ..StoryOptions::default().into()
+        };
+        let chat = Chat::new(story, request, Model::DEFAULT);
+        let construction = chat.construction.unwrap();
+        assert_eq!(construction.pattern, "就是…也…");
+        assert_eq!(construction.sentence.as_deref(), kept, "{quoted:?}");
+        assert!(chat.prompt.unwrap().construction_description.is_some());
     }
 }

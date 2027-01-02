@@ -54,6 +54,20 @@ impl Vocabulary {
     }
 }
 
+impl Vocabulary {
+    /// A construction for a new story to practise, if the user has chosen any.
+    ///
+    /// A failure is only logged, because a story without one is better than none.
+    pub fn construction_for_story(&self) -> Option<&'static Construction> {
+        let all = self.constructions().unwrap_or_else(|error| {
+            log::warn!("The story has no construction to practise. {error}");
+            Vec::new()
+        });
+        let chosen: Vec<_> = all.into_iter().filter(|listed| listed.chosen).collect();
+        fastrand::choice(chosen).map(|listed| listed.construction)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::temporary;
@@ -80,5 +94,16 @@ mod tests {
 
         vocabulary.choose_constructions(&ids[1..], false).unwrap();
         assert_eq!(chosen(&vocabulary), ["jiushi-ye"]);
+    }
+
+    #[test]
+    fn a_story_practises_one_of_the_chosen_constructions() {
+        let (_folder, vocabulary) = temporary();
+        assert_eq!(vocabulary.construction_for_story(), None);
+        let ids = ["jiushi-ye", "yibian-yibian"].map(String::from);
+        vocabulary.choose_constructions(&ids, true).unwrap();
+        let picked = (0..100).map(|_| vocabulary.construction_for_story().unwrap());
+        let picked: HashSet<_> = picked.map(|construction| &*construction.id).collect();
+        assert_eq!(picked, HashSet::from(["jiushi-ye", "yibian-yibian"]));
     }
 }

@@ -63,9 +63,16 @@ impl Provider for MockProvider {
             .collect();
         let story = others[fastrand::usize(..others.len())];
         *last = Some(story.title);
+        // None of the stories is written for a construction, so its example is added to the end.
+        let sentence = request
+            .construction
+            .map(|construction| construction.example.clone());
+        let paragraphs = [Some(story.text), sentence.as_deref()];
+        let paragraphs: Vec<_> = paragraphs.into_iter().flatten().collect();
         Ok(Story {
             title: story.title.into(),
-            text: story.text.into(),
+            text: paragraphs.join("\n\n"),
+            construction_sentence: sentence,
         })
     }
 

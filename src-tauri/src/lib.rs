@@ -39,10 +39,15 @@ async fn get_story(
         None => ideas.load_or_original().draw(&pack).into(),
     };
     let count = story.review_words;
-    let words =
-        tauri::async_runtime::spawn_blocking(move || vocabulary.for_story(count, &Local::now()));
-    let words = words.await.unwrap_or_default();
-    let request = StoryRequest::new(story, words.clone(), about);
+    let practise = tauri::async_runtime::spawn_blocking(move || {
+        let words = vocabulary.for_story(count, &Local::now());
+        (words, vocabulary.construction_for_story())
+    });
+    let (words, construction) = practise.await.unwrap_or_default();
+    let request = StoryRequest {
+        construction,
+        ..StoryRequest::new(story, words.clone(), about)
+    };
     let chat = session
         .get_story(request)
         .await

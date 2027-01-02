@@ -39,6 +39,11 @@ export interface Origin {
   grammar: string;
   /** The words to practise that it was asked to use. */
   words: string[];
+  /**
+   * The construction to practise that it was asked to use, and the sentence of the story that has
+   * it, if one was found.
+   */
+  construction: { pattern: string; sentence: string | null } | null;
   /** What it was asked to be about, if that was drawn. */
   premise: { person: string; place: string; situation: string; pack: string | null } | null;
   /** What it was asked to be about, if the user wrote that. */
@@ -49,6 +54,7 @@ export interface Origin {
     request: string;
     title_description: string;
     text_description: string;
+    construction_description: string | null;
   } | null;
 }
 

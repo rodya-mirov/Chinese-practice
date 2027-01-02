@@ -115,12 +115,14 @@ The settings are in the vocabulary database, and there is no screen for changing
 
 ### Constructions
 
-Decided on 2027-01-01. Only the list and its page are built so far. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
+Decided on 2027-01-01. The flashcards aren't built yet, so until then a story's construction is picked at random. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
 
 - **The list is our own**, built into the app, because CC-CEDICT has no entries for them. It is in `constructions.json` in `core`. Each has a pattern with its pinyin, a meaning, a short note and an example. A fluent speaker should check it. The page that shows the list opens from the [words page](#the-words-page), and there the user chooses which ones to practise. None is chosen at first.
 - **Each has an ID that never changes**, because the choices are saved under it.
 - **A story asks for one construction**, beside its review words, if any were chosen. It is picked as [words are](#practising-words): up for review first, and otherwise at random among those chosen for practice.
-- **The model quotes the sentence where it used the construction**, and Rust checks that the quote is in the story. Looking for the pattern alone isn't reliable: in a trial on saved stories, most matches for 一…就 were something else.
+- **The model quotes the sentence where it used the construction**, and Rust checks that the quote is in the story. Looking for the pattern alone isn't reliable: in a trial on saved stories, most matches for 一…就 were something else. Without the quote, or if it isn't in the story, the story is kept but the construction counts as not found.
+- **"How this was made" shows the construction** and the sentence with it, and the chat keeps both.
+- **It works well.** On 2027-01-01, Sonnet 5.6 wrote 10 stories in standard Mandarin and 6 in 东北话, and Haiku 5.5 wrote 24, each with another construction. All of them used it, mostly once and where it fit. The quote was exact in 39 of the 40, and no story came back without its text. To try it again, run `cargo run -p chinese-practice-core --example constructions`.
 - **After the story, it gets a flashcard** if it is up for review and the quote was found. The card is a plain one: the pattern on the front, and the meaning, note and example on the back. The reading is the real practice, and the card is mostly a check that it was remembered. Filling in a gap in the story's sentence was considered and left out.
 - **The [drill](#the-drill) and the [schedule](#when-a-word-is-due) are the same as for words**, but the reviews are in tables of their own.
 
@@ -373,7 +375,7 @@ Decided on 2026-12-31. A story's premise is drawn from three lists that the user
 
 **A custom prompt** is the last choice after the packs, and shows a text box for what the story should be about.
 
-- **It replaces only who, where and what happens.** The level, length, dialect and review words are asked for as always.
+- **It replaces only who, where and what happens.** The level, length, dialect, review words and construction are asked for as always.
 - **It belongs to one story.** It is saved with the chat, but not among the options. Afterwards the box is empty and the last pack is chosen again. If the story fails, the text stays.
 
 There is no way to switch an idea off without deleting it, and a story can repeat an idea of the last one. The review words add variety too.

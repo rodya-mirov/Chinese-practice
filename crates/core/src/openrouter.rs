@@ -215,7 +215,7 @@ impl Provider for OpenRouterProvider {
                 model,
                 Action::InitialStory,
                 prompts::for_story(request),
-                Some(story_format()),
+                Some(story_format(request)),
             )
             .await?;
         parse_story(&text).ok_or_else(|| {
@@ -236,8 +236,8 @@ impl Provider for OpenRouterProvider {
     }
 }
 
-fn story_format() -> Value {
-    json!({
+fn story_format(request: &StoryRequest) -> Value {
+    let mut format = json!({
         "type": "json_schema",
         "json_schema": {
             "name": "story",
@@ -255,7 +255,16 @@ fn story_format() -> Value {
                 "additionalProperties": false,
             },
         },
-    })
+    });
+    if request.construction.is_some() {
+        let schema = &mut format["json_schema"]["schema"];
+        schema["properties"]["construction_sentence"] = json!({
+            "type": "string",
+            "description": prompts::construction_description(),
+        });
+        schema["required"] = json!(["title", "text", "construction_sentence"]);
+    }
+    format
 }
 
 fn parse_story(json: &str) -> Option<Story> {
@@ -263,11 +272,15 @@ fn parse_story(json: &str) -> Option<Story> {
     struct Written {
         title: String,
         text: String,
+        // Only asked for with a construction. A story without it is still a story.
+        #[serde(default)]
+        construction_sentence: Option<String>,
     }
     let written: Written = serde_json::from_str(json).ok()?;
     let story = Story {
         title: written.title.trim().into(),
         text: written.text.trim().into(),
+        construction_sentence: written.construction_sentence,
     };
     (!story.title.is_empty() && !story.text.is_empty()).then_some(story)
 }
