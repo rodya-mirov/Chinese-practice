@@ -18,7 +18,7 @@ We build that loop with canned text first, then connect a real model, then make 
 
 Three jobs are easy to blur together, so the design keeps them apart:
 
-1. **Rust chooses the words.** It picks which of your words to practise, from those that are up for review.
+1. **Rust chooses the words.** It picks which of your words to practise, starting with those that are up for review.
 2. **The model writes.** It gets a level, a premise and those few words, and returns a story.
 3. **Rust looks at the result.** It splits the text into words and compares them with the database.
 
@@ -28,7 +28,7 @@ The third job exists because models don't reliably do what they are asked. It sh
 
 This is the target for milestone 4. How words are chosen and practised is under [Practising words](#practising-words).
 
-1. **Pick review words.** Choose a few words from the database that are [up for review](#practising-words).
+1. **Pick review words.** Choose a few words from the database, starting with those that are [up for review](#practising-words).
 2. **Pick a premise.** Rust draws one of each at random from the chosen pack of [story ideas](#story-ideas), and passes one-line summaries of recent stories to avoid. Left alone, models tend to write the same story about 小明 going to the park.
 3. **Generate.** The prompt stays simple: write at roughly this [level](#difficulty), with some extra conversational glue where it helps, and use each of these words at least twice. The model is not given the whole vocabulary or told to keep to it, because complicated prompts have caused trouble.
 4. **Look at the result.** Split the story into words, and note which chosen words it used and which other words it has. Every word that is up for review or was looked up can be practised afterwards, not only the chosen ones.
@@ -47,7 +47,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 **A story asks for 5 review words**, or any number from 0 to 10. Words last graded "again" come first, then other due words, starting with those closest to being forgotten, and then new ones in the order they were added. The model may leave some out, and that is fine.
 
-**If too few words are up for review, the rest are picked at random** from the other words that aren't ignored. Decided on 2027-01-01, and not built yet: until then, a story asks for fewer words or none. Picking the words that are due soonest would ask for the same few in story after story until they were due. Random ones also give the model something different to start from each time. They follow the usual rules for cards, so they don't get one just for having been picked, and their schedule doesn't change.
+**If too few words are up for review, the rest are picked at random** from the other words that aren't ignored. Decided on 2027-01-01. Picking the words that are due soonest would ask for the same few in story after story until they were due. Random ones also give the model something different to start from each time. They follow the usual rules for cards, so they don't get one just for having been picked, and their schedule doesn't change.
 
 **After the story comes practice, in two stages.** Decided on 2026-12-28. A button at the bottom of the chat collects the words of the story and of every message so far. First come the new words, to add or skip, and then a drill on flashcards, which includes the ones just added. It is like a deck made for the occasion: only words of this chat, not everything that is due.
 
