@@ -81,6 +81,9 @@ enum Closeness {
 struct Query {
     /// Trimmed and in lowercase.
     text: String,
+    /// The same without the gaps of a construction, however they are typed. Empty if it isn't in
+    /// characters.
+    joined: String,
     /// Only its letters. Empty if there is something in it that pinyin never has.
     pinyin: String,
     /// Whether it says which tones it wants.
@@ -89,8 +92,7 @@ struct Query {
 
 impl Query {
     fn new(query: &str) -> Self {
-        // Three dots are easier to type than the sign for a gap.
-        let text = query.trim().to_lowercase().replace("...", "…");
+        let text = query.trim().to_lowercase();
         let tones = without_tones(&text) != text;
         // Such as xi'an or er-hua.
         let separator = |c: char| c.is_whitespace() || "'’-".contains(c);
@@ -100,8 +102,15 @@ impl Query {
         } else {
             String::new()
         };
+        let gap = |c: char| c.is_whitespace() || "….·，,、".contains(c);
+        let joined = if text.contains(is_chinese) {
+            text.chars().filter(|c| !gap(*c)).collect()
+        } else {
+            String::new()
+        };
         Self {
             text,
+            joined,
             pinyin,
             tones,
         }
@@ -121,11 +130,14 @@ impl Query {
 
     fn compare_characters(&self, word: &impl Searched) -> Option<Closeness> {
         let forms = word.forms();
-        if forms.iter().any(|form| form.to_lowercase() == self.text) {
+        let forms = forms.map(|form| form.to_lowercase());
+        let queries = [&self.text, &self.joined].into_iter();
+        let mut queries = queries.filter(|query| !query.is_empty());
+        if queries.clone().any(|query| forms.contains(query)) {
             return Some(Closeness::Exact);
         }
         // Letters, as in 卡拉OK, are found too.
-        let part = forms.iter().any(|f| f.to_lowercase().contains(&self.text));
+        let part = queries.any(|query| forms.iter().any(|form| form.contains(query.as_str())));
         part.then_some(Closeness::Partial)
     }
 

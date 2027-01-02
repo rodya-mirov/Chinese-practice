@@ -56,7 +56,8 @@ fn read(row: &Row) -> rusqlite::Result<Construction> {
 
 /// Makes the rows that came from the app's list like the list is now: new ones are added, others get
 /// its wording, and those that it has no longer are removed. Whether one is ignored stays as it is,
-/// and so do its reviews. Rows that didn't come from the list are left alone.
+/// unless it is removed and comes back later. Its reviews stay in any case. Rows that didn't come
+/// from the list are left alone.
 pub(super) fn update(db: &mut Connection) -> Result<(), VocabularyError> {
     if is_current(db)? {
         return Ok(());
@@ -366,11 +367,14 @@ pub(super) mod tests {
             "一边…一边…",
             "一边一边",
             "一边...一边",
+            "一边……一边……",
+            "一边 一边",
             "yibianyibian",
             "yībiān yībiān",
         ] {
             assert_eq!(find(query, None, None), ["yibian-yibian"], "{query}");
         }
+        assert_eq!(find("的话,就", None, None).len(), 1);
         assert!(find("while", None, None).contains(&"yibian-yibian".to_string()));
         assert!(find("education", None, None).is_empty());
 

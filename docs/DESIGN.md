@@ -118,7 +118,7 @@ The settings are in the vocabulary database, and there is no screen for changing
 Decided on 2027-01-01. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
 
 - **The list is our own**, because CC-CEDICT has no entries for them. It is in `constructions.json` in `core`. Each has a pattern with its pinyin, a meaning, a short note and an example. A fluent speaker should check it.
-- **They are data in the vocabulary**, in a table like that of the words, and everything reads them from there. The app fills the table from its list, and keeps those rows like the list when it changes: new ones are added, the wording follows, and dropped ones go, though their reviews stay. Rows that didn't come from the list are never touched, so there can be others, but there is no screen for adding them yet.
+- **They are data in the vocabulary**, in a table like that of the words, and everything reads them from there. The app fills the table from its list, and keeps those rows like the list when it changes: new ones are added, the wording follows, and dropped ones go, though their reviews stay. One that comes back later is practised again, even if it was ignored before. Rows that didn't come from the list are never touched, so there can be others, but there is no screen for adding them yet.
 - **All of them are practised**, as all words are. At first each had to be chosen, but on 2027-01-01 that turned out to be only in the way. One can still be [ignored](#the-vocabulary-page), as a word can.
 - **Each has an ID that never changes**, because the reviews are saved under it.
 - **A story asks for one construction**, beside its review words, unless all are ignored. It is picked as [words are](#practising-words): up for review first, and otherwise at random.
@@ -127,6 +127,8 @@ Decided on 2027-01-01. Some grammar belongs to particular words but isn't one wo
 - **It works well.** On 2027-01-01, Sonnet 5.6 wrote 10 stories in standard Mandarin and 6 in 东北话, and Haiku 5.5 wrote 24, each with another construction. All of them used it, mostly once and where it fit. The quote was exact in 39 of the 40, and no story came back without its text. To try it again, run `cargo run -p chinese-practice-core --example constructions`.
 - **After the story, it gets a flashcard** if it is up for review and the quote was found. Its card comes before those of the words. Otherwise there is none that time, and a later story can ask for it again. The card is a plain one: the pattern on the front, and the pinyin, meaning, note and example on the back. The reading is the real practice, and the card is mostly a check that it was remembered. Filling in a gap in the story's sentence was considered and left out.
 - **The [drill](#the-drill) and the [schedule](#when-a-word-is-due) are the same as for words**, but the reviews are in a table of their own. An ignored construction has no card, and keeps its reviews.
+
+**Study mode doesn't know constructions.** Clicking 一边 in a story explains that word, and not 一边…一边…. That may come later.
 
 **Writing a sentence of your own**, which the model corrects, may come later. It depends on how [corrections](#open-questions) will work.
 
@@ -388,8 +390,8 @@ There is no way to switch an idea off without deleting it, and a story can repea
 
 It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added unless they are sorted. It opens from "Words" in the sidebar, and the [word lists](#word-lists) open from it.
 
-- **Words and [constructions](#constructions) are two tabs of it**, decided on 2027-01-01. Both are the same table, `Listing.svelte`, with the same search, counts, forecast and sorting. Each tab keeps its search and its place while the other is open. The rest of this section is about words, and holds for constructions too, except for what is next.
-- **Constructions have no checkboxes.** There are few of them, so they are only ignored one by one, in the panel of the one that was clicked. That also shows the note and the example.
+- **Words and [constructions](#constructions) are two tabs of it**, decided on 2027-01-01. Both are the same table, `Listing.svelte`, with the same search, counts, forecast and sorting. Each tab keeps its search and its place while the other is open. The rest of this section is about words, and most of it holds for constructions too. What doesn't is next.
+- **Constructions have no checkboxes.** There are few of them, so they are only ignored one by one, in the panel of the one that was clicked. That also shows the note and the example, but not when it was looked up, because constructions can't be. There is no list of only the ignored ones, which come last when sorted by next review.
 
 - **One search box** finds characters, pinyin and English. Pinyin can have tone marks or not, and spaces or not. It is matched from the start of a syllable, and English from the start of a word, so "cat" doesn't find "education". Exact matches come first, unless the list is sorted.
 - **When a word is due** is shown beside it. Choosing a word also shows its readings and meanings as in [study mode](#study-mode), its [state](#practising-words), the time it is due, and when it was looked up.
