@@ -1,4 +1,5 @@
 mod cedict;
+mod constructions;
 mod credits;
 mod database;
 mod dictionary;
@@ -23,6 +24,7 @@ mod study;
 mod vocabulary;
 mod word_lists;
 
+pub use constructions::Construction;
 pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
 pub use drill::{Drill, Outcomes};
@@ -48,7 +50,8 @@ pub use study::{
     Card, Character, Explanation, ListPreview, OtherWord, Part, Practice, Study, StudyError,
 };
 pub use vocabulary::{
-    Backup, BackupReason, DayAhead, EventKind, Grade, Group, Outlook, Review, ReviewKind,
-    ReviewOrder, ScheduledWord, UpForReview, Vocabulary, VocabularyError, Word, WordEvent,
+    Backup, BackupReason, DayAhead, EventKind, Grade, Group, ListedConstruction, Outlook, Review,
+    ReviewKind, ReviewOrder, ScheduledWord, UpForReview, Vocabulary, VocabularyError, Word,
+    WordEvent,
 };
 pub use word_lists::{EDITIONS, Edition, WordList};

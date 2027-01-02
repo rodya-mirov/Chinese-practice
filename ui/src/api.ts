@@ -296,6 +296,24 @@ export const getNewWords = (chat: string) => invoke<OtherWord[]>("get_new_words"
 /** Adds a word to the vocabulary as a new one. */
 export const addWord = (word: string) => invoke("add_word", { word });
 
+/** Grammar that belongs to particular words but isn't one word, such as 一边…一边…. */
+export interface Construction {
+  id: string;
+  pattern: string;
+  pinyin: string;
+  meaning: string;
+  /** How it is used. */
+  note: string;
+  example: string;
+  translation: string;
+}
+
+/** The whole list. `chosen` is whether the user wants to practise it. */
+export const getConstructions = () =>
+  invoke<(Construction & { chosen: boolean })[]>("get_constructions");
+export const chooseConstructions = (ids: string[], chosen: boolean) =>
+  invoke("choose_constructions", { ids, chosen });
+
 /** One version of the HSK. */
 export interface Edition {
   id: string;

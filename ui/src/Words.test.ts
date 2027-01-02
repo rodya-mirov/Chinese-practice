@@ -39,7 +39,7 @@ const vocabulary = {
 
 async function openPage() {
   const user = userEvent.setup();
-  render(Words, { onback: () => {}, onlists: () => {} });
+  render(Words, { onback: () => {}, onconstructions: () => {}, onlists: () => {} });
   await settle();
   return user;
 }

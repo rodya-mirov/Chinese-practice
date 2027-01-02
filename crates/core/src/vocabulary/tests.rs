@@ -772,10 +772,11 @@ fn only_saved_words_can_be_graded() {
 }
 
 // The samples are never changed. See `saved/README.md`.
-const SAMPLES: [&str; 3] = [
+const SAMPLES: [&str; 4] = [
     include_str!("../../saved/vocabulary/sample-1.sql"),
     include_str!("../../saved/vocabulary/sample-2.sql"),
     include_str!("../../saved/vocabulary/sample-3.sql"),
+    include_str!("../../saved/vocabulary/sample-4.sql"),
 ];
 
 fn sample_id(number: u128) -> Uuid {
@@ -847,7 +848,7 @@ fn sample_reviews() -> Vec<Review> {
     reviews.collect()
 }
 
-/// Only in the third format, and it is never among a word's reviews.
+/// Only since the third format, and it is never among a word's reviews.
 fn sample_undone() -> (Review, DateTime<Utc>) {
     let review = Review {
         id: sample_id(0x10),
@@ -902,6 +903,11 @@ fn reads_every_format() {
             },
         };
         assert_eq!(settings, expected);
+        let constructions = vocabulary.constructions().unwrap().into_iter();
+        let chosen = constructions.filter(|listed| listed.chosen);
+        let chosen: Vec<_> = chosen.map(|listed| &*listed.construction.id).collect();
+        let expected: &[&str] = if number < 4 { &[] } else { &["yibian-yibian"] };
+        assert_eq!(chosen, expected);
     }
 }
 
@@ -921,7 +927,17 @@ fn writes_the_newest_format() {
     for event in sample_events() {
         written.add_event(&event).unwrap();
     }
-    for table in ["words", "reviews", "undone_reviews", "word_events"] {
+    for (id, chosen) in [("yibian-yibian", true), ("jiushi-ye", false)] {
+        let ids = [id.to_string()];
+        written.choose_constructions(&ids, chosen).unwrap();
+    }
+    for table in [
+        "words",
+        "reviews",
+        "undone_reviews",
+        "word_events",
+        "construction_choices",
+    ] {
         let read = |vocabulary: &Vocabulary| database::samples::table(&vocabulary.path, table);
         assert_eq!(read(&written), read(&sample));
     }

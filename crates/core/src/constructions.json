@@ -1,0 +1,506 @@
+[
+  {
+    "id": "yinwei-suoyi",
+    "pattern": "因为…所以…",
+    "pinyin": "yīnwèi … suǒyǐ …",
+    "meaning": "because…, (so)…",
+    "note": "The reason comes first. Unlike in English, both halves are usually said.",
+    "example": "因为下雨，所以我们没去公园。",
+    "translation": "Because it was raining, we didn’t go to the park."
+  },
+  {
+    "id": "suiran-danshi",
+    "pattern": "虽然…但是…",
+    "pinyin": "suīrán … dànshì …",
+    "meaning": "although…, (but)…",
+    "note": "Chinese keeps the “but”, which English leaves out. 可是 or 不过 can take its place.",
+    "example": "虽然他很累，但是他还想玩。",
+    "translation": "Although he is tired, he still wants to play."
+  },
+  {
+    "id": "yibian-yibian",
+    "pattern": "一边…一边…",
+    "pinyin": "yībiān … yībiān …",
+    "meaning": "to do one thing while doing another",
+    "note": "The same person does both at once. A verb follows each 一边.",
+    "example": "她一边做饭，一边唱歌。",
+    "translation": "She sings while she cooks."
+  },
+  {
+    "id": "you-you",
+    "pattern": "又…又…",
+    "pinyin": "yòu … yòu …",
+    "meaning": "both… and…",
+    "note": "Joins two qualities or actions, usually both good or both bad.",
+    "example": "这家店的菜又便宜又好吃。",
+    "translation": "The food at this place is both cheap and tasty."
+  },
+  {
+    "id": "yi-jiu",
+    "pattern": "一…就…",
+    "pinyin": "yī … jiù …",
+    "meaning": "as soon as…, …",
+    "note": "The second thing follows at once. It can also be a habit: whenever the first happens, so does the second.",
+    "example": "我一到家就给你打电话。",
+    "translation": "I’ll call you as soon as I get home."
+  },
+  {
+    "id": "ruguo-jiu",
+    "pattern": "如果…就…",
+    "pinyin": "rúguǒ … jiù …",
+    "meaning": "if…, then…",
+    "note": "就 goes after the subject of the second half, never before it.",
+    "example": "如果明天下雪，我们就不去了。",
+    "translation": "If it snows tomorrow, we won’t go."
+  },
+  {
+    "id": "yaoshi-jiu",
+    "pattern": "要是…就…",
+    "pinyin": "yàoshi … jiù …",
+    "meaning": "if…, then…",
+    "note": "The same as 如果…就…, but more casual.",
+    "example": "要是你饿了，就先吃吧。",
+    "translation": "If you’re hungry, go ahead and eat."
+  },
+  {
+    "id": "dehua-jiu",
+    "pattern": "…的话，就…",
+    "pinyin": "… dehuà, jiù …",
+    "meaning": "if…, then…",
+    "note": "的话 ends the condition. 如果 or 要是 can be added in front of it.",
+    "example": "你不喜欢的话，就别买。",
+    "translation": "If you don’t like it, don’t buy it."
+  },
+  {
+    "id": "xian-zai",
+    "pattern": "先…再…",
+    "pinyin": "xiān … zài …",
+    "meaning": "first…, then…",
+    "note": "For a plan or an instruction: the second thing waits for the first.",
+    "example": "你先洗手，再吃饭。",
+    "translation": "Wash your hands first, then eat."
+  },
+  {
+    "id": "xian-ranhou",
+    "pattern": "先…然后…",
+    "pinyin": "xiān … ránhòu …",
+    "meaning": "first…, and then…",
+    "note": "Tells in what order things happen, also in the past.",
+    "example": "我们先去了银行，然后去了超市。",
+    "translation": "We went to the bank first, and then to the supermarket."
+  },
+  {
+    "id": "cong-dao",
+    "pattern": "从…到…",
+    "pinyin": "cóng … dào …",
+    "meaning": "from… to…",
+    "note": "For places, times and ranges.",
+    "example": "他从早上到晚上都在工作。",
+    "translation": "He works from morning to night."
+  },
+  {
+    "id": "cong-kaishi",
+    "pattern": "从…开始",
+    "pinyin": "cóng … kāishǐ",
+    "meaning": "starting from…",
+    "note": "Often followed by 就, for something that began early.",
+    "example": "从明天开始，我每天跑步。",
+    "translation": "Starting tomorrow, I’ll go running every day."
+  },
+  {
+    "id": "shi-haishi",
+    "pattern": "是…还是…",
+    "pinyin": "shì … háishi …",
+    "meaning": "… or…? (in a question)",
+    "note": "Only for questions. In a statement, “or” is 或者.",
+    "example": "你是坐火车来的还是开车来的？",
+    "translation": "Did you come by train or by car?"
+  },
+  {
+    "id": "shi-de",
+    "pattern": "是…的",
+    "pinyin": "shì … de",
+    "meaning": "it was… that… (stresses when, where or how)",
+    "note": "For something known to have happened. It points out a detail, and 是 can often be left out.",
+    "example": "我是昨天到的。",
+    "translation": "It was yesterday that I arrived."
+  },
+  {
+    "id": "tai-le",
+    "pattern": "太…了",
+    "pinyin": "tài … le",
+    "meaning": "too…; so…!",
+    "note": "A complaint or praise, depending on the word. The negative, 不太…, has no 了.",
+    "example": "这个箱子太重了。",
+    "translation": "This suitcase is too heavy."
+  },
+  {
+    "id": "kuaiyao-le",
+    "pattern": "快要…了",
+    "pinyin": "kuàiyào … le",
+    "meaning": "to be about to…",
+    "note": "Also 快…了 or 要…了. With an exact time, only 要…了 or 就要…了 is used.",
+    "example": "电影快要开始了。",
+    "translation": "The film is about to start."
+  },
+  {
+    "id": "yijing-le",
+    "pattern": "已经…了",
+    "pinyin": "yǐjīng … le",
+    "meaning": "already…",
+    "note": "The 了 at the end is easily forgotten.",
+    "example": "孩子们已经睡了。",
+    "translation": "The children are already asleep."
+  },
+  {
+    "id": "gen-yiyang",
+    "pattern": "跟…一样",
+    "pinyin": "gēn … yīyàng",
+    "meaning": "the same as…; as… as…",
+    "note": "An adjective can follow: 跟他一样高 means “as tall as he is”. 和 can replace 跟.",
+    "example": "我的手机跟你的一样。",
+    "translation": "My phone is the same as yours."
+  },
+  {
+    "id": "xiang-yiyang",
+    "pattern": "像…一样",
+    "pinyin": "xiàng … yīyàng",
+    "meaning": "like…; as if…",
+    "note": "For comparing with something it isn’t.",
+    "example": "她笑得像孩子一样。",
+    "translation": "She laughs like a child."
+  },
+  {
+    "id": "meiyou-name",
+    "pattern": "没有…那么…",
+    "pinyin": "méiyǒu … nàme …",
+    "meaning": "not as… as…",
+    "note": "The negative of a comparison with 比. 这么 is used for something close by, and either can be left out.",
+    "example": "今天没有昨天那么冷。",
+    "translation": "Today isn’t as cold as yesterday."
+  },
+  {
+    "id": "yuelaiyue",
+    "pattern": "越来越…",
+    "pinyin": "yuèláiyuè …",
+    "meaning": "more and more…",
+    "note": "Changes over time. 很 can’t be added, and there is often a 了 at the end.",
+    "example": "天气越来越热了。",
+    "translation": "The weather is getting hotter and hotter."
+  },
+  {
+    "id": "yue-yue",
+    "pattern": "越…越…",
+    "pinyin": "yuè … yuè …",
+    "meaning": "the more…, the more…",
+    "note": "The second thing grows with the first.",
+    "example": "这本书我越看越喜欢。",
+    "translation": "The more I read this book, the more I like it."
+  },
+  {
+    "id": "budan-erqie",
+    "pattern": "不但…而且…",
+    "pinyin": "bùdàn … érqiě …",
+    "meaning": "not only…, but also…",
+    "note": "The second half adds something stronger. 不仅 can replace 不但, and 还 or 也 can replace 而且.",
+    "example": "他不但会说中文，而且说得很好。",
+    "translation": "He not only speaks Chinese, but speaks it well."
+  },
+  {
+    "id": "chule-hai",
+    "pattern": "除了…还…",
+    "pinyin": "chúle … hái …",
+    "meaning": "besides…, also…",
+    "note": "Adds to what was named. 以外 can close the first half. 也 can replace 还.",
+    "example": "除了英语，她还会说法语。",
+    "translation": "Besides English, she also speaks French."
+  },
+  {
+    "id": "chule-dou",
+    "pattern": "除了…都…",
+    "pinyin": "chúle … dōu …",
+    "meaning": "except for…, all…",
+    "note": "With 都, what was named is the exception. With 还, it is included.",
+    "example": "除了小李，大家都来了。",
+    "translation": "Everyone came except Xiao Li."
+  },
+  {
+    "id": "zhiyao-jiu",
+    "pattern": "只要…就…",
+    "pinyin": "zhǐyào … jiù …",
+    "meaning": "as long as…, …",
+    "note": "The condition is enough by itself. Compare 只有…才….",
+    "example": "只要你努力，就能学会。",
+    "translation": "As long as you work hard, you can learn it."
+  },
+  {
+    "id": "zhiyou-cai",
+    "pattern": "只有…才…",
+    "pinyin": "zhǐyǒu … cái …",
+    "meaning": "only if…, …",
+    "note": "Nothing else will do. 才 takes the place of 就.",
+    "example": "只有妈妈才知道钥匙在哪儿。",
+    "translation": "Only Mom knows where the keys are."
+  },
+  {
+    "id": "lian-dou",
+    "pattern": "连…都…",
+    "pinyin": "lián … dōu …",
+    "meaning": "even…",
+    "note": "Stresses an extreme case. 也 can replace 都, mostly in negatives.",
+    "example": "他忙得连饭都没吃。",
+    "translation": "He was so busy that he didn’t even eat."
+  },
+  {
+    "id": "yidianr-ye",
+    "pattern": "一点儿也不…",
+    "pinyin": "yīdiǎnr yě bù …",
+    "meaning": "not… at all",
+    "note": "都 can replace 也. For things that weren’t done or aren’t there, 没 replaces 不.",
+    "example": "这个菜一点儿也不辣。",
+    "translation": "This dish isn’t spicy at all."
+  },
+  {
+    "id": "yige-yemei",
+    "pattern": "一…也没…",
+    "pinyin": "yī … yě méi …",
+    "meaning": "not a single…",
+    "note": "A measure word follows 一, and the noun comes before the verb. 都 can replace 也.",
+    "example": "昨天我一个字也没写。",
+    "translation": "Yesterday I didn’t write a single character."
+  },
+  {
+    "id": "zaiye-bu-le",
+    "pattern": "再也不…了",
+    "pinyin": "zài yě bù … le",
+    "meaning": "never… again",
+    "note": "For a decision or a lasting change. With 没 in place of 不, it looks back: “never did again”.",
+    "example": "我再也不喝酒了。",
+    "translation": "I’m never drinking again."
+  },
+  {
+    "id": "haishi-ba",
+    "pattern": "还是…吧",
+    "pinyin": "háishi … ba",
+    "meaning": "had better…",
+    "note": "A suggestion after weighing up the choices.",
+    "example": "太晚了，我们还是坐出租车吧。",
+    "translation": "It’s too late, we’d better take a taxi."
+  },
+  {
+    "id": "bushi-jiushi",
+    "pattern": "不是…就是…",
+    "pinyin": "bù shì … jiù shì …",
+    "meaning": "either… or…",
+    "note": "One of the two is always true. Not the same as 不是…而是….",
+    "example": "他周末不是睡觉就是看电视。",
+    "translation": "On weekends he either sleeps or watches TV."
+  },
+  {
+    "id": "bushi-ershi",
+    "pattern": "不是…而是…",
+    "pinyin": "bù shì … ér shì …",
+    "meaning": "not… but…",
+    "note": "Corrects something: the first is false, the second true.",
+    "example": "这不是我的，而是我哥哥的。",
+    "translation": "This isn’t mine but my older brother’s."
+  },
+  {
+    "id": "yaome-yaome",
+    "pattern": "要么…要么…",
+    "pinyin": "yàome … yàome …",
+    "meaning": "either… or…",
+    "note": "Offers a choice between two options.",
+    "example": "要么你来，要么我去。",
+    "translation": "Either you come here, or I go there."
+  },
+  {
+    "id": "youshihou-youshihou",
+    "pattern": "有时候…有时候…",
+    "pinyin": "yǒushíhou … yǒushíhou …",
+    "meaning": "sometimes…, sometimes…",
+    "note": "For things that vary. Also 有时…有时….",
+    "example": "我有时候走路，有时候骑车。",
+    "translation": "Sometimes I walk, and sometimes I cycle."
+  },
+  {
+    "id": "yihuir-yihuir",
+    "pattern": "一会儿…一会儿…",
+    "pinyin": "yīhuìr … yīhuìr …",
+    "meaning": "one moment…, the next…",
+    "note": "Keeps changing, often to the speaker’s annoyance.",
+    "example": "他一会儿说去，一会儿说不去。",
+    "translation": "One moment he says he’s going, the next he says he isn’t."
+  },
+  {
+    "id": "yifangmian-lingyifangmian",
+    "pattern": "一方面…另一方面…",
+    "pinyin": "yī fāngmiàn … lìng yī fāngmiàn …",
+    "meaning": "on the one hand…, on the other hand…",
+    "note": "For two sides or reasons. They don’t have to conflict. 另 is often left out.",
+    "example": "我来这儿一方面是工作，另一方面是看朋友。",
+    "translation": "I came here partly for work and partly to see friends."
+  },
+  {
+    "id": "gang-jiu",
+    "pattern": "刚…就…",
+    "pinyin": "gāng … jiù …",
+    "meaning": "had only just… when…",
+    "note": "Two things come right after each other, sooner than expected.",
+    "example": "我刚出门就下雨了。",
+    "translation": "I had only just gone out when it started to rain."
+  },
+  {
+    "id": "haimei-jiu",
+    "pattern": "还没…就…",
+    "pinyin": "hái méi … jiù …",
+    "meaning": "before even…, already…",
+    "note": "The second thing came too early. There is no 了 after the first verb.",
+    "example": "他还没听完就走了。",
+    "translation": "He left before he had even finished listening."
+  },
+  {
+    "id": "dang-deshihou",
+    "pattern": "当…的时候",
+    "pinyin": "dāng … de shíhou",
+    "meaning": "when…",
+    "note": "当 makes it more formal, and is often left out.",
+    "example": "当我回家的时候，他已经走了。",
+    "translation": "When I got home, he had already left."
+  },
+  {
+    "id": "dui-ganxingqu",
+    "pattern": "对…感兴趣",
+    "pinyin": "duì … gǎn xìngqù",
+    "meaning": "to be interested in…",
+    "note": "What someone is interested in comes before the verb. The negative is 对…不感兴趣.",
+    "example": "我对历史很感兴趣。",
+    "translation": "I’m very interested in history."
+  },
+  {
+    "id": "dui-laishuo",
+    "pattern": "对…来说",
+    "pinyin": "duì … lái shuō",
+    "meaning": "for…; as far as… is concerned",
+    "note": "Says for whom something is true.",
+    "example": "对我来说，汉字最难。",
+    "translation": "For me, the characters are the hardest part."
+  },
+  {
+    "id": "zai-kanlai",
+    "pattern": "在…看来",
+    "pinyin": "zài … kànlái",
+    "meaning": "in the opinion of…",
+    "note": "Says whose opinion it is.",
+    "example": "在他看来，钱不重要。",
+    "translation": "In his opinion, money isn’t important."
+  },
+  {
+    "id": "na-laishuo",
+    "pattern": "拿…来说",
+    "pinyin": "ná … lái shuō",
+    "meaning": "take… for example",
+    "note": "Picks an example for what was just said.",
+    "example": "大家都很忙，拿我来说，我天天加班。",
+    "translation": "Everyone is busy. Take me, for example: I work overtime every day."
+  },
+  {
+    "id": "jiran-jiu",
+    "pattern": "既然…就…",
+    "pinyin": "jìrán … jiù …",
+    "meaning": "since…, then…",
+    "note": "The first half is already a fact, unlike with 如果.",
+    "example": "既然你来了，就一起吃饭吧。",
+    "translation": "Since you’re here, let’s eat together."
+  },
+  {
+    "id": "ji-you",
+    "pattern": "既…又…",
+    "pinyin": "jì … yòu …",
+    "meaning": "both… and…",
+    "note": "Like 又…又…, but more formal.",
+    "example": "他既聪明又努力。",
+    "translation": "He is both clever and hard-working."
+  },
+  {
+    "id": "jiushi-ye",
+    "pattern": "就是…也…",
+    "pinyin": "jiùshì … yě …",
+    "meaning": "even if…, still…",
+    "note": "The spoken form of 即使…也…. By itself, 就是 usually means “exactly” or “just”.",
+    "example": "就是下雨，我也要去。",
+    "translation": "Even if it rains, I’m going."
+  },
+  {
+    "id": "jishi-ye",
+    "pattern": "即使…也…",
+    "pinyin": "jíshǐ … yě …",
+    "meaning": "even if…, still…",
+    "note": "The second half is true whatever happens in the first.",
+    "example": "即使很忙，她也每天锻炼。",
+    "translation": "Even if she is busy, she exercises every day."
+  },
+  {
+    "id": "napa-ye",
+    "pattern": "哪怕…也…",
+    "pinyin": "nǎpà … yě …",
+    "meaning": "even if…, still…",
+    "note": "Like 即使…也…, but more emotional, and often for an extreme case.",
+    "example": "哪怕只有一个人来，我们也要开始。",
+    "translation": "Even if only one person comes, we’ll start."
+  },
+  {
+    "id": "buguan-dou",
+    "pattern": "不管…都…",
+    "pinyin": "bùguǎn … dōu …",
+    "meaning": "no matter…, …",
+    "note": "A question follows 不管, such as one with 多, 谁 or 什么, or a choice.",
+    "example": "不管多晚，他都等我。",
+    "translation": "No matter how late it is, he waits for me."
+  },
+  {
+    "id": "wulun-dou",
+    "pattern": "无论…都…",
+    "pinyin": "wúlùn … dōu …",
+    "meaning": "no matter…, …",
+    "note": "The same as 不管…都…, but more formal.",
+    "example": "无论去哪儿，她都带着那本书。",
+    "translation": "Wherever she goes, she takes that book along."
+  },
+  {
+    "id": "shenme-jiu-shenme",
+    "pattern": "…什么就…什么",
+    "pinyin": "… shénme jiù … shénme",
+    "meaning": "whatever…",
+    "note": "The same question word comes twice and means the same thing both times. It works with 谁, 哪儿 and others too.",
+    "example": "你想吃什么就吃什么。",
+    "translation": "Eat whatever you like."
+  },
+  {
+    "id": "yuqi-buru",
+    "pattern": "与其…不如…",
+    "pinyin": "yǔqí … bùrú …",
+    "meaning": "rather than…, it would be better to…",
+    "note": "The second choice is the better one.",
+    "example": "与其在家等，不如出去走走。",
+    "translation": "Rather than wait at home, we might as well go out for a walk."
+  },
+  {
+    "id": "ningke-yebu",
+    "pattern": "宁可…也不…",
+    "pinyin": "nìngkě … yě bù …",
+    "meaning": "would rather… than…",
+    "note": "The first choice is unpleasant, but better than the second.",
+    "example": "我宁可走路，也不坐他的车。",
+    "translation": "I’d rather walk than ride in his car."
+  },
+  {
+    "id": "fei-buke",
+    "pattern": "非…不可",
+    "pinyin": "fēi … bùkě",
+    "meaning": "to have to…; to insist on…",
+    "note": "Two negatives that make a strong “must”.",
+    "example": "他非去不可。",
+    "translation": "He insists on going."
+  }
+]

@@ -1,6 +1,7 @@
 //! The user's words, and a log of how each has been practised. One self-contained file.
 
 mod backups;
+mod constructions;
 mod outlook;
 mod search;
 #[cfg(test)]
@@ -23,6 +24,7 @@ use crate::schedule::{Schedule, ScheduleSettings, Scheduler, State};
 use crate::{SavedPractice, StoryOptions};
 
 pub use backups::{Backup, BackupReason};
+pub use constructions::ListedConstruction;
 pub use outlook::{DayAhead, Group, Outlook};
 
 /// A written word. One with several readings, such as 长, is still one word.
@@ -200,6 +202,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../saved/vocabulary/migration-1.sql"),
     include_str!("../saved/vocabulary/migration-2.sql"),
     include_str!("../saved/vocabulary/migration-3.sql"),
+    include_str!("../saved/vocabulary/migration-4.sql"),
 ];
 
 /// The file is opened for each use, so a problem with it can clear up without a restart.
