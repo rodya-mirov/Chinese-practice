@@ -45,6 +45,77 @@ mod tests {
 
     use super::*;
 
+    /// Every id that was ever in the list. Only ever add to it, because people's files have them.
+    const IDS: &[&str] = &[
+        "yinwei-suoyi",
+        "suiran-danshi",
+        "yibian-yibian",
+        "you-you",
+        "yi-jiu",
+        "ruguo-jiu",
+        "yaoshi-jiu",
+        "dehua-jiu",
+        "xian-zai",
+        "xian-ranhou",
+        "cong-dao",
+        "cong-kaishi",
+        "shi-haishi",
+        "shi-de",
+        "tai-le",
+        "kuaiyao-le",
+        "yijing-le",
+        "gen-yiyang",
+        "xiang-yiyang",
+        "meiyou-name",
+        "yuelaiyue",
+        "yue-yue",
+        "budan-erqie",
+        "chule-hai",
+        "chule-dou",
+        "zhiyao-jiu",
+        "zhiyou-cai",
+        "lian-dou",
+        "yidianr-ye",
+        "yige-yemei",
+        "zaiye-bu-le",
+        "haishi-ba",
+        "bushi-jiushi",
+        "bushi-ershi",
+        "yaome-yaome",
+        "youshihou-youshihou",
+        "yihuir-yihuir",
+        "yifangmian-lingyifangmian",
+        "gang-jiu",
+        "haimei-jiu",
+        "dang-deshihou",
+        "dui-ganxingqu",
+        "dui-laishuo",
+        "zai-kanlai",
+        "na-laishuo",
+        "jiran-jiu",
+        "ji-you",
+        "jiushi-ye",
+        "jishi-ye",
+        "napa-ye",
+        "buguan-dou",
+        "wulun-dou",
+        "shenme-jiu-shenme",
+        "yuqi-buru",
+        "ningke-yebu",
+        "fei-buke",
+    ];
+    /// Those of them that were dropped from the list on purpose.
+    const DROPPED: &[&str] = &[];
+
+    #[test]
+    fn an_id_never_changes_and_is_never_used_again() {
+        let listed: HashSet<_> = Construction::all().iter().map(|one| &*one.id).collect();
+        let dropped: HashSet<_> = DROPPED.iter().copied().collect();
+        let known: HashSet<_> = IDS.iter().copied().collect();
+        assert!(listed.is_disjoint(&dropped));
+        assert_eq!(&listed | &dropped, known);
+    }
+
     #[test]
     fn every_entry_is_complete() {
         assert!((40..=60).contains(&Construction::all().len()));
