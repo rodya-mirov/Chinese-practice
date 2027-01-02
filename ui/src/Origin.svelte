@@ -58,6 +58,16 @@
           {/if}
           <dt>Review words</dt>
           <dd lang={origin.words.length ? "zh-Hans" : undefined}>{origin.words.join("、") || "None"}</dd>
+          {#if origin.construction}
+            <dt>Construction</dt>
+            <dd lang="zh-Hans">{origin.construction.pattern}</dd>
+            <dt>Used in</dt>
+            {#if origin.construction.sentence}
+              <dd lang="zh-Hans">{origin.construction.sentence}</dd>
+            {:else}
+              <dd>Not found in the story</dd>
+            {/if}
+          {/if}
           <dt>Dialect</dt>
           <dd>{origin.dialect}</dd>
           <dt>Vocabulary</dt>
@@ -76,6 +86,9 @@
           {@render told("Request", origin.prompt.request)}
           {@render told("Note on the title", origin.prompt.title_description)}
           {@render told("Note on the text", origin.prompt.text_description)}
+          {#if origin.prompt.construction_description}
+            {@render told("Note on the construction", origin.prompt.construction_description)}
+          {/if}
         {:else}
           <p class="muted">
             This story is from before the app kept what a story should be about and what the model

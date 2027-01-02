@@ -108,6 +108,7 @@ async fn main() {
                         ..StoryOptions::default()
                     },
                     words: words[..count].iter().map(ToString::to_string).collect(),
+                    construction: None,
                     about: premise.clone().into(),
                 };
                 requests.spawn(async move {

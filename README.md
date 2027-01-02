@@ -108,6 +108,14 @@ cargo run -p chinese-practice-core --example review_words
 
 It writes 8 stories with every model on the list. Parts of models' names, a dialect and a smaller number can be added, such as `-- sonnet sol 2`. The stories go to `data/review-words`, and who wrote them is in a separate file, so that they can be judged first. With `-- mock` it uses canned text, without a key or any cost.
 
+To see whether models use a construction naturally, and quote the sentence that has it:
+
+```bash
+cargo run -p chinese-practice-core --example constructions
+```
+
+It writes 10 stories, each with another construction. A number, models, a dialect, levels and the IDs of constructions can be added, such as `-- 4 haiku dongbei jiushi-ye`, and `mock` works too.
+
 ### Adding a model
 
 The models in the dropdown are listed in `crates/core/src/model.rs`. After adding one, get a story and a reply from every model on the list, using the app's saved key. This costs a few cents:

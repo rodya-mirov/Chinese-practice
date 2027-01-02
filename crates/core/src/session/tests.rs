@@ -6,7 +6,7 @@ use tempfile::TempDir;
 use tokio::sync::Notify;
 
 use super::*;
-use crate::{Message, Sender, StoryOptions};
+use crate::{Construction, Message, Sender, StoryOptions};
 
 #[derive(Default)]
 struct Script {
@@ -51,6 +51,7 @@ impl Provider for Scripted {
         Ok(Story {
             title: format!("title {n}"),
             text: format!("story {n}"),
+            construction_sentence: request.construction.map(|_| format!("story {n}")),
         })
     }
 
@@ -358,6 +359,7 @@ fn earlier(folder: &Path, at: &str, title: &str) -> Uuid {
     let story = Story {
         title: title.into(),
         text: "从前……".into(),
+        construction_sentence: None,
     };
     let mut chat = Chat::new(story, StoryOptions::default().into(), Model::DEFAULT);
     chat.story.at = at.parse().unwrap();
@@ -475,7 +477,7 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
     std::fs::write(file("11", bad), "{").unwrap();
     let json = std::fs::read_to_string(file("12", newer)).unwrap();
-    let json = json.replace("\"format\": 8", "\"format\": 9");
+    let json = json.replace("\"format\": 9", "\"format\": 10");
     std::fs::write(file("12", newer), json).unwrap();
     std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
     std::fs::write(month.join(".DS_Store"), "").unwrap();
@@ -627,7 +629,10 @@ async fn a_chat_keeps_the_words_its_story_was_asked_for() {
 async fn a_chat_keeps_what_its_story_was_made_from() {
     let setup = setup();
     let premise = crate::prompts::Premise::original();
-    let request = StoryRequest::new(StoryOptions::default(), vec!["猫".into()], premise.clone());
+    let request = StoryRequest {
+        construction: Construction::find("jiushi-ye"),
+        ..StoryRequest::new(StoryOptions::default(), vec!["猫".into()], premise.clone())
+    };
     let chat = setup.session.get_story(request.clone()).await.unwrap().id;
 
     // Also after a restart, and after the chat goes on.
@@ -638,6 +643,9 @@ async fn a_chat_keeps_what_its_story_was_made_from() {
         let origin = session.origin(chat).unwrap();
         assert_eq!(origin.model, Model::DEFAULT.name);
         assert_eq!(origin.words, ["猫"]);
+        let construction = origin.construction.unwrap();
+        assert_eq!(construction.pattern, "就是…也…");
+        assert_eq!(construction.sentence.as_deref(), Some("story 1"));
         assert_eq!(origin.premise.as_ref(), Some(&premise));
         assert_eq!(origin.custom_premise, None);
         let prompt = origin.prompt.unwrap();
@@ -647,6 +655,7 @@ async fn a_chat_keeps_what_its_story_was_made_from() {
             [&sent[0].content, &sent[1].content]
         );
         assert!(prompt.request.contains(&premise.person));
+        assert!(prompt.construction_description.is_some());
     }
 }
 

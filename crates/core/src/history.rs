@@ -13,8 +13,8 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use crate::{
-    Dialect, GrammarLevel, Message, Model, Sender, Story, StoryOptions, StoryRequest, WordLevel,
-    files,
+    Construction, Dialect, GrammarLevel, Message, Model, Sender, Story, StoryOptions, StoryRequest,
+    WordLevel, files,
     prompts::{self, About, Premise},
 };
 
@@ -27,10 +27,11 @@ use crate::{
 /// 6 added the premise of the story, and the prompt that asked for it.
 /// 7 added the pack of the premise.
 /// 8 added the premise in the user's own words.
+/// 9 added the construction to practise.
 ///
 /// Fields are never renamed or given another meaning or shape, because people have files with the
 /// old ones. See `saved/README.md` for how to change the format.
-const FORMAT: u32 = 8;
+const FORMAT: u32 = 9;
 
 /// Fields that this version doesn't know. They are kept when the file is saved again.
 pub type Unknown = Map<String, Value>;
@@ -46,6 +47,9 @@ pub(crate) struct Chat {
     /// The words to practise that the story was asked to use.
     #[serde(default)]
     pub words: Vec<String>,
+    /// The construction to practise that the story was asked to use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub construction: Option<SavedConstruction>,
     /// What the story was asked to be about, if that was drawn. None in chats from before it was
     /// kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -97,6 +101,38 @@ fn first_options() -> ChatOptions {
     options.into()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct SavedConstruction {
+    pub id: String,
+    /// The pattern as it was then, because the list can change.
+    pub pattern: String,
+    /// The sentence of the story that uses it. None if none was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sentence: Option<String>,
+    #[serde(flatten)]
+    unknown: Unknown,
+}
+
+impl SavedConstruction {
+    /// The story has to have the sentence that the model says it has.
+    fn new(construction: &Construction, story: &Story) -> Self {
+        let sentence = story.construction_sentence.as_deref();
+        let around = |c: char| c.is_whitespace() || "“”\"‘’「」".contains(c);
+        let sentence = sentence.map(|sentence| sentence.trim_matches(around));
+        let found =
+            sentence.filter(|sentence| !sentence.is_empty() && story.text.contains(sentence));
+        if found.is_none() {
+            log::info!("the story’s use of {} wasn’t found", construction.pattern);
+        }
+        Self {
+            id: construction.id.clone(),
+            pattern: construction.pattern.clone(),
+            sentence: found.map(Into::into),
+            unknown: Unknown::new(),
+        }
+    }
+}
+
 /// What was drawn at random for a story to be about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SavedPremise {
@@ -130,6 +166,9 @@ pub(crate) struct SavedPrompt {
     /// What the answer's title and text should hold.
     pub title_description: String,
     pub text_description: String,
+    /// What the sentence with the construction should be, if there was one to practise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub construction_description: Option<String>,
     #[serde(flatten)]
     unknown: Unknown,
 }
@@ -154,6 +193,9 @@ impl SavedPrompt {
             messages: messages.collect(),
             title_description: prompts::title_description(),
             text_description: prompts::text_description(),
+            construction_description: request
+                .construction
+                .map(|_| prompts::construction_description()),
             unknown: Unknown::new(),
         }
     }
@@ -200,6 +242,8 @@ pub(crate) struct SavedMessage {
 impl Chat {
     pub fn new(story: Story, request: StoryRequest, model: Model) -> Self {
         let prompt = SavedPrompt::new(&request);
+        let construction = request.construction;
+        let construction = construction.map(|asked| SavedConstruction::new(asked, &story));
         let (premise, custom_premise) = match request.about {
             About::Drawn(premise) => (Some(premise.into()), None),
             About::Custom(custom) => (None, Some(custom)),
@@ -209,6 +253,7 @@ impl Chat {
             id: Uuid::new_v4(),
             options: request.options.into(),
             words: request.words,
+            construction,
             premise,
             custom_premise,
             prompt: Some(prompt),
@@ -280,6 +325,7 @@ impl Chat {
 
     /// The names of the fields that this version doesn't know.
     fn unknown_fields(&self) -> Vec<&str> {
+        let construction = self.construction.iter().map(|asked| &asked.unknown);
         let premise = self.premise.iter().map(|premise| &premise.unknown);
         let prompt = self.prompt.iter().flat_map(|prompt| {
             let messages = prompt.messages.iter().map(|message| &message.unknown);
@@ -289,6 +335,7 @@ impl Chat {
         let messages = self.messages.iter().map(|message| &message.unknown);
         [&self.unknown, &self.options.unknown, &self.story.unknown]
             .into_iter()
+            .chain(construction)
             .chain(premise)
             .chain(prompt)
             .chain(practice)

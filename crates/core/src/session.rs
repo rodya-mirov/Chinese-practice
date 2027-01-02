@@ -69,12 +69,21 @@ pub struct Origin {
     pub grammar: &'static str,
     /// The words to practise that it was asked to use.
     pub words: Vec<String>,
+    /// The construction to practise that it was asked to use.
+    pub construction: Option<AskedConstruction>,
     /// What it was asked to be about, if that was drawn.
     pub premise: Option<Premise>,
     /// What it was asked to be about, if the user wrote that.
     pub custom_premise: Option<String>,
     /// None if it is from before this was kept, as for what it was asked to be about.
     pub prompt: Option<Prompt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AskedConstruction {
+    pub pattern: String,
+    /// The sentence of the story that uses it, if one was found.
+    pub sentence: Option<String>,
 }
 
 /// Everything the model was told, word for word.
@@ -85,6 +94,8 @@ pub struct Prompt {
     /// What the answer's title and text should hold.
     pub title_description: String,
     pub text_description: String,
+    /// The same for the sentence with the construction, if there was one to practise.
+    pub construction_description: Option<String>,
 }
 
 impl From<&Chat> for Origin {
@@ -111,6 +122,7 @@ impl From<&Chat> for Origin {
                 request: told("user"),
                 title_description: prompt.title_description.clone(),
                 text_description: prompt.text_description.clone(),
+                construction_description: prompt.construction_description.clone(),
             }
         });
         Self {
@@ -120,6 +132,10 @@ impl From<&Chat> for Origin {
             vocabulary: options.vocabulary.name(),
             grammar: options.grammar.name(),
             words: chat.words.clone(),
+            construction: chat.construction.as_ref().map(|asked| AskedConstruction {
+                pattern: asked.pattern.clone(),
+                sentence: asked.sentence.clone(),
+            }),
             premise,
             custom_premise: chat.custom_premise.clone(),
             prompt,
@@ -134,6 +150,7 @@ impl From<&Chat> for OpenChat {
             story: Story {
                 title: chat.story.title.clone(),
                 text: chat.story.text.clone(),
+                construction_sentence: None,
             },
             dialect: match chat.options.story.dialect {
                 Dialect::Standard => None,

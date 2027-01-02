@@ -1,0 +1,70 @@
+{
+  "format": 9,
+  "id": "00000000-0000-4000-8000-000000000001",
+  "options": {
+    "dialect": "dongbei",
+    "review_words": 5,
+    "vocabulary": "hsk-3",
+    "grammar": "unrestricted"
+  },
+  "words": [
+    "猫",
+    "狗"
+  ],
+  "construction": {
+    "id": "yibian-yibian",
+    "pattern": "一边…一边…",
+    "sentence": "我有一只小猫。"
+  },
+  "premise": {
+    "person": "a taxi driver",
+    "place": "at a hospital",
+    "situation": "someone finds a note",
+    "pack": "Travel"
+  },
+  "prompt": {
+    "messages": [
+      {
+        "role": "system",
+        "content": "You talk about stories."
+      },
+      {
+        "role": "user",
+        "content": "Please write a story.\n\nThis time, write about a taxi driver."
+      }
+    ],
+    "title_description": "A short title",
+    "text_description": "The story",
+    "construction_description": "The sentence"
+  },
+  "practice": {
+    "started": "2026-12-26T15:00:00Z",
+    "cards": [
+      "猫",
+      "有"
+    ],
+    "finished": "2026-12-26T15:05:00.500Z"
+  },
+  "story": {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "at": "2026-12-26T14:40:17.250Z",
+    "model": "maker/model",
+    "title": "小猫",
+    "text": "我有一只小猫。"
+  },
+  "messages": [
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "at": "2026-12-26T14:41:00Z",
+      "sender": "user",
+      "text": "你好"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "at": "2026-12-26T14:41:02Z",
+      "sender": "app",
+      "model": "maker/model",
+      "text": "Hello!"
+    }
+  ]
+}

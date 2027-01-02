@@ -4,12 +4,16 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::prompts::{About, Premise};
-use crate::{Model, StoryOptions};
+use crate::{Construction, Model, StoryOptions};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Story {
     pub title: String,
     pub text: String,
+    /// The sentence that uses the construction to practise, as the model quotes it. It may not
+    /// really be in the text.
+    #[serde(skip)]
+    pub construction_sentence: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,20 +35,24 @@ pub struct StoryRequest {
     pub options: StoryOptions,
     /// Words to practise, which the story should use.
     pub words: Vec<String>,
+    /// A construction to practise, which the story should use too.
+    pub construction: Option<&'static Construction>,
     pub about: About,
 }
 
 impl StoryRequest {
+    /// Without a construction to practise.
     pub fn new(options: StoryOptions, words: Vec<String>, about: impl Into<About>) -> Self {
         Self {
             options,
             words,
+            construction: None,
             about: about.into(),
         }
     }
 }
 
-/// Without any words to practise, and about one of the original ideas.
+/// Without anything to practise, and about one of the original ideas.
 impl From<StoryOptions> for StoryRequest {
     fn from(options: StoryOptions) -> Self {
         Self::new(options, Vec::new(), Premise::original())

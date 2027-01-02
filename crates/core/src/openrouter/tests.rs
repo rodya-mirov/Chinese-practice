@@ -2,6 +2,7 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 use super::*;
+use crate::Construction;
 use crate::history::SavedPrompt;
 use crate::{MemoryKeyStore, Sender};
 
@@ -108,6 +109,39 @@ async fn story_asks_for_and_reads_structured_output() {
     assert_eq!(kept["messages"], body["messages"]);
     assert_eq!(kept["title_description"], format["title"]["description"]);
     assert_eq!(kept["text_description"], format["text"]["description"]);
+}
+
+#[tokio::test]
+async fn a_story_with_a_construction_says_which_sentence_has_it() {
+    let request = StoryRequest {
+        construction: Construction::find("jiushi-ye"),
+        ..standard().into()
+    };
+    for (written, expected) in [
+        (
+            r#"{"title":"雨","text":"就是下雨，我也去。","construction_sentence":"就是下雨，我也去。"}"#,
+            Some("就是下雨，我也去。"),
+        ),
+        // It is still a story.
+        (r#"{"title":"雨","text":"下雨了。"}"#, None),
+        (
+            r#"{"title":"雨","text":"下雨了。","construction_sentence":["下雨了。"]}"#,
+            None,
+        ),
+    ] {
+        let server = serve(answer(written, "stop")).await;
+        let story = provider(&server).story(Model::DEFAULT, &request).await;
+        assert_eq!(story.unwrap().construction_sentence.as_deref(), expected);
+
+        let body = sent(&server).await;
+        let schema = &body["response_format"]["json_schema"]["schema"];
+        let required = json!(["title", "text", "construction_sentence"]);
+        assert_eq!(schema["required"], required);
+        let description = &schema["properties"]["construction_sentence"]["description"];
+        assert_eq!(*description, prompts::construction_description());
+        let kept = json!(SavedPrompt::new(&request));
+        assert_eq!(kept["construction_description"], *description);
+    }
 }
 
 #[tokio::test]
