@@ -47,6 +47,8 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 **A story asks for 5 review words**, or any number from 0 to 10. Words last graded "again" come first, then other due words, starting with those closest to being forgotten, and then new ones in the order they were added. The model may leave some out, and that is fine.
 
+**If too few words are up for review, the rest are picked at random** from the other words that aren't ignored. Decided on 2027-01-01, and not built yet: until then, a story asks for fewer words or none. Picking the words that are due soonest would ask for the same few in story after story until they were due. Random ones also give the model something different to start from each time. They follow the usual rules for cards, so they don't get one just for having been picked, and their schedule doesn't change.
+
 **After the story comes practice, in two stages.** Decided on 2026-12-28. A button at the bottom of the chat collects the words of the story and of every message so far. First come the new words, to add or skip, and then a drill on flashcards, which includes the ones just added. It is like a deck made for the occasion: only words of this chat, not everything that is due.
 
 | Word | What happens |
@@ -110,6 +112,18 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 - **Unlike in Anki, the days aren't varied at random**, so words learned together can come back together.
 
 The settings are in the vocabulary database, and there is no screen for changing them yet. One that makes no sense has its default.
+
+### Constructions
+
+Decided on 2027-01-01, and not built yet. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
+
+- **The list is our own**, built into the app, because CC-CEDICT has no entries for them. Each has a pattern, a meaning, a short note and an example. A fluent speaker should check it. A page shows the list, and the user chooses which ones to practise.
+- **A story asks for one construction**, beside its review words, if any were chosen. It is picked as [words are](#practising-words): up for review first, and otherwise at random among those chosen for practice.
+- **The model quotes the sentence where it used the construction**, and Rust checks that the quote is in the story. Looking for the pattern alone isn't reliable: in a trial on saved stories, most matches for 一…就 were something else.
+- **After the story, it gets a flashcard** if it is up for review and the quote was found. The card is a plain one: the pattern on the front, and the meaning, note and example on the back. The reading is the real practice, and the card is mostly a check that it was remembered. Filling in a gap in the story's sentence was considered and left out.
+- **The [drill](#the-drill) and the [schedule](#when-a-word-is-due) are the same as for words**, but the reviews are in tables of their own.
+
+**Writing a sentence of your own**, which the model corrects, may come later. It depends on how [corrections](#open-questions) will work.
 
 ## Data
 
