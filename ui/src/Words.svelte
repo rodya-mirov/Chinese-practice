@@ -15,7 +15,11 @@
   import Outlook from "./Outlook.svelte";
   import Readings from "./Readings.svelte";
 
-  let { onback, onlists }: { onback: () => void; onlists: () => void } = $props();
+  let {
+    onback,
+    onconstructions,
+    onlists,
+  }: { onback: () => void; onconstructions: () => void; onlists: () => void } = $props();
 
   /** How many more words are drawn each time the end of the list comes near. */
   const STEP = 200;
@@ -216,7 +220,8 @@
   <header>
     <button onclick={onback}>← Back</button>
     <h1>Words</h1>
-    <button class="lists" onclick={onlists}>Add a word list…</button>
+    <button class="constructions" onclick={onconstructions}>Constructions</button>
+    <button onclick={onlists}>Add a word list…</button>
   </header>
 
   {#if error}
@@ -416,7 +421,7 @@
     border-bottom: 1px solid var(--line);
   }
 
-  .lists {
+  .constructions {
     margin-left: auto;
   }
 

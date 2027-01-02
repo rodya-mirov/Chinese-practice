@@ -6,11 +6,11 @@ use chinese_practice_core::prompts::About;
 use chinese_practice_core::{
     ApiKey, Backup, BackupReason, Choices, Context, Credits, DataState, Day, Dialect, Drill,
     EDITIONS, Edition, Explanation, Given, Grade, GrammarLevel, Group, History, KeyStore,
-    LanguageData, ListPreview, MockProvider, Model, OpenChat, OpenRouterProvider, Origin,
-    OtherWord, Outlook, Packs, Part, Period, Practice, Provider, ReviewOrder, SavedIdeas,
-    SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog, Split, StoryOptions,
-    StoryRequest, Study, Summary, UpForReview, Vocabulary, WordLevel, WordList, credits,
-    made_up_expenses, summarize,
+    LanguageData, ListPreview, ListedConstruction, MockProvider, Model, OpenChat,
+    OpenRouterProvider, Origin, OtherWord, Outlook, Packs, Part, Period, Practice, Provider,
+    ReviewOrder, SavedIdeas, SavedOptions, SavedPractice, ScheduledWord, Session, SpendingLog,
+    Split, StoryOptions, StoryRequest, Study, Summary, UpForReview, Vocabulary, WordLevel,
+    WordList, credits, made_up_expenses, summarize,
 };
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
@@ -505,6 +505,24 @@ fn get_lookups(
     vocabulary.lookups(&word).map_err(|e| e.to_string())
 }
 
+#[tauri::command(async)]
+fn get_constructions(
+    vocabulary: State<'_, Arc<Vocabulary>>,
+) -> Result<Vec<ListedConstruction>, String> {
+    vocabulary.constructions().map_err(|e| e.to_string())
+}
+
+/// Sets whether they are practised.
+#[tauri::command(async)]
+fn choose_constructions(
+    vocabulary: State<'_, Arc<Vocabulary>>,
+    ids: Vec<String>,
+    chosen: bool,
+) -> Result<(), String> {
+    let changed = vocabulary.choose_constructions(&ids, chosen);
+    changed.map_err(|e| e.to_string())
+}
+
 #[derive(Serialize)]
 struct Backups {
     /// How many words there are now. `None` if they can't be read, when a backup is needed most.
@@ -717,6 +735,8 @@ pub fn run() {
             get_up_for_review,
             ignore_words,
             get_lookups,
+            get_constructions,
+            choose_constructions,
             get_backups,
             back_up,
             restore_backup,

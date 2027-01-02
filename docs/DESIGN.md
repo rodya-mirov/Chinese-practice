@@ -115,9 +115,10 @@ The settings are in the vocabulary database, and there is no screen for changing
 
 ### Constructions
 
-Decided on 2027-01-01, and not built yet. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
+Decided on 2027-01-01. Only the list and its page are built so far. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
 
-- **The list is our own**, built into the app, because CC-CEDICT has no entries for them. Each has a pattern, a meaning, a short note and an example. A fluent speaker should check it. A page shows the list, and the user chooses which ones to practise.
+- **The list is our own**, built into the app, because CC-CEDICT has no entries for them. It is in `constructions.json` in `core`. Each has a pattern with its pinyin, a meaning, a short note and an example. A fluent speaker should check it. The page that shows the list opens from the [words page](#the-words-page), and there the user chooses which ones to practise. None is chosen at first.
+- **Each has an ID that never changes**, because the choices are saved under it.
 - **A story asks for one construction**, beside its review words, if any were chosen. It is picked as [words are](#practising-words): up for review first, and otherwise at random among those chosen for practice.
 - **The model quotes the sentence where it used the construction**, and Rust checks that the quote is in the story. Looking for the pattern alone isn't reliable: in a trial on saved stories, most matches for 一…就 were something else.
 - **After the story, it gets a flashcard** if it is up for review and the quote was found. The card is a plain one: the pattern on the front, and the meaning, note and example on the back. The reading is the real practice, and the card is mostly a check that it was remembered. Filling in a gap in the story's sentence was considered and left out.
@@ -141,6 +142,7 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 | `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
 | `undone_reviews` | Append-only log: the reviews that were [undone](#the-drill) and when. They count for nothing |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
+| `construction_choices` | Which [constructions](#constructions) the user wants to practise, by their IDs |
 | `settings` | What the [scheduler](#when-a-word-is-due) needs: the recall rate to aim for, the hour a new day starts, the maximum interval and FSRS's parameters |
 
 **Where a word came from isn't recorded.** Which deck or HSK level it was in makes no difference to practising it.
@@ -378,7 +380,7 @@ There is no way to switch an idea off without deleting it, and a story can repea
 
 ## The words page
 
-It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added unless they are sorted. It opens from the sidebar.
+It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added unless they are sorted. It opens from the sidebar. The [constructions](#constructions) and the [word lists](#word-lists) open from it.
 
 - **One search box** finds characters, pinyin and English. Pinyin can have tone marks or not, and spaces or not. It is matched from the start of a syllable, and English from the start of a word, so "cat" doesn't find "education". Exact matches come first, unless the list is sorted.
 - **When a word is due** is shown beside it. Choosing a word also shows its readings and meanings as in [study mode](#study-mode), its [state](#practising-words), the time it is due, and when it was looked up.
