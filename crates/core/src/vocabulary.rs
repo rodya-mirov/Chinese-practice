@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::database::{self, OpenError};
 use crate::drill::{CardId, Drill, Drilled};
 use crate::schedule::{Schedule, ScheduleSettings, Scheduler, State};
-use crate::{Construction, SavedPractice, StoryOptions};
+use crate::{SavedPractice, StoryOptions};
 
 pub use backups::{Backup, BackupReason};
 pub use constructions::ListedConstruction;
@@ -49,6 +49,27 @@ pub struct ScheduledWord {
     pub schedule: Schedule,
     /// Whether it is up for review: new or due, and not ignored.
     pub up: bool,
+}
+
+/// A word or a construction, and where it stands.
+trait Listed {
+    fn ignored(&self) -> bool;
+    fn up(&self) -> bool;
+    fn schedule(&self) -> &Schedule;
+}
+
+impl Listed for ScheduledWord {
+    fn ignored(&self) -> bool {
+        self.word.ignored
+    }
+
+    fn up(&self) -> bool {
+        self.up
+    }
+
+    fn schedule(&self) -> &Schedule {
+        &self.schedule
+    }
 }
 
 /// How to sort words by when they are next up for review. Ignored ones never are, so they come last
@@ -204,6 +225,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../saved/vocabulary/migration-3.sql"),
     include_str!("../saved/vocabulary/migration-4.sql"),
     include_str!("../saved/vocabulary/migration-5.sql"),
+    include_str!("../saved/vocabulary/migration-6.sql"),
 ];
 
 /// The file is opened for each use, so a problem with it can clear up without a restart.
@@ -267,23 +289,8 @@ impl Vocabulary {
         order: Option<ReviewOrder>,
         now: &DateTime<Tz>,
     ) -> Result<Vec<ScheduledWord>, VocabularyError> {
-        let (today, mut words) = self.schedule_today(now)?;
-        if let Some(group) = group {
-            words.retain(|word| group.has(word, today));
-        }
-        let mut found = search::search(words, query);
-        // A new word has no due date, and `None` comes before any date.
-        let due = |word: &ScheduledWord| word.schedule.due.filter(|_| !word.word.ignored);
-        match order {
-            Some(ReviewOrder::Soonest) => {
-                found.sort_by_key(|word| (word.word.ignored, due(word)));
-            }
-            Some(ReviewOrder::Latest) => {
-                found.sort_by_key(|word| (word.word.ignored, Reverse(due(word))));
-            }
-            None => {}
-        }
-        Ok(found)
+        let (today, words) = self.schedule_today(now)?;
+        Ok(matching(words, query, group, order, today))
     }
 
     /// Words for a new story to practise, as many as asked for if there are that many: first those
@@ -301,7 +308,7 @@ impl Vocabulary {
             Vec::new()
         });
         words.retain(|word| !word.word.ignored);
-        let chosen = pick(words, count, |word| (word.up, &word.schedule));
+        let chosen = pick(words, count);
         chosen
             .into_iter()
             .map(|word| word.word.simplified)
@@ -421,18 +428,16 @@ impl Vocabulary {
         let db = self.open()?;
         let scheduler = Scheduler::new(read_settings(&db)?, now.timezone());
         let drilled = practice.card_ids().map(|card| {
-            // One that isn't in the vocabulary can't be graded, nor one that the app doesn't have.
-            let ignored = match &card {
-                CardId::Word(word) => {
-                    let sql = "SELECT ignored FROM words WHERE simplified = ?1";
-                    let ignored = db.query_row(sql, [word], |row| row.get(0));
-                    ignored.optional()?.unwrap_or(true)
-                }
-                CardId::Construction(id) => {
-                    Construction::find(id).is_none() || !constructions::chosen(&db)?.contains(id)
+            // One that isn't in the vocabulary can't be graded.
+            let sql = match &card {
+                CardId::Word(_) => "SELECT ignored FROM words WHERE simplified = ?1",
+                CardId::Construction(_) => {
+                    "SELECT ignored FROM constructions WHERE construction = ?1"
                 }
             };
             let log = ReviewLog::of(&card);
+            let ignored = db.query_row(sql, [log.key], |row| row.get(0));
+            let ignored = ignored.optional()?.unwrap_or(true);
             let (table, name) = (log.table, log.name);
             let mut reviews = db.prepare(&format!(
                 "SELECT at, grade FROM {table}
@@ -611,17 +616,42 @@ impl Vocabulary {
 
     fn open(&self) -> Result<Connection, VocabularyError> {
         let backup = || database::before_update(&self.path);
-        Ok(database::open(&self.path, MIGRATIONS, Some(&backup))?)
+        let mut db = database::open(&self.path, MIGRATIONS, Some(&backup))?;
+        constructions::update(&mut db)?;
+        Ok(db)
     }
 }
 
-/// Picks what a story should practise. `standing` says whether something is up for review, and its
-/// schedule.
-fn pick<T>(all: Vec<T>, count: usize, standing: impl Fn(&T) -> (bool, &Schedule)) -> Vec<T> {
-    let (mut up, mut others): (Vec<_>, Vec<_>) = all.into_iter().partition(|item| standing(item).0);
+/// What matches a search, as [`Vocabulary::search`] describes it for words.
+fn matching<T: Listed + search::Searched>(
+    mut all: Vec<T>,
+    query: &str,
+    group: Option<Group>,
+    order: Option<ReviewOrder>,
+    today: NaiveDate,
+) -> Vec<T> {
+    if let Some(group) = group {
+        all.retain(|item| group.has(item, today));
+    }
+    let mut found = search::search(all, query);
+    // A new one has no due date, and `None` comes before any date.
+    let due = |item: &T| item.schedule().due.filter(|_| !item.ignored());
+    match order {
+        Some(ReviewOrder::Soonest) => found.sort_by_key(|item| (item.ignored(), due(item))),
+        Some(ReviewOrder::Latest) => {
+            found.sort_by_key(|item| (item.ignored(), Reverse(due(item))));
+        }
+        None => {}
+    }
+    found
+}
+
+/// Picks what a story should practise.
+fn pick<T: Listed>(all: Vec<T>, count: usize) -> Vec<T> {
+    let (mut up, mut others): (Vec<_>, Vec<_>) = all.into_iter().partition(Listed::up);
     // The new ones stay in the order they were added.
     up.sort_by(|a, b| {
-        let (a, b) = (standing(a).1, standing(b).1);
+        let (a, b) = (a.schedule(), b.schedule());
         let rank = |schedule: &Schedule| match schedule.last_grade {
             Some(Grade::Again) => 0,
             Some(_) => 1,

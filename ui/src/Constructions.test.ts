@@ -1,11 +1,11 @@
 import { render, screen, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
+import type { SavedConstruction } from "./api";
 import App from "./App.svelte";
-import Constructions from "./Constructions.svelte";
-import { fakeBackend, settle } from "./testing/backend";
+import { fakeBackend, outlook, settle } from "./testing/backend";
 
-const construction = (id: string, pattern: string) => ({
+const construction = (id: string, pattern: string): SavedConstruction => ({
   id,
   pattern,
   pinyin: "yī … yī …",
@@ -13,88 +13,105 @@ const construction = (id: string, pattern: string) => ({
   note: `${id} note`,
   example: `${pattern}。`,
   translation: `${id} translation`,
+  ignored: false,
+  state: "new",
+  due: null,
 });
 
-let chosen: Set<string>;
+let saved: SavedConstruction[];
 beforeEach(() => {
-  chosen = new Set(["also"]);
+  saved = [construction("while", "一边…一边…"), construction("also", "就是…也…")];
 });
 
-const list = {
-  get_constructions: () =>
-    [construction("while", "一边…一边…"), construction("also", "就是…也…")].map((one) => ({
-      ...one,
-      chosen: chosen.has(one.id),
-    })),
-  choose_constructions: ({ ids, chosen: now }: { ids: string[]; chosen: boolean }) => {
-    for (const id of ids) now ? chosen.add(id) : chosen.delete(id);
+const vocabulary = {
+  search_words: ({ query }: { query: string }) =>
+    ["猫", "狗"]
+      .filter((word) => word.includes(query))
+      .map((simplified) => ({ ...saved[0], simplified, traditional: simplified, meaning: simplified })),
+  search_constructions: ({ query }: { query: string }) => saved.filter((one) => one.id.includes(query)),
+  get_construction_outlook: () => outlook({ new: 2 }),
+  ignore_constructions: ({ ids, ignored }: { ids: string[]; ignored: boolean }) => {
+    saved = saved.map((one) => (ids.includes(one.id) ? { ...one, ignored } : one));
+    return ids;
   },
 };
 
-const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
-const button = (name: string) => screen.getByRole("button", { name });
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const tab = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+const search = () => screen.getByRole<HTMLInputElement>("searchbox");
+const panel = () => within(screen.getByRole("complementary"));
+const listed = (name: string) =>
+  within(screen.getByRole("list", { name }))
+    .getAllByRole("listitem")
+    .map((row) => within(row).getByRole("button").textContent);
 
-async function openPage() {
-  render(Constructions, { onback: () => {} });
-  await settle();
-  return userEvent.setup();
-}
-
-test("the page opens from the words, and Back returns to them", async () => {
-  fakeBackend({ ...list, search_words: () => [] });
+/** Opens the constructions, from the words. */
+async function openPage(commands = {}) {
+  const calls = fakeBackend({ ...vocabulary, ...commands });
   const user = userEvent.setup();
   render(App);
   await settle();
   await user.click(button("Words"));
   await settle();
-  await user.click(button("Constructions"));
+  await user.click(tab("Constructions"));
   await settle();
+  return { user, calls };
+}
 
-  const rows = within(screen.getByRole("list", { name: "Constructions" })).getAllByRole("listitem");
-  for (const text of ["一边…一边…", "while meaning", "while note", "while translation"])
-    expect(rows[0].textContent).toContain(text);
+test("words and constructions are tabs of one page, and each keeps its search", async () => {
+  const { user, calls } = await openPage();
+  expect(listed("Constructions")).toEqual(["一边…一边…", "就是…也…"]);
+  expect(screen.queryByRole("list", { name: "Words" })).toBeNull();
+  // Words are added there, not constructions.
+  expect(screen.queryByRole("button", { name: /word list/ })).toBeNull();
+  await user.type(search(), "also");
+  await settle();
+  expect(calls("search_constructions").at(-1)).toEqual({ query: "also", group: null, order: null });
+  expect(listed("Constructions")).toEqual(["就是…也…"]);
+
+  await user.click(tab("Words"));
+  await settle();
+  expect(search().value).toBe("");
+  expect(listed("Words")).toEqual(["猫", "狗"]);
+  button(/word list/);
+
+  const before = calls("search_constructions").length;
+  await user.click(tab("Constructions"));
+  await settle();
+  expect(search().value).toBe("also");
+  // It may have changed in the meantime.
+  expect(calls("search_constructions")).toHaveLength(before + 1);
   await user.click(button("← Back"));
-  screen.getByRole("heading", { name: "Words" });
+  button("New story");
 });
 
-test("constructions are chosen and taken out again", async () => {
-  fakeBackend(list);
-  const user = await openPage();
-  expect(box("Practise 一边…一边…").checked).toBe(false);
-  expect(box("Practise 就是…也…").checked).toBe(true);
-  screen.getByText("1 of 2 chosen");
+test("constructions have counts and a row each, without any checkboxes", async () => {
+  const { user, calls } = await openPage();
+  screen.getByText("2 constructions");
+  expect(screen.queryAllByRole("checkbox")).toEqual([]);
+  const row = screen.getAllByRole("listitem").find((row) => row.textContent?.includes("一边"));
+  for (const text of ["yī … yī …", "while meaning", "New"]) expect(row!.textContent).toContain(text);
 
-  await user.click(box("Practise 一边…一边…"));
-  await user.click(box("Practise 就是…也…"));
+  await user.click(button("2 New"));
   await settle();
-  expect([...chosen]).toEqual(["while"]);
+  expect(calls("search_constructions").at(-1)).toEqual({ query: "", group: "new", order: null });
+  await user.click(button("Show all constructions"));
+  await user.click(button("Next review, not sorted"));
+  await settle();
+  expect(calls("search_constructions").at(-1)).toEqual({ query: "", group: null, order: "soonest" });
 });
 
-test("all of them are chosen at once", async () => {
-  const calls = fakeBackend(list);
-  const user = await openPage();
-  expect(box("Practise all").indeterminate).toBe(true);
-  await user.click(box("Practise all"));
-  await settle();
-  // Only the ones that this changes.
-  expect(calls("choose_constructions")).toEqual([{ ids: ["while"], chosen: true }]);
-  screen.getByText("2 of 2 chosen");
+test("clicking a construction explains it, and it can be ignored there", async () => {
+  const { user } = await openPage();
+  await user.click(button("一边…一边…"));
+  for (const text of ["while meaning", "while note", "一边…一边…。", "while translation"])
+    panel().getByText(text);
 
-  await user.click(box("Practise all"));
+  await user.click(panel().getByRole("button", { name: "Ignore" }));
   await settle();
-  expect(chosen.size).toBe(0);
-});
-
-test("a choice that isn't saved is taken back", async () => {
-  fakeBackend({
-    ...list,
-    choose_constructions: () => {
-      throw "locked";
-    },
-  });
-  const user = await openPage();
-  await user.click(box("Practise 一边…一边…"));
+  expect(saved.map((one) => one.ignored)).toEqual([true, false]);
+  screen.getByText("Ignored 1 construction.");
+  await user.click(button("Undo"));
   await settle();
-  expect(screen.getByRole("alert").textContent).toContain("locked");
-  expect(box("Practise 一边…一边…").checked).toBe(false);
+  expect(saved.map((one) => one.ignored)).toEqual([false, false]);
 });

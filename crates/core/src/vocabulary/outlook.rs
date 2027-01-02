@@ -1,9 +1,9 @@
-//! Counts the words by when they are next up for review.
+//! Counts the words, or the constructions, by when they are next up for review.
 
 use chrono::{Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use super::ScheduledWord;
+use super::Listed;
 use crate::schedule::State;
 
 /// How many days ahead count as the next week.
@@ -11,8 +11,8 @@ const WEEK: u64 = 7;
 /// How many days the forecast covers.
 const FORECAST: u64 = 14;
 
-/// Words that are counted together. Ignored ones are never up for review, so they are in none. Every
-/// other word is in exactly one of the first four.
+/// Words or constructions that are counted together. Ignored ones are never up for review, so they
+/// are in none. Every other one is in exactly one of the first four.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Group {
@@ -29,17 +29,17 @@ pub enum Group {
 }
 
 impl Group {
-    pub(super) fn has(self, word: &ScheduledWord, today: NaiveDate) -> bool {
-        if word.word.ignored {
+    pub(super) fn has(self, item: &impl Listed, today: NaiveDate) -> bool {
+        if item.ignored() {
             return false;
         }
-        let new = word.schedule.state == State::New;
-        let coming = !new && !word.up;
-        let day = word.schedule.due_day;
+        let new = item.schedule().state == State::New;
+        let coming = !new && !item.up();
+        let day = item.schedule().due_day;
         let this_week = day.is_some_and(|day| day <= today + Days::new(WEEK));
         match self {
             Self::New => new,
-            Self::Due => !new && word.up,
+            Self::Due => !new && item.up(),
             Self::Week => coming && this_week,
             Self::Later => coming && !this_week,
             Self::Day(date) => coming && day == Some(date),
@@ -47,7 +47,8 @@ impl Group {
     }
 }
 
-/// How many words are in each group, of the whole vocabulary.
+/// How many words are in each group, of the whole vocabulary. Or how many constructions, which are
+/// counted apart from the words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Outlook {
     pub new: usize,
@@ -66,8 +67,8 @@ pub struct DayAhead {
 }
 
 impl Outlook {
-    pub(super) fn new(words: &[ScheduledWord], today: NaiveDate) -> Self {
-        let count = |group: Group| words.iter().filter(|word| group.has(word, today)).count();
+    pub(super) fn new(words: &[impl Listed], today: NaiveDate) -> Self {
+        let count = |group: Group| words.iter().filter(|word| group.has(*word, today)).count();
         Self {
             new: count(Group::New),
             due: count(Group::Due),

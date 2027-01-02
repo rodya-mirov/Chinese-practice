@@ -655,7 +655,7 @@ fn a_chat_keeps_the_sentence_with_the_construction_if_the_story_has_it() {
             construction_sentence: quoted.map(Into::into),
         };
         let request = StoryRequest {
-            construction: Construction::find("jiushi-ye"),
+            construction: Construction::find("jiushi-ye").cloned(),
             ..StoryOptions::default().into()
         };
         let chat = Chat::new(story, request, Model::DEFAULT);

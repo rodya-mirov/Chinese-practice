@@ -27,7 +27,7 @@ fn main() {
     }
     let words = ["(a word to practise)", "(another)"].map(String::from);
     let request = StoryRequest {
-        construction: Construction::all().first(),
+        construction: Construction::all().first().cloned(),
         ..StoryRequest::new(options.clone(), words.into(), about)
     };
 

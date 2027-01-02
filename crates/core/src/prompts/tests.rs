@@ -40,7 +40,7 @@ fn assert_finished(text: &str) {
 fn every_prompt_is_filled_in() {
     for options in all_options() {
         let request = StoryRequest {
-            construction: Some(&Construction::all()[0]),
+            construction: Some(Construction::all()[0].clone()),
             ..StoryRequest::new(
                 options.clone(),
                 vec!["猫".into()],
@@ -124,7 +124,7 @@ fn a_construction_comes_after_the_words() {
             ..options(dialect).into()
         };
         let both = StoryRequest {
-            construction: Some(construction),
+            construction: Some(construction.clone()),
             ..words.clone()
         };
         let premise = match &words.about {

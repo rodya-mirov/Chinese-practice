@@ -39,7 +39,7 @@ const vocabulary = {
 
 async function openPage() {
   const user = userEvent.setup();
-  render(Words, { onback: () => {}, onconstructions: () => {}, onlists: () => {} });
+  render(Words);
   await settle();
   return user;
 }
@@ -66,7 +66,7 @@ test("the page opens from the sidebar, and Back returns to the stories", async (
   await user.click(button("← Back"));
   await user.click(button("Hide sidebar"));
   await user.click(button("Words"));
-  screen.getByRole("heading", { name: "Words" });
+  screen.getByRole("heading", { name: "Vocabulary" });
 });
 
 test("searching shows what was found", async () => {

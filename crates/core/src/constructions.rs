@@ -1,7 +1,7 @@
 //! Grammar that belongs to particular words but isn't one word, such as 一边…一边….
 //!
-//! The list is our own, because CC-CEDICT has none. It is in `constructions.json`, and new
-//! constructions are practised in its order.
+//! The app's list is our own, because CC-CEDICT has none. It is in `constructions.json`, and fills
+//! the table in the vocabulary, which everything else reads.
 
 use std::sync::LazyLock;
 
@@ -29,7 +29,7 @@ static ALL: LazyLock<Vec<Construction>> = LazyLock::new(|| {
 });
 
 impl Construction {
-    /// Every one, in the order in which they are best learned.
+    /// The app's list, in the order in which they are best learned.
     pub fn all() -> &'static [Self] {
         &ALL
     }

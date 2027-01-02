@@ -64,7 +64,7 @@ test("the page opens from the words, and Back returns to them", async () => {
 
   await user.click(button("← Back"));
 
-  screen.getByRole("heading", { name: "Words" });
+  screen.getByRole("heading", { name: "Vocabulary" });
 });
 
 test("a list says what it is and what it would add", async () => {

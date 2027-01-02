@@ -53,7 +53,7 @@ impl Provider for Scripted {
         Ok(Story {
             title: format!("title {n}"),
             text: format!("story {n}"),
-            construction_sentence: request.construction.map(|_| {
+            construction_sentence: request.construction.as_ref().map(|_| {
                 let misquoting = self.0.misquoting.load(Ordering::Relaxed);
                 if misquoting {
                     "another".into()
@@ -639,7 +639,7 @@ async fn a_chat_keeps_what_its_story_was_made_from() {
     let setup = setup();
     let premise = crate::prompts::Premise::original();
     let request = StoryRequest {
-        construction: Construction::find("jiushi-ye"),
+        construction: Construction::find("jiushi-ye").cloned(),
         ..StoryRequest::new(StoryOptions::default(), vec!["猫".into()], premise.clone())
     };
     let chat = setup.session.get_story(request.clone()).await.unwrap().id;
@@ -749,7 +749,7 @@ async fn a_construction_only_counts_if_it_was_found_in_the_story() {
     for (misquoting, expected) in [(false, Some("jiushi-ye")), (true, None)] {
         setup.script.misquoting.store(misquoting, Ordering::Relaxed);
         let request = StoryRequest {
-            construction: Construction::find("jiushi-ye"),
+            construction: Construction::find("jiushi-ye").cloned(),
             ..StoryOptions::default().into()
         };
         let chat = setup.session.get_story(request).await.unwrap().id;

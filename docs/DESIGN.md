@@ -59,7 +59,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 
 - **Only a graded card changes a word's schedule.** Seeing, using or looking up a word doesn't.
 - **A word that was looked up gets a card, even if it isn't due.** Decided on 2026-12-28, after looking words up had made no difference at first. It often means that the word was forgotten, but it can also be curiosity. So the card says how often it was looked up, once the answer is shown and above the pinyin where it is noticed, and the user still chooses the grade. Ignored words get no card, and words outside the vocabulary only get one if they are added.
-- **What counts is a lookup in the same chat**: a word that was clicked in study mode, in the story or any message. The characters listed below a longer word don't count, and neither do other chats or the words page. The counts come from the [log of lookups](#data).
+- **What counts is a lookup in the same chat**: a word that was clicked in study mode, in the story or any message. The characters listed below a longer word don't count, and neither do other chats or the vocabulary page. The counts come from the [log of lookups](#data).
 - **A review word gets a card even if it is only inside a longer word**, such as 雪 in 下雪. Otherwise it could be asked for in story after story without ever being practised. The same goes for a word that was looked up, because the text may have been split differently then. The longer word is still a word of its own. Other words only count on their own.
 - **A missed word comes back until it is remembered**, as in Anki. At first each word was shown only once, but that is a poor way to learn it. [The drill](#the-drill) has the rules.
 - **Grades may run high**, because the word was just read in context. That is accepted.
@@ -75,7 +75,7 @@ Decided on 2026-12-27, for milestone 4. It works like Anki, except that the word
 - **An answer is saved as soon as it is given.** Stopping partway keeps the answers so far.
 - **Practice can be interrupted**, by looking at another page, going back to the story or quitting the app. The button then says "Continue practice", and goes on with the words that aren't finished. The words are settled when the drill starts, so later messages and lookups add no cards, and new words aren't offered again. If there are no cards, it hasn't started and can be tried again later. To know this, the chat keeps when it started and which words got a card.
 - **A chat is practised once.** "Finish", after the last card, closes it: the button is disabled and the chat has a check mark in the sidebar, so that the ones still to do stand out. The conversation can go on, but its words are no longer collected.
-- **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list of new words and the [words page](#the-words-page) do the same.
+- **Meanings look as they do in [study mode](#study-mode)**: every reading with its pinyin, and its meanings one by one. They come from the dictionary, and from the vocabulary only for words that the dictionary doesn't have. The list of new words and the [vocabulary page](#the-vocabulary-page) do the same.
 - **The keyboard is enough.** Return shows the answer and then means "good", 1 to 4 are the four grades, and Cmd+Z undoes the last one. Holding a key down doesn't run through the cards.
 - **An added word has all its readings**, as the words from Anki do: 长 is one word, "cháng / zhǎng". Surnames and mere variants are left out if the word means anything else. Places, peoples and dynasties are kept: 东北 is also "Northeast China". Words that the dictionary doesn't have aren't offered.
 - **It needs the language data**, for splitting the text, and waits for the download if it isn't there yet.
@@ -117,14 +117,18 @@ The settings are in the vocabulary database, and there is no screen for changing
 
 Decided on 2027-01-01. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
 
-- **The list is our own**, built into the app, because CC-CEDICT has no entries for them. It is in `constructions.json` in `core`. Each has a pattern with its pinyin, a meaning, a short note and an example. A fluent speaker should check it. The page that shows the list opens from the [words page](#the-words-page), and there the user chooses which ones to practise. None is chosen at first.
-- **Each has an ID that never changes**, because the choices are saved under it.
-- **A story asks for one construction**, beside its review words, if any were chosen. It is picked as [words are](#practising-words): up for review first, and otherwise at random among those chosen for practice.
+- **The list is our own**, because CC-CEDICT has no entries for them. It is in `constructions.json` in `core`. Each has a pattern with its pinyin, a meaning, a short note and an example. A fluent speaker should check it.
+- **They are data in the vocabulary**, in a table like that of the words, and everything reads them from there. The app fills the table from its list, and keeps those rows like the list when it changes: new ones are added, the wording follows, and dropped ones go, though their reviews stay. One that comes back later is practised again, even if it was ignored before. Rows that didn't come from the list are never touched, so there can be others, but there is no screen for adding them yet.
+- **All of them are practised**, as all words are. At first each had to be chosen, but on 2027-01-01 that turned out to be only in the way. One can still be [ignored](#the-vocabulary-page), as a word can.
+- **Each has an ID that never changes**, because the reviews are saved under it.
+- **A story asks for one construction**, beside its review words, unless all are ignored. It is picked as [words are](#practising-words): up for review first, and otherwise at random.
 - **The model quotes the sentence where it used the construction**, and Rust checks that the quote is in the story. Looking for the pattern alone isn't reliable: in a trial on saved stories, most matches for 一…就 were something else. Without the quote, or if it isn't in the story, the story is kept but the construction counts as not found.
 - **"How this was made" shows the construction** and the sentence with it, and the chat keeps both.
 - **It works well.** On 2027-01-01, Sonnet 5.6 wrote 10 stories in standard Mandarin and 6 in 东北话, and Haiku 5.5 wrote 24, each with another construction. All of them used it, mostly once and where it fit. The quote was exact in 39 of the 40, and no story came back without its text. To try it again, run `cargo run -p chinese-practice-core --example constructions`.
 - **After the story, it gets a flashcard** if it is up for review and the quote was found. Its card comes before those of the words. Otherwise there is none that time, and a later story can ask for it again. The card is a plain one: the pattern on the front, and the pinyin, meaning, note and example on the back. The reading is the real practice, and the card is mostly a check that it was remembered. Filling in a gap in the story's sentence was considered and left out.
-- **The [drill](#the-drill) and the [schedule](#when-a-word-is-due) are the same as for words**, but the reviews are in a table of their own. A construction that is taken out of practice has no card, and keeps its reviews.
+- **The [drill](#the-drill) and the [schedule](#when-a-word-is-due) are the same as for words**, but the reviews are in a table of their own. An ignored construction has no card, and keeps its reviews.
+
+**Study mode doesn't know constructions.** Clicking 一边 in a story explains that word, and not 一边…一边…. That may come later.
 
 **Writing a sentence of your own**, which the model corrects, may come later. It depends on how [corrections](#open-questions) will work.
 
@@ -145,7 +149,8 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 | `undone_reviews` | Append-only log: the reviews that were [undone](#the-drill) and when, of words and constructions. They count for nothing |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
 | `construction_reviews` | The same as `reviews`, for [constructions](#constructions), by their IDs |
-| `construction_choices` | Which [constructions](#constructions) the user wants to practise, by their IDs |
+| `constructions` | One row per [construction](#constructions): its ID, pattern, pinyin, meaning, note, example with translation, whether it came from the app's list, and whether the user has chosen to ignore it |
+| `construction_choices` | Not used any more: which constructions were chosen for practice, when that had to be done |
 | `settings` | What the [scheduler](#when-a-word-is-due) needs: the recall rate to aim for, the hour a new day starts, the maximum interval and FSRS's parameters |
 
 **Where a word came from isn't recorded.** Which deck or HSK level it was in makes no difference to practising it.
@@ -188,7 +193,7 @@ Decided on 2026-12-28, after a renamed field made a finished chat look unpractis
 
 ### Word lists
 
-The words page can add a whole HSK list at once. Levels 1 to 3 of two editions are built into the app, in `crates/core/src/word_lists/`.
+The vocabulary page can add a whole HSK list at once. Levels 1 to 3 of two editions are built into the app, in `crates/core/src/word_lists/`.
 
 | Different words | HSK 2.0 | HSK 3.0 | In both |
 |---|---|---|---|
@@ -337,7 +342,7 @@ The app opens to a sidebar of past chats beside the new-story screen. Starting t
 - **A chat keeps the options its story was written with.** One in a dialect says so under its title.
 - **If a story fails**, the error is shown here, and the options can be changed before trying again.
 
-**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. A chat whose [practice](#the-flashcards) is finished has a check mark and a fainter title. [Words](#the-words-page), Settings and Quit are at the bottom.
+**The sidebar** lists every saved chat by its story's title, under a heading for the day it started, newest first. A day can be collapsed. A chat whose [practice](#the-flashcards) is finished has a check mark and a fainter title. [Words](#the-vocabulary-page), Settings and Quit are at the bottom.
 
 - **One story is written at a time.** Meanwhile, the top of the list says so. When the story arrives it is opened, unless the user has gone to another chat, and then it only appears in the list. If it fails, the same place says so and leads back to the new-story screen.
 - **Hiding the sidebar leaves a thin strip of icons**, for showing it again, New story, Words, Settings and Quit. In a narrow window it is always the strip, and the full sidebar opens over the text.
@@ -381,9 +386,12 @@ Decided on 2026-12-31. A story's premise is drawn from three lists that the user
 
 There is no way to switch an idea off without deleting it, and a story can repeat an idea of the last one. The review words add variety too.
 
-## The words page
+## The vocabulary page
 
-It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added unless they are sorted. It opens from the sidebar. The [constructions](#constructions) and the [word lists](#word-lists) open from it.
+It lists the words of the [vocabulary database](#data) with their pinyin and meaning, in the order they were added unless they are sorted. It opens from "Words" in the sidebar, and the [word lists](#word-lists) open from it.
+
+- **Words and [constructions](#constructions) are two tabs of it**, decided on 2027-01-01. Both are the same table, `Listing.svelte`, with the same search, counts, forecast and sorting. Each tab keeps its search and its place while the other is open. The rest of this section is about words, and most of it holds for constructions too. What doesn't is next.
+- **Constructions have no checkboxes.** There are few of them, so they are only ignored one by one, in the panel of the one that was clicked. That also shows the note and the example, but not when it was looked up, because constructions can't be. There is no list of only the ignored ones, which come last when sorted by next review.
 
 - **One search box** finds characters, pinyin and English. Pinyin can have tone marks or not, and spaces or not. It is matched from the start of a syllable, and English from the start of a word, so "cat" doesn't find "education". Exact matches come first, unless the list is sorted.
 - **When a word is due** is shown beside it. Choosing a word also shows its readings and meanings as in [study mode](#study-mode), its [state](#practising-words), the time it is due, and when it was looked up.

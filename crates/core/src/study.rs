@@ -1055,10 +1055,11 @@ T恤 T恤 [T xu4] /T-shirt/
             practice.await.unwrap()
         };
         let id = "jiushi-ye";
-        // It has to be chosen.
+        // It can't be an ignored one.
+        vocabulary.ignore_constructions(&[id.into()], true).unwrap();
         assert_eq!(practice(Some(id), None).await.construction, None);
         vocabulary
-            .choose_constructions(&[id.into(), "you-you".into()], true)
+            .ignore_constructions(&[id.into()], false)
             .unwrap();
         assert_eq!(practice(None, None).await.construction, None);
 

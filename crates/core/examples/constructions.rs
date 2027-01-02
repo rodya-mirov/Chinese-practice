@@ -68,7 +68,7 @@ async fn main() {
         for &construction in &constructions {
             let provider = provider.clone();
             let request = StoryRequest {
-                construction: Some(construction),
+                construction: Some(construction.clone()),
                 ..options.clone().into()
             };
             requests.spawn(async move {
