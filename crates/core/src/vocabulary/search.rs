@@ -81,6 +81,8 @@ enum Closeness {
 struct Query {
     /// Trimmed and in lowercase.
     text: String,
+    /// The same with the sign for a gap, which can be typed as three dots or doubled.
+    signed: String,
     /// The same without the gaps of a construction, however they are typed. Empty if it isn't in
     /// characters.
     joined: String,
@@ -93,12 +95,13 @@ struct Query {
 impl Query {
     fn new(query: &str) -> Self {
         let text = query.trim().to_lowercase();
+        let signed = text.replace("...", "…").replace("……", "…");
         let tones = without_tones(&text) != text;
         // Such as xi'an or er-hua.
         let separator = |c: char| c.is_whitespace() || "'’-".contains(c);
         let latin = |c: char| c.is_ascii_alphabetic() || !c.is_ascii() && !is_chinese(c);
-        let pinyin = if text.chars().all(|c| latin(c) || separator(c)) {
-            letters(&text, tones)
+        let pinyin = if signed.chars().all(|c| latin(c) || separator(c)) {
+            letters(&signed, tones)
         } else {
             String::new()
         };
@@ -110,6 +113,7 @@ impl Query {
         };
         Self {
             text,
+            signed,
             joined,
             pinyin,
             tones,
@@ -131,7 +135,7 @@ impl Query {
     fn compare_characters(&self, word: &impl Searched) -> Option<Closeness> {
         let forms = word.forms();
         let forms = forms.map(|form| form.to_lowercase());
-        let queries = [&self.text, &self.joined].into_iter();
+        let queries = [&self.text, &self.signed, &self.joined].into_iter();
         let mut queries = queries.filter(|query| !query.is_empty());
         if queries.clone().any(|query| forms.contains(query)) {
             return Some(Closeness::Exact);
@@ -166,9 +170,11 @@ impl Query {
     /// The start of any word can match, so that "cat" finds "cat food" but not "education".
     fn compare_meaning(&self, word: &impl Searched) -> Option<Closeness> {
         let meaning = word.meaning().to_lowercase();
+        let queries = [self.text.as_str(), &self.signed];
         let exact = |definition: &str| {
             let definition = definition.trim();
-            definition == self.text || definition.strip_prefix("to ") == Some(&self.text)
+            let verb = definition.strip_prefix("to ");
+            queries.contains(&definition) || verb.is_some_and(|verb| queries.contains(&verb))
         };
         if meaning.split(';').any(exact) {
             return Some(Closeness::Exact);
@@ -177,7 +183,10 @@ impl Query {
             let before = meaning[..at].chars().next_back();
             !before.is_some_and(char::is_alphanumeric)
         };
-        let part = meaning.match_indices(&self.text).any(starts_word);
+        let mut part = queries
+            .iter()
+            .flat_map(|query| meaning.match_indices(query));
+        let part = part.any(starts_word);
         part.then_some(Closeness::Partial)
     }
 }

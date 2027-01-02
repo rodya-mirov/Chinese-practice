@@ -371,10 +371,16 @@ pub(super) mod tests {
             "一边 一边",
             "yibianyibian",
             "yībiān yībiān",
+            "yi bian ... yi bian",
+            "yibian……yibian",
         ] {
             assert_eq!(find(query, None, None), ["yibian-yibian"], "{query}");
         }
         assert_eq!(find("的话,就", None, None).len(), 1);
+        for query in ["because...", "because…", "because……"] {
+            assert_eq!(find(query, None, None), ["yinwei-suoyi"], "{query}");
+        }
+        assert_eq!(find("either... or", None, None).len(), 2);
         assert!(find("while", None, None).contains(&"yibian-yibian".to_string()));
         assert!(find("education", None, None).is_empty());
 
