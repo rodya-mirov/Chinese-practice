@@ -491,7 +491,7 @@ mod tests {
         };
         assert_eq!(
             vocabulary.drill(&practice, &start).unwrap().left,
-            ["猫", "狗"]
+            ["猫", "狗"].map(crate::CardId::word)
         );
 
         let name = vocabulary.backups().unwrap()[0].name.clone();
@@ -499,6 +499,9 @@ mod tests {
             .restore(&name, at("2026-12-05T11:00:00Z"))
             .unwrap();
 
-        assert_eq!(vocabulary.drill(&practice, &start).unwrap().left, ["猫"]);
+        assert_eq!(
+            vocabulary.drill(&practice, &start).unwrap().left,
+            [crate::CardId::word("猫")]
+        );
     }
 }

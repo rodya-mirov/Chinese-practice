@@ -12,6 +12,8 @@ use crate::{Construction, Message, Sender, StoryOptions};
 struct Script {
     stories: AtomicU32,
     failing: AtomicBool,
+    /// Quotes a sentence that isn't in the story.
+    misquoting: AtomicBool,
     hold_stories: AtomicBool,
     story_started: Notify,
     release_story: Notify,
@@ -51,7 +53,14 @@ impl Provider for Scripted {
         Ok(Story {
             title: format!("title {n}"),
             text: format!("story {n}"),
-            construction_sentence: request.construction.map(|_| format!("story {n}")),
+            construction_sentence: request.construction.map(|_| {
+                let misquoting = self.0.misquoting.load(Ordering::Relaxed);
+                if misquoting {
+                    "another".into()
+                } else {
+                    format!("story {n}")
+                }
+            }),
         })
     }
 
@@ -477,7 +486,7 @@ async fn an_unreadable_file_only_affects_its_own_chat() {
     let file = |time: &str, id: Uuid| month.join(format!("2026-12-24T{time}-00-00Z_{id}.json"));
     std::fs::write(file("11", bad), "{").unwrap();
     let json = std::fs::read_to_string(file("12", newer)).unwrap();
-    let json = json.replace("\"format\": 9", "\"format\": 10");
+    let json = json.replace("\"format\": 10,", "\"format\": 11,");
     std::fs::write(file("12", newer), json).unwrap();
     std::fs::copy(file("10", good), month.join("a copy.json")).unwrap();
     std::fs::write(month.join(".DS_Store"), "").unwrap();
@@ -509,7 +518,7 @@ async fn an_older_chat_changes_its_format_only_when_it_is_continued() {
 
     let reply = setup.session.send_message(chat.id, "再见".into()).await;
     reply.unwrap();
-    assert!(!saved().contains("\"format\": 1"), "{}", saved());
+    assert!(!saved().contains("\"format\": 1,"), "{}", saved());
     let messages = [user("你好"), app("Hello!"), user("再见"), app("re: 再见")];
     assert_eq!(setup.saved_messages(chat.id), messages);
 }
@@ -643,6 +652,10 @@ async fn a_chat_keeps_what_its_story_was_made_from() {
         let origin = session.origin(chat).unwrap();
         assert_eq!(origin.model, Model::DEFAULT.name);
         assert_eq!(origin.words, ["猫"]);
+        assert_eq!(
+            session.construction(chat).unwrap().as_deref(),
+            Some("jiushi-ye")
+        );
         let construction = origin.construction.unwrap();
         assert_eq!(construction.pattern, "就是…也…");
         assert_eq!(construction.sentence.as_deref(), Some("story 1"));
@@ -689,7 +702,15 @@ async fn a_chat_remembers_how_far_its_practice_has_come() {
     let words = vec!["猫".to_string(), "狗".to_string()];
     setup
         .session
-        .start_practice(chat.id, started, words.clone())
+        .start_practice(
+            chat.id,
+            SavedPractice {
+                started,
+                cards: words.clone(),
+                construction: Some("jiushi-ye".into()),
+                ..SavedPractice::default()
+            },
+        )
         .unwrap();
     assert!(!listed(&setup.session));
 
@@ -699,10 +720,17 @@ async fn a_chat_remembers_how_far_its_practice_has_come() {
     assert_eq!(open.practice, ChatPractice::Started);
     session.send_message(chat.id, "你好".into()).await.unwrap();
     session
-        .start_practice(chat.id, Utc::now(), Vec::new())
+        .start_practice(
+            chat.id,
+            SavedPractice {
+                cards: vec!["鸟".into()],
+                ..SavedPractice::default()
+            },
+        )
         .unwrap();
     let practice = session.practice(chat.id).unwrap().unwrap();
     assert_eq!((practice.started, practice.cards), (started, words));
+    assert_eq!(practice.construction.as_deref(), Some("jiushi-ye"));
 
     session.finish_practice(chat.id).unwrap();
     assert!(listed(&session));
@@ -716,13 +744,42 @@ async fn a_chat_remembers_how_far_its_practice_has_come() {
 }
 
 #[tokio::test]
+async fn a_construction_only_counts_if_it_was_found_in_the_story() {
+    let setup = setup();
+    for (misquoting, expected) in [(false, Some("jiushi-ye")), (true, None)] {
+        setup.script.misquoting.store(misquoting, Ordering::Relaxed);
+        let request = StoryRequest {
+            construction: Construction::find("jiushi-ye"),
+            ..StoryOptions::default().into()
+        };
+        let chat = setup.session.get_story(request).await.unwrap().id;
+        let found = setup.session.construction(chat).unwrap();
+        assert_eq!(found.as_deref(), expected);
+    }
+}
+
+#[tokio::test]
+async fn practice_with_only_a_construction_starts() {
+    let setup = setup();
+    let chat = setup.session.get_story(StoryOptions::default()).await;
+    let chat = chat.unwrap().id;
+    let practice = SavedPractice {
+        construction: Some("jiushi-ye".into()),
+        ..SavedPractice::default()
+    };
+    setup.session.start_practice(chat, practice).unwrap();
+    let open = setup.session.open(chat).unwrap();
+    assert_eq!(open.practice, ChatPractice::Started);
+}
+
+#[tokio::test]
 async fn practice_without_cards_can_be_finished_but_doesnt_start() {
     let setup = setup();
     let chat = setup.session.get_story(StoryOptions::default()).await;
     let chat = chat.unwrap().id;
     let session = &setup.session;
     session
-        .start_practice(chat, Utc::now(), Vec::new())
+        .start_practice(chat, SavedPractice::default())
         .unwrap();
     // Later messages may still have words to practise.
     assert_eq!(session.practice(chat).unwrap(), None);

@@ -56,14 +56,24 @@ test("a right-click on a story leads to how it was made, and back to the story",
   expect(screen.queryByRole("menu")).toBeNull();
   expect(calls("get_origin")).toEqual([{ chat: "新的" }]);
   expect(title()).toBe("How 新的 was made");
-  for (const text of ["a waiter", "in a taxi", "someone finds a note", "猫、狗", "Claude Haiku", "Travel"]) {
+  for (const text of ["a waiter", "in a taxi", "someone finds a note", "猫、狗", "Claude Haiku", "Travel", "就是…也…", "就是下雨，我也去。"]) {
     screen.getByText(text);
   }
   screen.getByText("You talk about stories.");
   screen.getByText("Please write a story.");
+  screen.getByText("The sentence");
 
   await user.click(button("← Back to the story"));
   expect(title()).toBe("新的");
+});
+
+test("a construction that the story doesn't use is marked as such", async () => {
+  const construction = { pattern: "就是…也…", sentence: null };
+  fakeBackend({ ...saved, get_origin: () => ({ ...origin, construction }) });
+  const user = await openApp();
+  await user.click(await rightClick("新的"));
+  await screen.findByText("就是…也…");
+  screen.getByText("Not found in the story");
 });
 
 test("an open story leads there too, and keeps what was typed", async () => {

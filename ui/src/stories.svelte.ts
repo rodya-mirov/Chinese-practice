@@ -185,7 +185,7 @@ export class Stories {
   async startPractice(chat: LiveChat) {
     const practice = await startPractice(chat.id);
     // Without cards it hasn't started, because later messages may still bring some.
-    if (practice.drill.done + practice.cards.length > 0) chat.practice = "started";
+    if (practice.drill.done + practice.drill.left.length > 0) chat.practice = "started";
     return practice;
   }
 

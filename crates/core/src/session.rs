@@ -384,6 +384,16 @@ impl Session {
         Ok(chat.words.clone())
     }
 
+    /// The id of the construction to practise that the story of a chat was asked for, if it was found
+    /// in the story.
+    pub fn construction(&self, chat: Uuid) -> Result<Option<String>, SessionError> {
+        let live = self.live(chat)?;
+        let chat = live.chat.lock().unwrap();
+        let found = chat.construction.as_ref();
+        let found = found.filter(|construction| construction.sentence.is_some());
+        Ok(found.map(|construction| construction.id.clone()))
+    }
+
     /// What the story of a chat was made from.
     pub fn origin(&self, chat: Uuid) -> Result<Origin, SessionError> {
         let live = self.live(chat)?;
@@ -398,20 +408,15 @@ impl Session {
         Ok(chat.practice.clone())
     }
 
-    /// Remembers which words got a card, so that the practising can go on after an interruption.
-    /// Without any it hasn't started, because the rest of the conversation may still bring some.
-    pub fn start_practice(
-        &self,
-        chat: Uuid,
-        started: DateTime<Utc>,
-        cards: Vec<String>,
-    ) -> Result<(), SessionError> {
+    /// Remembers what got a card, so that the practising can go on after an interruption. Without
+    /// any card it hasn't started, because the rest of the conversation may still bring some.
+    pub fn start_practice(&self, chat: Uuid, practice: SavedPractice) -> Result<(), SessionError> {
         let live = self.live(chat)?;
-        if cards.is_empty() {
+        if practice.card_ids().next().is_none() {
             return Ok(());
         }
         let mut chat = live.chat.lock().unwrap();
-        chat.start_practice(started, cards);
+        chat.start_practice(practice);
         self.save(&chat);
         Ok(())
     }
@@ -421,7 +426,10 @@ impl Session {
         let live = self.live(chat)?;
         let mut chat = live.chat.lock().unwrap();
         // It can be finished without any cards, and then it never started.
-        chat.start_practice(Utc::now(), Vec::new());
+        chat.start_practice(SavedPractice {
+            started: Utc::now(),
+            ..SavedPractice::default()
+        });
         if let Some(practice) = &mut chat.practice {
             practice.finished.get_or_insert_with(Utc::now);
             self.save(&chat);

@@ -24,7 +24,7 @@ pub(super) fn word(simplified: &str) -> Word {
 pub(super) fn review(word: &str, at: &str) -> Review {
     Review {
         id: Uuid::new_v4(),
-        word: word.into(),
+        card: CardId::word(word),
         at: at.parse().unwrap(),
         grade: Some(Grade::Good),
         kind: ReviewKind::Review,
@@ -111,7 +111,10 @@ fn keeps_reviews_by_word_in_order_of_time() {
     for review in [&later, &earlier, &review("八", "2026-12-27T10:00:00Z")] {
         vocabulary.add_review(review).unwrap();
     }
-    assert_eq!(vocabulary.reviews("做").unwrap(), [earlier, later]);
+    assert_eq!(
+        vocabulary.reviews(&CardId::word("做")).unwrap(),
+        [earlier, later]
+    );
 }
 
 #[test]
@@ -128,7 +131,7 @@ fn every_grade_and_kind_comes_back() {
         vocabulary.add_review(&reviews[minute]).unwrap();
     }
     assert_eq!(reviews.len(), 4);
-    assert_eq!(vocabulary.reviews("做").unwrap(), reviews);
+    assert_eq!(vocabulary.reviews(&CardId::word("做")).unwrap(), reviews);
 }
 
 #[test]
@@ -141,7 +144,7 @@ fn the_same_review_or_event_counts_once() {
         vocabulary.add_review(&review).unwrap();
         vocabulary.add_event(&event).unwrap();
     }
-    assert_eq!(vocabulary.reviews("做").unwrap(), [review]);
+    assert_eq!(vocabulary.reviews(&CardId::word("做")).unwrap(), [review]);
     assert_eq!(vocabulary.events("做").unwrap(), [event]);
 }
 
@@ -703,9 +706,11 @@ fn grading_a_word_records_what_it_did() {
         ("2027-03-01T12:20:00Z", Grade::Good),
     ] {
         let at: DateTime<Utc> = at.parse().unwrap();
-        vocabulary.grade("做", grade, 90_000, &at).unwrap();
+        vocabulary
+            .grade(&CardId::word("做"), grade, 90_000, &at)
+            .unwrap();
     }
-    let reviews = vocabulary.reviews("做").unwrap();
+    let reviews = vocabulary.reviews(&CardId::word("做")).unwrap();
     let kinds: Vec<_> = reviews.iter().map(|review| review.kind).collect();
     use ReviewKind::{Learning, Relearning};
     assert_eq!(kinds, [Learning, Learning, ReviewKind::Review, Relearning]);
@@ -723,7 +728,9 @@ fn an_undone_review_stays_in_the_log_but_counts_for_nothing() {
     vocabulary.add_words(&[word("猫"), word("狗")]).unwrap();
     let time = |at: &str| at.parse::<DateTime<Utc>>().unwrap();
     let first = time("2027-01-01T12:00:00Z");
-    vocabulary.grade("猫", Grade::Good, 0, &first).unwrap();
+    vocabulary
+        .grade(&CardId::word("猫"), Grade::Good, 0, &first)
+        .unwrap();
     let now = time("2027-01-20T12:00:00Z");
     let practice = SavedPractice {
         started: now,
@@ -732,7 +739,7 @@ fn an_undone_review_stays_in_the_log_but_counts_for_nothing() {
     };
     let state = || {
         let schedule = vocabulary.schedule(&now).unwrap();
-        let reviews = vocabulary.reviews("猫").unwrap();
+        let reviews = vocabulary.reviews(&CardId::word("猫")).unwrap();
         (
             schedule,
             reviews,
@@ -747,18 +754,22 @@ fn an_undone_review_stays_in_the_log_but_counts_for_nothing() {
     for (minute, (word, grade)) in (1..).zip(steps) {
         let before = state();
         // The card that is graded is always the first one.
-        assert_eq!(before.2.left[0], word);
+        assert_eq!(before.2.left[0], CardId::word(word));
         let at = now + chrono::TimeDelta::minutes(minute);
-        let review = vocabulary.grade(word, grade, 0, &at).unwrap();
+        let review = vocabulary
+            .grade(&CardId::word(word), grade, 0, &at)
+            .unwrap();
         assert_ne!(state(), before);
         vocabulary.undo(review).unwrap();
         assert_eq!(state(), before);
         // Undoing it again changes nothing.
         vocabulary.undo(review).unwrap();
-        vocabulary.grade(word, grade, 0, &at).unwrap();
+        vocabulary
+            .grade(&CardId::word(word), grade, 0, &at)
+            .unwrap();
     }
     let drill = vocabulary.drill(&practice, &now).unwrap();
-    assert_eq!((drill.left, drill.done), (vec!["狗".to_string()], 1));
+    assert_eq!((drill.left, drill.done), (vec![CardId::word("狗")], 1));
     // One from before, and three that were given twice.
     let (_, rows) = database::samples::table(&vocabulary.path, "reviews");
     assert_eq!(rows.len(), 7);
@@ -767,16 +778,17 @@ fn an_undone_review_stays_in_the_log_but_counts_for_nothing() {
 #[test]
 fn only_saved_words_can_be_graded() {
     let (_folder, vocabulary) = temporary();
-    let graded = vocabulary.grade("瞅", Grade::Good, 1_000, &Utc::now());
+    let graded = vocabulary.grade(&CardId::word("瞅"), Grade::Good, 1_000, &Utc::now());
     assert!(graded.is_err());
 }
 
 // The samples are never changed. See `saved/README.md`.
-const SAMPLES: [&str; 4] = [
+const SAMPLES: [&str; 5] = [
     include_str!("../../saved/vocabulary/sample-1.sql"),
     include_str!("../../saved/vocabulary/sample-2.sql"),
     include_str!("../../saved/vocabulary/sample-3.sql"),
     include_str!("../../saved/vocabulary/sample-4.sql"),
+    include_str!("../../saved/vocabulary/sample-5.sql"),
 ];
 
 fn sample_id(number: u128) -> Uuid {
@@ -835,7 +847,7 @@ fn sample_reviews() -> Vec<Review> {
         let (time, grade, kind, interval_before, interval_after, ease, took_ms) = row;
         Review {
             id: sample_id(number),
-            word: "长".into(),
+            card: CardId::word("长"),
             at: format!("2026-12-26T{time}Z").parse().unwrap(),
             grade,
             kind,
@@ -852,7 +864,7 @@ fn sample_reviews() -> Vec<Review> {
 fn sample_undone() -> (Review, DateTime<Utc>) {
     let review = Review {
         id: sample_id(0x10),
-        word: "长".into(),
+        card: CardId::word("长"),
         at: "2026-12-26T15:00:00Z".parse().unwrap(),
         grade: Some(Grade::Again),
         kind: ReviewKind::Review,
@@ -862,6 +874,17 @@ fn sample_undone() -> (Review, DateTime<Utc>) {
         took_ms: Some(3500),
     };
     (review, "2026-12-26T15:00:05Z".parse().unwrap())
+}
+
+/// The same reviews of a construction, and the one that was undone. Only since the fifth format.
+fn sample_construction_reviews() -> (Vec<Review>, Review) {
+    let of_construction = |review: Review| Review {
+        id: Uuid::from_u128(review.id.as_u128() + 0x100),
+        card: CardId::Construction("yibian-yibian".into()),
+        ..review
+    };
+    let reviews = sample_reviews().into_iter().map(of_construction);
+    (reviews.collect(), of_construction(sample_undone().0))
 }
 
 fn sample_events() -> [WordEvent; 3] {
@@ -890,7 +913,10 @@ fn reads_every_format() {
         let (_folder, vocabulary) = temporary();
         database::samples::create(&vocabulary.path, MIGRATIONS, number, sample);
         assert_eq!(vocabulary.words().unwrap(), sample_words());
-        assert_eq!(vocabulary.reviews("长").unwrap(), sample_reviews());
+        assert_eq!(
+            vocabulary.reviews(&CardId::word("长")).unwrap(),
+            sample_reviews()
+        );
         assert_eq!(vocabulary.events("囧").unwrap(), sample_events());
         let settings = read_settings(&vocabulary.open().unwrap()).unwrap();
         let expected = match number {
@@ -903,11 +929,15 @@ fn reads_every_format() {
             },
         };
         assert_eq!(settings, expected);
-        let constructions = vocabulary.constructions().unwrap().into_iter();
+        let constructions = vocabulary.constructions(&Utc::now()).unwrap().into_iter();
         let chosen = constructions.filter(|listed| listed.chosen);
         let chosen: Vec<_> = chosen.map(|listed| &*listed.construction.id).collect();
         let expected: &[&str] = if number < 4 { &[] } else { &["yibian-yibian"] };
         assert_eq!(chosen, expected);
+        let reviews = vocabulary.reviews(&CardId::Construction("yibian-yibian".into()));
+        let (expected, _) = sample_construction_reviews();
+        let expected = if number < 5 { Vec::new() } else { expected };
+        assert_eq!(reviews.unwrap(), expected);
     }
 }
 
@@ -924,6 +954,11 @@ fn writes_the_newest_format() {
     let (undone, at) = sample_undone();
     written.add_review(&undone).unwrap();
     written.add_undone(undone.id, at).unwrap();
+    let (reviews, undone) = sample_construction_reviews();
+    for review in reviews.iter().chain([&undone]) {
+        written.add_review(review).unwrap();
+    }
+    written.add_undone(undone.id, at).unwrap();
     for event in sample_events() {
         written.add_event(&event).unwrap();
     }
@@ -937,6 +972,7 @@ fn writes_the_newest_format() {
         "undone_reviews",
         "word_events",
         "construction_choices",
+        "construction_reviews",
     ] {
         let read = |vocabulary: &Vocabulary| database::samples::table(&vocabulary.path, table);
         assert_eq!(read(&written), read(&sample));

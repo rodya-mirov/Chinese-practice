@@ -115,7 +115,7 @@ The settings are in the vocabulary database, and there is no screen for changing
 
 ### Constructions
 
-Decided on 2027-01-01. The flashcards aren't built yet, so until then a story's construction is picked at random. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
+Decided on 2027-01-01. Some grammar belongs to particular words but isn't one word, such as 就是…也… or 一边…一边…. Stories seldom use these unasked, so they are practised directly, much as words are. They are kept apart from the words, because the [splitter](#splitting-text-into-words) takes the words of the vocabulary as pieces of text.
 
 - **The list is our own**, built into the app, because CC-CEDICT has no entries for them. It is in `constructions.json` in `core`. Each has a pattern with its pinyin, a meaning, a short note and an example. A fluent speaker should check it. The page that shows the list opens from the [words page](#the-words-page), and there the user chooses which ones to practise. None is chosen at first.
 - **Each has an ID that never changes**, because the choices are saved under it.
@@ -123,8 +123,8 @@ Decided on 2027-01-01. The flashcards aren't built yet, so until then a story's 
 - **The model quotes the sentence where it used the construction**, and Rust checks that the quote is in the story. Looking for the pattern alone isn't reliable: in a trial on saved stories, most matches for 一…就 were something else. Without the quote, or if it isn't in the story, the story is kept but the construction counts as not found.
 - **"How this was made" shows the construction** and the sentence with it, and the chat keeps both.
 - **It works well.** On 2027-01-01, Sonnet 5.6 wrote 10 stories in standard Mandarin and 6 in 东北话, and Haiku 5.5 wrote 24, each with another construction. All of them used it, mostly once and where it fit. The quote was exact in 39 of the 40, and no story came back without its text. To try it again, run `cargo run -p chinese-practice-core --example constructions`.
-- **After the story, it gets a flashcard** if it is up for review and the quote was found. The card is a plain one: the pattern on the front, and the meaning, note and example on the back. The reading is the real practice, and the card is mostly a check that it was remembered. Filling in a gap in the story's sentence was considered and left out.
-- **The [drill](#the-drill) and the [schedule](#when-a-word-is-due) are the same as for words**, but the reviews are in tables of their own.
+- **After the story, it gets a flashcard** if it is up for review and the quote was found. Its card comes before those of the words. Otherwise there is none that time, and a later story can ask for it again. The card is a plain one: the pattern on the front, and the pinyin, meaning, note and example on the back. The reading is the real practice, and the card is mostly a check that it was remembered. Filling in a gap in the story's sentence was considered and left out.
+- **The [drill](#the-drill) and the [schedule](#when-a-word-is-due) are the same as for words**, but the reviews are in a table of their own. A construction that is taken out of practice has no card, and keeps its reviews.
 
 **Writing a sentence of your own**, which the model corrects, may come later. It depends on how [corrections](#open-questions) will work.
 
@@ -142,8 +142,9 @@ The default is `vocabulary.sqlite`, and `CHINESE_PRACTICE_VOCABULARY` names a di
 |---|---|
 | `words` | One row per written word: simplified form (the key), traditional form, pinyin, meaning, and whether the user has chosen to ignore it |
 | `reviews` | Append-only log of graded reviews: word, exact time, grade (again, hard, good, easy), kind (learning, review, relearning, manual), interval before and after, ease and time taken |
-| `undone_reviews` | Append-only log: the reviews that were [undone](#the-drill) and when. They count for nothing |
+| `undone_reviews` | Append-only log: the reviews that were [undone](#the-drill) and when, of words and constructions. They count for nothing |
 | `word_events` | Append-only log: word, time, message, and kind (`seen`, `used`, `looked_up`) |
+| `construction_reviews` | The same as `reviews`, for [constructions](#constructions), by their IDs |
 | `construction_choices` | Which [constructions](#constructions) the user wants to practise, by their IDs |
 | `settings` | What the [scheduler](#when-a-word-is-due) needs: the recall rate to aim for, the hour a new day starts, the maximum interval and FSRS's parameters |
 
@@ -233,7 +234,7 @@ Every story and its conversation is kept, in the `history` folder in the app's d
 - **An unreadable file is skipped and logged**, never changed or deleted, and the other chats aren't affected. The same goes for one from a newer version of the app, or a copy under another name.
 - **The options of the story are saved too**, because its replies need them. Chats from before there were options count as standard Mandarin.
 - **What the story was made from is saved** since 2026-12-31: the premise, and the exact text that the model was sent. That text is only a record. Replies are asked for with the prompts that the app has by then.
-- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. What the story was [made from](#how-a-story-was-made) made it 6, and the pack that its ideas came from made it 7. A premise in the user's own words made it 8. Summaries can be added when they are needed.
+- **The format has a version number**, in each file. Opening an older chat never changes its file, and saving it writes the newest number. Until 2026-12-29, a chat could keep its old number with newer fields, so the number doesn't rule those out. The options made it 2, the review words that the story was asked for made it 3, the practising of its words made it 4, and the levels of [difficulty](#difficulty) made it 5. Chats without levels count as HSK 1 and Beginner, the closest to how their stories were asked for. For less than an hour, a 4 only had the time of the practising, as `practised`. Such a chat counts as finished. What the story was [made from](#how-a-story-was-made) made it 6, and the pack that its ideas came from made it 7. A premise in the user's own words made it 8, the [construction](#constructions) to practise made it 9, and that construction's flashcard made it 10. Summaries can be added when they are needed.
 
 `CHINESE_PRACTICE_HISTORY` names a different folder to use.
 

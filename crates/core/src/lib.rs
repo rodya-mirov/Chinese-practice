@@ -27,7 +27,7 @@ mod word_lists;
 pub use constructions::Construction;
 pub use credits::{Credit, Credits, credits};
 pub use dictionary::{Dictionary, Entry, Lookup};
-pub use drill::{Drill, Outcomes};
+pub use drill::{CardId, Drill, Outcomes};
 pub use history::{History, SavedPractice};
 pub use ideas::{Given, Ideas, IdeasError, Pack, Packs, SavedIdeas};
 #[cfg(target_vendor = "apple")]

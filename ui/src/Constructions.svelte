@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import AboutConstruction from "./AboutConstruction.svelte";
   import { chooseConstructions, getConstructions, type Construction } from "./api";
 
   let { onback }: { onback: () => void } = $props();
@@ -94,13 +95,7 @@
                 />
                 <span class="pattern" lang="zh-Hans">{construction.pattern}</span>
               </label>
-              <div class="about">
-                <p class="pinyin" lang="zh-Latn-pinyin">{construction.pinyin}</p>
-                <p>{construction.meaning}</p>
-                <p class="muted">{construction.note}</p>
-                <p class="example" lang="zh-Hans">{construction.example}</p>
-                <p class="muted">{construction.translation}</p>
-              </div>
+              <div><AboutConstruction {construction} /></div>
             </li>
           {/each}
         </ul>
@@ -188,15 +183,6 @@
 
   .pattern {
     font-size: 1.35rem;
-  }
-
-  .pinyin {
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .example {
-    margin-top: 0.375rem;
   }
 
   .error {
